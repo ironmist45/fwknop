@@ -1,0 +1,87 @@
+FROM docker.io/library/ubuntu:18.04@sha256:dca176c9663a7ba4c1f0e710986f5a25e672842963d95b960191e2d9f7185ebe
+
+# Isolated build environment for Ubuntu 18.04 amd64.
+# Production configuration and credentials are not required.
+
+LABEL org.opencontainers.image.title="fwknop Bionic builder"
+LABEL org.opencontainers.image.description="Ubuntu 18.04 amd64 package build environment"
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+ENV LANG=C
+ENV LC_ALL=C
+ENV TZ=UTC
+
+# Verify the target distribution and architecture.
+RUN set -eu; \
+    . /etc/os-release; \
+    test "$ID" = ubuntu; \
+    test "$VERSION_ID" = 18.04; \
+    test "$(dpkg --print-architecture)" = amd64
+
+# Install dependencies from the authenticated Ubuntu repositories.
+# Do not install services or use Ubuntu Pro credentials.
+RUN set -eu; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    mkdir -p /usr/local/share/fwknop-build; \
+    printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; \
+    chmod 0755 /usr/sbin/policy-rc.d; \
+    if ! apt-get update > /tmp/apt-update.log 2>&1; then \
+        cat /tmp/apt-update.log; \
+        exit 1; \
+    fi; \
+    cat /tmp/apt-update.log; \
+    if grep -Eq '^[WE]:' /tmp/apt-update.log; then \
+        echo "APT update reported warnings or errors" >&2; \
+        exit 1; \
+    fi; \
+    apt-get install -y --no-install-recommends \
+        autoconf \
+        automake \
+        binutils \
+        build-essential \
+        ca-certificates \
+        debhelper \
+        dh-autoreconf \
+        dpkg-dev \
+        fakeroot \
+        gnupg \
+        iptables \
+        libgpgme11-dev \
+        libpcap0.8-dev \
+        libtool \
+        pkg-config \
+        quilt \
+        texinfo \
+        wget; \
+    apt-get check; \
+    cp /tmp/apt-update.log \
+        /usr/local/share/fwknop-build/apt-update.log; \
+    apt-cache policy \
+        > /usr/local/share/fwknop-build/apt-policy.txt; \
+    dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' \
+        | sort > /usr/local/share/fwknop-build/packages.tsv; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/*; \
+    rm -f /tmp/apt-update.log
+
+# The package build runs as an unprivileged user.
+RUN set -eu; \
+    groupadd --gid 10001 builder; \
+    useradd --uid 10001 --gid 10001 \
+        --create-home --shell /bin/bash builder; \
+    mkdir -p /input /work; \
+    chown builder:builder /work; \
+    chmod 0755 /input /work
+
+COPY build-bionic.sh /usr/local/bin/build-bionic
+
+RUN chmod 0755 /usr/local/bin/build-bionic
+
+USER builder:builder
+
+ENV HOME=/home/builder
+
+WORKDIR /work
+
+ENTRYPOINT ["/usr/local/bin/build-bionic"]

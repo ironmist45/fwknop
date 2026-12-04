@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Build fwknop binary packages inside the Bionic container.
+# Input: an immutable Git source archive.
+# Output: Debian packages and build evidence.
+#
+# The script does not install packages or deploy services.
+
+set -euo pipefail
+
+readonly SCRIPT_VERSION="1.0.0"
+readonly PACKAGE_VERSION="2.6.11-0+local.bionic1"
+
+readonly SOURCE="/input/source.tar"
+readonly WORK_ROOT="/work"
+readonly BUILD_ROOT="${WORK_ROOT}/build"
+readonly OUT="${WORK_ROOT}/out"
+
+export LC_ALL=C
+export LANG=C
+export TZ=UTC
+
+umask 022
+
+fail() {
+    printf '[ERROR] %s\n' "$*" >&2
+    exit 1
+}
+
+# Validate execution environment before creating build files.
+[[ "$(id -u)" -ne 0 ]] ||
+    fail "The package build must not run as root"
+
+[[ -r /etc/os-release ]] ||
+    fail "Missing operating system metadata"
+
+# shellcheck source=/dev/null
+. /etc/os-release
+
+[[ "${ID:-}" == ubuntu ]] ||
+    fail "Expected Ubuntu"
+
+[[ "${VERSION_ID:-}" == 18.04 ]] ||
+    fail "Expected Ubuntu 18.04"
+
+[[ "$(dpkg --print-architecture)" == amd64 ]] ||
+    fail "Expected amd64 architecture"
+
+[[ "$(getconf GNU_LIBC_VERSION)" == "glibc 2.27" ]] ||
+    fail "Unexpected glibc version"
+
+[[ "${SOURCE_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] ||
+    fail "Missing or invalid SOURCE_COMMIT"
+
+[[ "${SOURCE_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] ||
+    fail "Missing or invalid SOURCE_SHA256"
+
+[[ -f "$SOURCE" && -r "$SOURCE" && ! -L "$SOURCE" ]] ||
+    fail "Missing source archive"
+
+[[ ! -e "$BUILD_ROOT" && ! -L "$BUILD_ROOT" ]] ||
+    fail "Build directory already exists"
+
+[[ ! -e "$OUT" && ! -L "$OUT" ]] ||
+    fail "Output directory already exists"
+
+mkdir -p "$BUILD_ROOT/source" "$OUT"
+
+# Preserve diagnostics even when the package build fails.
+collect_diagnostics() {
+    local file
+
+    for file in config.log config.status config.h; do
+        if [[ -f "$BUILD_ROOT/source/$file" ]]; then
+            cp "$BUILD_ROOT/source/$file" "$OUT/$file" || true
+        fi
+    done
+}
+
+build_main() {
+    local actual_version
+    local package
+    local architecture
+    local artifact
+    local -a artifacts
+
+    trap collect_diagnostics EXIT
+
+    printf '=== FWKNOP BIONIC BUILD ===\n'
+    printf 'Build script: %s\n' "$SCRIPT_VERSION"
+    printf 'Package version: %s\n' "$PACKAGE_VERSION"
+    printf 'Source commit: %s\n' "$SOURCE_COMMIT"
+    printf 'Timestamp: %s\n' "$(date -Is)"
+
+    printf '\n--- SOURCE ARCHIVE INTEGRITY ---\n'
+
+    printf '%s  %s\n' "$SOURCE_SHA256" "$SOURCE" |
+        sha256sum -c -
+
+    printf '%s\n' "$SOURCE_COMMIT" > "$OUT/SOURCE_COMMIT"
+    printf '%s\n' "$SOURCE_SHA256" > "$OUT/SOURCE_SHA256"
+
+    printf '\n--- BUILD ENVIRONMENT ---\n'
+
+    cat /etc/os-release
+    id
+    getconf GNU_LIBC_VERSION
+    dpkg --print-architecture
+
+    gcc --version
+    gcc -dumpmachine
+    autoconf --version
+    automake --version
+    libtoolize --version
+    dpkg-buildpackage --version
+
+    [[ "$(gcc -dumpversion)" == 7* ]] ||
+        fail "Unexpected GCC version"
+
+    [[ "$(autoconf --version | sed -n '1p')" == *" 2.69" ]] ||
+        fail "Unexpected Autoconf version"
+
+    cp /etc/os-release "$OUT/os-release"
+
+    cp /usr/local/share/fwknop-build/packages.tsv \
+        "$OUT/build-dependencies.tsv"
+
+    cp /usr/local/share/fwknop-build/apt-update.log \
+        "$OUT/apt-update.log"
+
+    cp /usr/local/share/fwknop-build/apt-policy.txt \
+        "$OUT/apt-policy.txt"
+
+    printf '\n--- EXTRACT SOURCE ---\n'
+
+    tar \
+        --extract \
+        --file="$SOURCE" \
+        --directory="$BUILD_ROOT/source" \
+        --no-same-owner \
+        --no-same-permissions
+
+    cd "$BUILD_ROOT/source"
+
+    [[ -f configure.ac && -f debian/control ]] ||
+        fail "Incomplete source archive"
+
+    [[ -x debian/rules ]] ||
+        fail "Missing executable debian/rules"
+
+    [[ ! -e .git ]] ||
+        fail "Git metadata must not be included"
+
+    actual_version="$(dpkg-parsechangelog -S Version)"
+
+    [[ "$actual_version" == "$PACKAGE_VERSION" ]] ||
+        fail "Unexpected package version: $actual_version"
+
+    [[ "$(cat debian/compat)" == 10 ]] ||
+        fail "Unexpected debhelper compatibility level"
+
+    printf '\n--- BUILD DEPENDENCY CHECK ---\n'
+
+    dpkg-checkbuilddeps
+
+    printf '[OK] Build dependencies satisfied.\n'
+
+    printf '\n--- HARDENING FLAGS ---\n'
+
+    DEB_BUILD_MAINT_OPTIONS=hardening=+all \
+        dpkg-buildflags
+
+    DEB_BUILD_MAINT_OPTIONS=hardening=+all \
+        dpkg-buildflags > "$OUT/build-flags.txt"
+
+    printf '\n--- PACKAGE BUILD ---\n'
+
+    export DEB_BUILD_OPTIONS="parallel=2"
+
+    dpkg-buildpackage -b -us -uc -j2
+
+    printf '\n--- EXPECTED PACKAGE INVENTORY ---\n'
+
+    for package in \
+        fwknop-server \
+        fwknop-client \
+        libfko3 \
+        libfko3-dev \
+        libfko-doc
+    do
+        architecture=amd64
+
+        if [[ "$package" == libfko-doc ]]; then
+            architecture=all
+        fi
+
+        artifact="$BUILD_ROOT/${package}_${PACKAGE_VERSION}_${architecture}.deb"
+
+        [[ -s "$artifact" ]] ||
+            fail "Missing expected package: $artifact"
+
+        [[ "$(dpkg-deb -f "$artifact" Package)" == "$package" ]] ||
+            fail "Unexpected package identity"
+
+        [[ "$(dpkg-deb -f "$artifact" Version)" == "$PACKAGE_VERSION" ]] ||
+            fail "Unexpected binary package version"
+
+        [[ "$(dpkg-deb -f "$artifact" Architecture)" == "$architecture" ]] ||
+            fail "Unexpected binary package architecture"
+
+        printf '[OK] %s\n' "$(basename "$artifact")"
+    done
+
+    printf '\n--- COLLECT BUILD ARTIFACTS ---\n'
+
+    shopt -s nullglob
+
+    artifacts=(
+        "$BUILD_ROOT"/*.deb
+        "$BUILD_ROOT"/*.ddeb
+        "$BUILD_ROOT"/*.changes
+        "$BUILD_ROOT"/*.buildinfo
+    )
+
+    ((${#artifacts[@]} >= 7)) ||
+        fail "Incomplete artifact inventory"
+
+    for artifact in "${artifacts[@]}"; do
+        [[ -f "$artifact" && ! -L "$artifact" ]] ||
+            fail "Unexpected artifact type"
+
+        cp "$artifact" "$OUT/"
+
+        printf '[OK] %s\n' "$(basename "$artifact")"
+    done
+
+    printf '\n[PASS] Binary package build completed.\n'
+    printf '[PENDING] Binary package security audit.\n'
+    printf '[PENDING] Installation and runtime tests.\n'
+}
+
+# Capture the actual build status and tee status independently.
+# Wait for the complete log before generating artifact checksums.
+set +e
+
+(
+    set -euo pipefail
+    build_main
+) 2>&1 | tee "$OUT/build.log"
+
+statuses=("${PIPESTATUS[@]}")
+
+set -e
+
+build_status="${statuses[0]}"
+log_status="${statuses[1]}"
+
+if [[ "$log_status" -ne 0 ]]; then
+    build_status=1
+fi
+
+printf '%s\n' "$build_status" > "$OUT/BUILD_EXIT_CODE"
+
+# Generate the manifest outside the artifact directory.
+# This prevents concurrent reading and writing of SHA256SUMS.
+manifest_tmp="$(mktemp "${WORK_ROOT}/.SHA256SUMS.XXXXXX")"
+
+trap 'rm -f -- "$manifest_tmp"' EXIT
+
+(
+    cd "$OUT"
+
+    find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 |
+        sort -z |
+        xargs -0 -r sha256sum
+) > "$manifest_tmp"
+
+chmod 0644 "$manifest_tmp"
+
+mv -- "$manifest_tmp" "$OUT/SHA256SUMS"
+
+(
+    cd "$OUT"
+    sha256sum -c SHA256SUMS
+)
+
+printf '\nBuild exit code: %s\n' "$build_status"
+printf 'Artifacts: %s\n' "$OUT"
+
+if [[ "$build_status" -ne 0 ]]; then
+    printf '[FAIL] Build failed. Diagnostic evidence retained.\n' >&2
+    exit "$build_status"
+fi
+
+printf '[PASS] Build artifacts and checksums generated.\n'

@@ -1,0 +1,309 @@
+name: Build fwknop for Ubuntu 18.04
+
+on:
+  push:
+    branches:
+      - backport/bionic
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fwknop-bionic-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Bionic amd64 binary packages
+    if: github.repository == 'ironmist45/fwknop' && github.ref == 'refs/heads/backport/bionic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      IMAGE_NAME: fwknop-bionic-builder:local
+      CONTAINER_NAME: fwknop-bionic-build
+
+    steps:
+      - name: Initialize build directories
+        run: |
+          set -euo pipefail
+
+          INPUT_DIR="${RUNNER_TEMP}/fwknop-input"
+          ARTIFACT_ROOT="${RUNNER_TEMP}/fwknop-artifacts"
+
+          {
+              printf 'INPUT_DIR=%s\n' "$INPUT_DIR"
+              printf 'ARTIFACT_ROOT=%s\n' "$ARTIFACT_ROOT"
+          } >> "$GITHUB_ENV"
+
+          mkdir -p "$INPUT_DIR"
+          mkdir -p "$ARTIFACT_ROOT/runner"
+          mkdir -p "$ARTIFACT_ROOT/packages"
+
+          printf '%s\n' "$GITHUB_SHA" \
+            > "$ARTIFACT_ROOT/runner/GITHUB_SHA"
+
+          printf '%s\n' "$GITHUB_RUN_ID" \
+            > "$ARTIFACT_ROOT/runner/GITHUB_RUN_ID"
+
+          printf '%s\n' "$GITHUB_RUN_ATTEMPT" \
+            > "$ARTIFACT_ROOT/runner/GITHUB_RUN_ATTEMPT"
+
+          docker version \
+            > "$ARTIFACT_ROOT/runner/docker-version.txt"
+
+          uname -a \
+            > "$ARTIFACT_ROOT/runner/runner-kernel.txt"
+
+      - name: Checkout source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify source baseline
+        run: |
+          set -euo pipefail
+
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain=v1)"
+
+          git merge-base --is-ancestor \
+            0a2a1ae03deedcd3f700bc9398d6006f4c69c6d3 \
+            HEAD
+
+          test -x debian/rules
+          test -x ci/build-bionic.sh
+
+          bash -n ci/build-bionic.sh
+
+          git log -1 --format=fuller \
+            > "$ARTIFACT_ROOT/runner/source-commit.txt"
+
+          sha256sum \
+            ci/Dockerfile.bionic \
+            ci/build-bionic.sh \
+            debian/control \
+            debian/rules \
+            > "$ARTIFACT_ROOT/runner/build-inputs.sha256"
+
+      - name: Prepare immutable source archive
+        run: |
+          set -euo pipefail
+
+          git archive \
+            --format=tar \
+            --output="$INPUT_DIR/source.tar" \
+            "$GITHUB_SHA"
+
+          chmod 0644 "$INPUT_DIR/source.tar"
+
+          test -s "$INPUT_DIR/source.tar"
+
+          tar -tf "$INPUT_DIR/source.tar" \
+            > "$ARTIFACT_ROOT/runner/source-inventory.txt"
+
+          for file in \
+            configure.ac \
+            debian/control \
+            debian/rules \
+            debian/changelog \
+            debian/patches/series
+          do
+            grep -Fx "$file" \
+              "$ARTIFACT_ROOT/runner/source-inventory.txt"
+          done
+
+          SOURCE_SHA256="$(sha256sum "$INPUT_DIR/source.tar" |
+            awk '{print $1}')"
+
+          [[ "$SOURCE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+
+          printf 'SOURCE_SHA256=%s\n' "$SOURCE_SHA256" \
+            >> "$GITHUB_ENV"
+
+          printf '%s\n' "$SOURCE_SHA256" \
+            > "$ARTIFACT_ROOT/runner/SOURCE_SHA256"
+
+      - name: Build Bionic container image
+        run: |
+          set -euo pipefail
+
+          docker build \
+            --pull \
+            --no-cache \
+            --platform linux/amd64 \
+            --file ci/Dockerfile.bionic \
+            --tag "$IMAGE_NAME" \
+            ci 2>&1 |
+            tee "$ARTIFACT_ROOT/runner/docker-build.log"
+
+          docker image inspect "$IMAGE_NAME" \
+            > "$ARTIFACT_ROOT/runner/image-inspect.json"
+
+          test "$(docker image inspect \
+            --format '{{.Architecture}}' \
+            "$IMAGE_NAME")" = amd64
+
+          test "$(docker image inspect \
+            --format '{{.Config.User}}' \
+            "$IMAGE_NAME")" = builder:builder
+
+      - name: Create isolated build container
+        id: container
+        run: |
+          set -euo pipefail
+
+          docker create \
+            --name "$CONTAINER_NAME" \
+            --platform linux/amd64 \
+            --network none \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --mount "type=bind,source=$INPUT_DIR/source.tar,target=/input/source.tar,readonly" \
+            --env "SOURCE_COMMIT=$GITHUB_SHA" \
+            --env "SOURCE_SHA256=$SOURCE_SHA256" \
+            "$IMAGE_NAME" |
+            tee "$ARTIFACT_ROOT/runner/container-id.txt"
+
+          docker inspect "$CONTAINER_NAME" \
+            > "$ARTIFACT_ROOT/runner/container-before.json"
+
+          test "$(docker inspect \
+            --format '{{.HostConfig.NetworkMode}}' \
+            "$CONTAINER_NAME")" = none
+
+          test "$(docker inspect \
+            --format '{{.HostConfig.Privileged}}' \
+            "$CONTAINER_NAME")" = false
+
+          test "$(docker inspect \
+            --format '{{.Config.User}}' \
+            "$CONTAINER_NAME")" = builder:builder
+
+          python3 - "$ARTIFACT_ROOT/runner/container-before.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          container = json.loads(Path(sys.argv[1]).read_text())[0]
+          host = container["HostConfig"]
+          mounts = container["Mounts"]
+
+          assert "ALL" in host["CapDrop"]
+          assert "no-new-privileges:true" in host["SecurityOpt"]
+          assert len(mounts) == 1
+          assert mounts[0]["Destination"] == "/input/source.tar"
+          assert mounts[0]["RW"] is False
+          assert mounts[0]["Type"] == "bind"
+          assert not host.get("CapAdd")
+          assert not host.get("Devices")
+
+          print("[PASS] Container isolation configuration.")
+          PY
+
+      - name: Build Debian packages
+        id: package_build
+        run: |
+          set -euo pipefail
+
+          set +e
+
+          docker start -a "$CONTAINER_NAME" 2>&1 |
+            tee "$ARTIFACT_ROOT/runner/container-build.log"
+
+          statuses=("${PIPESTATUS[@]}")
+
+          set -e
+
+          docker inspect "$CONTAINER_NAME" \
+            > "$ARTIFACT_ROOT/runner/container-after.json"
+
+          container_status="$(docker inspect \
+            --format '{{.State.ExitCode}}' \
+            "$CONTAINER_NAME")"
+
+          printf '%s\n' "$container_status" \
+            > "$ARTIFACT_ROOT/runner/CONTAINER_EXIT_CODE"
+
+          printf 'Docker status: %s\n' "${statuses[0]}"
+          printf 'Log status: %s\n' "${statuses[1]}"
+          printf 'Container status: %s\n' "$container_status"
+
+          test "${statuses[0]}" -eq 0
+          test "${statuses[1]}" -eq 0
+          test "$container_status" -eq 0
+
+          test "$(docker inspect \
+            --format '{{.State.Status}}' \
+            "$CONTAINER_NAME")" = exited
+
+      - name: Collect package artifacts and diagnostics
+        if: always() && steps.container.outcome == 'success'
+        env:
+          BUILD_OUTCOME: ${{ steps.package_build.outcome }}
+        run: |
+          set -euo pipefail
+
+          if ! docker cp \
+            "$CONTAINER_NAME:/work/out/." \
+            "$ARTIFACT_ROOT/packages/"
+          then
+            echo "Container output unavailable" >&2
+
+            if [[ "$BUILD_OUTCOME" == success ]]; then
+              exit 1
+            fi
+          fi
+
+          if [[ "$BUILD_OUTCOME" == success ]]; then
+            cd "$ARTIFACT_ROOT/packages"
+
+            test -s SHA256SUMS
+            sha256sum -c SHA256SUMS
+
+            test "$(cat BUILD_EXIT_CODE)" = 0
+            test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA"
+            test "$(cat SOURCE_SHA256)" = "$SOURCE_SHA256"
+
+            printf '\n[PASS] Package artifacts verified.\n'
+          fi
+
+      - name: Verify source checkout remains unchanged
+        if: steps.package_build.outcome == 'success'
+        run: |
+          set -euo pipefail
+
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain=v1)"
+
+          sha256sum -c \
+            "$ARTIFACT_ROOT/runner/build-inputs.sha256"
+
+          printf '[PASS] Source checkout remains unchanged.\n'
+
+      - name: Remove build container
+        if: always()
+        run: |
+          set -euo pipefail
+
+          if docker container inspect \
+            "$CONTAINER_NAME" >/dev/null 2>&1
+          then
+            docker rm -f "$CONTAINER_NAME"
+          fi
+
+      - name: Upload packages and build evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fwknop-bionic-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fwknop-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
