@@ -1,0 +1,240 @@
+name: Qualify fwknop Bionic runtime - preflight
+
+on:
+  push:
+    branches:
+      - runtime/bionic
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: fwknop-bionic-runtime-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  preflight:
+    name: Bionic runtime preflight
+    if: github.repository == 'ironmist45/fwknop' && github.ref == 'refs/heads/runtime/bionic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LC_ALL: C
+      TZ: UTC
+      BIONIC_IMAGE: docker.io/library/ubuntu:18.04@sha256:dca176c9663a7ba4c1f0e710986f5a25e672842963d95b960191e2d9f7185ebe
+    steps:
+      - name: Initialize evidence
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/fwknop-runtime-evidence"
+          inputs="$RUNNER_TEMP/fwknop-runtime-inputs"
+          mkdir -m 0755 "$evidence" "$inputs"
+          printf 'EVIDENCE=%s\nINPUTS=%s\n' "$evidence" "$inputs" >> "$GITHUB_ENV"
+          printf '%s\n' "$GITHUB_SHA" > "$evidence/RUNTIME_COMMIT"
+          printf '%s\n' "$GITHUB_RUN_ID" > "$evidence/RUN_ID"
+          printf '%s\n' "$GITHUB_RUN_ATTEMPT" > "$evidence/RUN_ATTEMPT"
+          uname -a > "$evidence/host-kernel.txt"
+          docker version > "$evidence/docker-version.txt"
+          {
+              if [[ -c /dev/kvm ]]; then
+                  stat -c '%F %a %U:%G %n' /dev/kvm
+                  if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+                      echo KVM_USER_ACCESS=AVAILABLE
+                  else
+                      echo KVM_USER_ACCESS=UNAVAILABLE
+                  fi
+              else
+                  echo KVM_DEVICE=ABSENT
+              fi
+          } | tee "$evidence/kvm.txt"
+
+      - name: Download frozen binary artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for spec in 'bionic1:47344958794:9c2f6ab7b1a22b3d56f369c30331b35c50407704' \
+                      'bionic3:47432281735:947bc32b97d2c787f4a41fcecf90b2f74943550c'; do
+              IFS=: read -r rev run commit <<< "$spec"
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/1" > "$EVIDENCE/$rev-run.json"
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > "$EVIDENCE/$rev-artifacts.json"
+              artifact_id=$(python3 -I -S -B - "$EVIDENCE" "$rev" "$run" "$commit" "$GITHUB_REPOSITORY" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          rev, run_id, commit, repo = sys.argv[2:]
+          run = json.loads((root / (rev + "-run.json")).read_text())
+          assert run["id"] == int(run_id)
+          assert run["run_attempt"] == 1
+          assert run["head_sha"] == commit
+          assert run["head_branch"] == "backport/bionic"
+          assert run["event"] in ("push", "workflow_dispatch")
+          if rev == "bionic3":
+              assert run["event"] == "push"
+          assert run["repository"]["full_name"] == repo
+          assert run["status"] == "completed" and run["conclusion"] == "success"
+          inv = json.loads((root / (rev + "-artifacts.json")).read_text())
+          assert inv["total_count"] == len(inv["artifacts"])
+          matches = [a for a in inv["artifacts"] if a["name"] ==
+                     "fwknop-bionic-amd64-" + run_id + "-1"]
+          assert len(matches) == 1
+          item = matches[0]
+          assert not item["expired"] and item["size_in_bytes"] > 0
+          assert item["digest"] == "sha256:" + {
+              "bionic1": "b50e7afa068c277dd773a82c3616ae3222a8380c67f347e1a24026521ee0ff9e",
+              "bionic3": "55a2b320c3b8314cd8ae6433fb447ea6d87b7fd7954aa17ee5970fe0f1700b47",
+          }[rev]
+          binding = item.get("workflow_run")
+          if binding is not None:
+              assert binding["id"] == int(run_id) and binding["head_sha"] == commit
+          assert type(item["id"]) is int and item["id"] > 0
+          print(item["id"])
+          PY
+              )
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$INPUTS/$rev.zip"
+          done
+          (cd "$INPUTS" && sha256sum -c <<'HASHES'
+          b50e7afa068c277dd773a82c3616ae3222a8380c67f347e1a24026521ee0ff9e  bionic1.zip
+          55a2b320c3b8314cd8ae6433fb447ea6d87b7fd7954aa17ee5970fe0f1700b47  bionic3.zip
+          HASHES
+          ) | tee "$EVIDENCE/archive-verification.log"
+
+      - name: Prepare verified package inputs
+        run: |
+          set -euo pipefail
+          python3 -I -S -B - "$INPUTS" "$EVIDENCE" <<'PY' | tee "$EVIDENCE/package-verification.log"
+          import hashlib
+          import re
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          inputs, evidence = map(Path, sys.argv[1:])
+          packages = {
+              "fwknop-client": "amd64", "fwknop-server": "amd64",
+              "libfko3": "amd64", "libfko3-dev": "amd64", "libfko-doc": "all",
+          }
+          for rev, run, commit in (
+              ("bionic1", "47344958794", "9c2f6ab7b1a22b3d56f369c30331b35c50407704"),
+              ("bionic3", "47432281735", "947bc32b97d2c787f4a41fcecf90b2f74943550c"),
+          ):
+              with zipfile.ZipFile(inputs / (rev + ".zip")) as zf:
+                  names = zf.namelist()
+                  assert len(names) == len(set(names)) and zf.testzip() is None
+                  for path, value in {
+                      "packages/SOURCE_COMMIT": commit, "runner/GITHUB_SHA": commit,
+                      "runner/GITHUB_RUN_ID": run, "runner/GITHUB_RUN_ATTEMPT": "1",
+                      "packages/BUILD_EXIT_CODE": "0", "runner/CONTAINER_EXIT_CODE": "0",
+                  }.items():
+                      assert zf.read(path).decode("ascii").strip() == value, path
+                  manifest = {}
+                  for line in zf.read("packages/SHA256SUMS").decode("ascii").splitlines():
+                      digest, name = line.split("  ", 1)
+                      name = name.removeprefix("./")
+                      assert re.fullmatch(r"[0-9a-f]{64}", digest)
+                      assert name not in manifest
+                      manifest[name] = digest
+                  out = inputs / rev
+                  out.mkdir()
+                  records = []
+                  for package, arch in sorted(packages.items()):
+                      name = f"{package}_2.6.11-0+local.{rev}_{arch}.deb"
+                      content = zf.read("packages/" + name)
+                      digest = hashlib.sha256(content).hexdigest()
+                      assert digest == manifest[name], name
+                      (out / name).write_bytes(content)
+                      records.append(digest + "  " + name)
+                      print("[PASS]", rev, name)
+                  text = "\n".join(records) + "\n"
+                  (out / "SHA256SUMS").write_text(text)
+                  (evidence / (rev + "-SHA256SUMS")).write_text(text)
+          PY
+
+      - name: Verify pinned Bionic image
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "$BIONIC_IMAGE" 2>&1 | tee "$EVIDENCE/image-pull.log"
+          docker image inspect "$BIONIC_IMAGE" > "$EVIDENCE/image-inspect.json"
+          docker run --rm --platform linux/amd64 --network none \
+              --cap-drop ALL --security-opt no-new-privileges \
+              "$BIONIC_IMAGE" /bin/bash -ec '
+                  . /etc/os-release
+                  test "$ID" = ubuntu
+                  test "$VERSION_ID" = 18.04
+                  test "$VERSION" = "18.04.6 LTS (Bionic Beaver)"
+                  test "$(dpkg --print-architecture)" = amd64
+                  test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.27"
+                  cat /etc/os-release
+                  getconf GNU_LIBC_VERSION
+                  dpkg --version
+                  apt-get --version
+                  uname -a
+              ' 2>&1 | tee "$EVIDENCE/bionic-identity.log"
+
+      - name: Simulate package dependency resolution
+        run: |
+          set -euo pipefail
+          # Network is needed only for APT metadata acquisition. No host package operations.
+          docker run --rm -i --platform linux/amd64 --network bridge \
+              --security-opt no-new-privileges \
+              --mount "type=bind,src=$INPUTS,dst=/input,readonly" \
+              "$BIONIC_IMAGE" /bin/bash -s <<'SH' 2>&1 | tee "$EVIDENCE/apt-preflight.log"
+          set -euo pipefail
+          export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+          rc=0
+          apt-get -o Acquire::Retries=2 update > /tmp/apt-update.log 2>&1 || rc=$?
+          cat /tmp/apt-update.log
+          test "$rc" -eq 0
+          if grep -Eq '^[WE]:' /tmp/apt-update.log; then
+              echo '[ERROR] APT update reported warnings or errors' >&2
+              exit 1
+          fi
+          apt-cache policy fwknop-server fwknop-client libfko3 libfko3-dev libfko-doc \
+              libc6 libpcap0.8 libgpgme11 iptables systemd
+          printf '\n=== STOCK PACKAGE SIMULATION ===\n'
+          apt-get -s --no-install-recommends install fwknop-server fwknop-client libfko3
+          for rev in bionic1 bionic3; do
+              printf '\n=== %s PACKAGE SIMULATION ===\n' "$rev"
+              (cd "/input/$rev" && sha256sum -c SHA256SUMS)
+              files=(/input/"$rev"/*.deb)
+              test "${#files[@]}" -eq 5
+              for deb in "${files[@]}"; do
+                  test "$(dpkg-deb -f "$deb" Version)" = "2.6.11-0+local.$rev"
+                  dpkg-deb -f "$deb" Package Version Architecture Depends
+              done
+              apt-get -s --no-install-recommends install "${files[@]}"
+          done
+          printf '\n[PASS] APT simulations completed; no product packages installed.\n'
+          SH
+          grep -Fx '[PASS] APT simulations completed; no product packages installed.' "$EVIDENCE/apt-preflight.log"
+          printf '%s\n' RUNTIME_PREFLIGHT_PASS > "$EVIDENCE/STATUS"
+
+      - name: Finalize preflight evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          test -d "$EVIDENCE"
+          cd "$EVIDENCE"
+          if [[ ! -f STATUS ]]; then printf '%s\n' RUNTIME_PREFLIGHT_NON_PASS > STATUS; fi
+          printf '%s\n' 'production_authorized=false' 'runtime_qualified=false' > DISPOSITION
+          manifest=$(mktemp "$RUNNER_TEMP/fwknop-runtime-manifest.XXXXXX")
+          find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > "$manifest"
+          mv "$manifest" SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat STATUS
+
+      - name: Upload preflight evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fwknop-bionic-runtime-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fwknop-runtime-evidence/
+          if-no-files-found: error
+          retention-days: 14
