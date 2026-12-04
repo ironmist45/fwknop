@@ -97,7 +97,7 @@ jobs:
           PY
           test -x ci/test-bionic.sh
           bash -n ci/test-bionic.sh
-          test "$(ci/test-bionic.sh --version)" = 'test-bionic 1.0.2'
+          test "$(ci/test-bionic.sh --version)" = 'test-bionic 1.0.3'
           (cd ci/test-support/patches && sha256sum -c SHA256SUMS)
           (cd ci/test-support && sha256sum -c CONTROLS_SHA256SUMS)
           python3 -B -m unittest discover -s ci/test-support/validators -p test_validate.py -v \
@@ -150,7 +150,7 @@ jobs:
               printf '%s\n' NOT_APPLICABLE > /work/phase-status/CONTROL_STATUS
               exit "$core_rc"
           fi
-          if [[ $core_rc != 0 && $core_rc != 1 ]]; then
+          if [[ $core_rc != 0 && $core_rc != 1 && $core_rc != 3 ]]; then
               printf '%s\n' NOT_RUN > /work/phase-status/CONTROL_STATUS
               exit "$core_rc"
           fi
@@ -305,12 +305,12 @@ jobs:
               assert status == "NOT_APPLICABLE" and not (p / "CONTROL_EXIT").exists()
               expected = core
           elif status == "EXECUTED":
-              assert core in (0, 1)
+              assert core in (0, 1, 3)
               control = int((p / "CONTROL_EXIT").read_text())
               assert 0 <= control <= 255
               expected = core if core else control
           else:
-              assert status == "NOT_RUN" and core not in (0, 1)
+              assert status == "NOT_RUN" and core not in (0, 1, 3)
               assert not (p / "CONTROL_EXIT").exists()
               expected = core
           assert 0 <= core <= 255
@@ -330,6 +330,10 @@ jobs:
               > "$ARTIFACT_ROOT/runner/validation.log" 2>&1 || rc=$?
           printf '%s\n' "$rc" > "$ARTIFACT_ROOT/runner/VALIDATOR_EXIT"
           cat "$ARTIFACT_ROOT/runner/validation.log"
+          (cd "$INPUT_DIR" && sha256sum -c "$ARTIFACT_ROOT/runner/input.sha256")
+          sha256sum -c "$ARTIFACT_ROOT/runner/harness-inputs.sha256"
+          test "$(git rev-parse HEAD)" = "$HARNESS_COMMIT"
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
           test "$rc" = 0
           if [[ $MODE == raw ]]; then
               test "$(cat "$ARTIFACT_ROOT/runner/validation.log")" = RAW_OBSERVATION
@@ -340,10 +344,6 @@ jobs:
               grep -Fxq CONTROLS_PASS "$ARTIFACT_ROOT/runner/validation.log"
               printf '%s\n' PROFILE_PASS > "$ARTIFACT_ROOT/runner/PROFILE_VERDICT"
           fi
-          (cd "$INPUT_DIR" && sha256sum -c "$ARTIFACT_ROOT/runner/input.sha256")
-          sha256sum -c "$ARTIFACT_ROOT/runner/harness-inputs.sha256"
-          test "$(git rev-parse HEAD)" = "$HARNESS_COMMIT"
-          test -z "$(git status --porcelain=v1 --untracked-files=all)"
 
       - name: Remove test container
         id: cleanup

@@ -6,7 +6,7 @@ umask 077
 export LC_ALL=C LANG=C TZ=UTC
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
-readonly SCRIPT_VERSION=1.0.2
+readonly SCRIPT_VERSION=1.0.3
 readonly BASELINE=9c2f6ab7b1a22b3d56f369c30331b35c50407704
 readonly PRODUCT=/input/product.tar HARNESS=/input/harness.tar
 readonly ROOT=/work/test-build OUT=/work/out
@@ -23,7 +23,7 @@ Inputs: /input/product.tar, /input/harness.tar (uncompressed git archives)
 Run from an explicit file identical to ci/test-bionic.sh in harness.tar.
 Output: /work/out (must not exist initially).
 Exit 0 = core evidence collected; NOT release qualification.
-Exit 1 = validated CUnit failure; 2 = infrastructure error; 124 = timeout.
+Exit 1 = validated CUnit failure; 2 = infrastructure error; 3 = sanitizer failure; 124 = timeout.
 USAGE
 }
 case "${1:-}" in
@@ -54,7 +54,8 @@ finish() {
     final_rc=$rc
     if [[ $rc == 124 ]]; then
         status=TIMEOUT
-    elif [[ $rc != 0 && $status != FAIL_TEST ]]; then
+    elif [[ $rc != 0 && ! ( $rc == 1 && $status == FAIL_TEST ) &&
+            ! ( $rc == 3 && $status == FAIL_SANITIZER ) ]]; then
         status=INFRA_ERROR
         # Preserve signal exits; normalize other unexpected errors.
         if [[ $rc != 130 && $rc != 143 ]]; then final_rc=2; fi
@@ -133,7 +134,7 @@ for name in PRODUCT_COMMIT PRODUCT_SHA256 HARNESS_COMMIT HARNESS_SHA256; do
     esac
     printf '%s\n' "$value" > "$OUT/metadata/$name"
 done
-[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.2 accepts frozen product only'
+[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.3 accepts frozen product only'
 printf '%s\n' "$SCRIPT_VERSION" > "$OUT/metadata/RUNNER_VERSION"
 
 stage=inputs
@@ -204,15 +205,31 @@ opts=(--prefix="$ROOT/prefix" --sysconfdir="$ROOT/etc" --localstatedir="$ROOT/st
       --enable-execvp --disable-udp-server --disable-nfq-capture --with-gpgme
       --with-gpg=/usr/bin/gpg --with-wget=/usr/bin/wget --with-iptables=/sbin/iptables
       --enable-c-unit-tests)
+test_env=()
 case "$PROFILE" in
-    asan) opts+=(--enable-asan-support); CFLAGS+=' -O1 -g -fno-omit-frame-pointer'; export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ;;
-    ubsan) opts+=(--enable-ubsan-support); CFLAGS+=' -O1 -g -fno-omit-frame-pointer -fno-sanitize-recover=undefined'; export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ;;
+    asan) opts+=(--enable-asan-support); CFLAGS+=' -O1 -g -fno-omit-frame-pointer'; export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1; test_env=(env "ASAN_OPTIONS=$ASAN_OPTIONS") ;;
+    ubsan) opts+=(--enable-ubsan-support); CFLAGS+=' -O1 -g -fno-omit-frame-pointer -fno-sanitize-recover=undefined'; export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1; test_env=(env "UBSAN_OPTIONS=$UBSAN_OPTIONS") ;;
     fiu) opts+=(--enable-libfiu-support) ;;
     coverage) opts+=(--enable-profile-coverage) ;;
 esac
 printf 'CFLAGS=%s\nCPPFLAGS=%s\nLDFLAGS=%s\n' "$CFLAGS" "$CPPFLAGS" "$LDFLAGS" > "$OUT/build/requested-flags.txt"
 required "$OUT/build/autoreconf.log" 120s autoreconf -fi
-required "$OUT/build/configure.log" 180s ./configure "${opts[@]}"
+if [[ $PROFILE == asan ]]; then
+    # Autoconf allocation probes intentionally leave allocations outstanding.
+    # Scope the exception to configure; preserve ASan and test-time leak checks.
+    required "$OUT/build/configure.log" 180s env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 ./configure "${opts[@]}"
+    for macro in HAVE_MALLOC HAVE_REALLOC; do
+        grep -Eq "^#define $macro 1$" config.h || fail "Invalid ASan allocation probe: $macro"
+    done
+    for probe in malloc realloc; do
+        grep -Fxq "ac_cv_func_${probe}_0_nonnull=yes" config.log || fail "Invalid ASan allocation probe: $probe"
+        if grep -Eq "^#define ${probe}[[:space:]]+rpl_${probe}([[:space:]]|$)" config.h; then
+            fail "Unexpected allocation replacement: $probe"
+        fi
+    done
+else
+    required "$OUT/build/configure.log" 180s ./configure "${opts[@]}"
+fi
 if grep -Ei 'unrecognized options|unknown option' "$OUT/build/configure.log"; then fail 'Unrecognized configure option'; fi
 for macro in HAVE_C_UNIT_TESTS FIREWALL_IPTABLES USE_LIBPCAP USE_FILE_CACHE HAVE_EXECVP HAVE_LIBGPGME; do
     grep -Eq "^#define $macro 1$" config.h || fail "Missing macro: $macro"
@@ -267,64 +284,38 @@ esac
 
 stage=tests
 # Run every independent executable, even if an earlier one fails.
-failed=0; invalid=0; timedout=0
+failed=0; invalid=0; timedout=0; sanitizer_failed=0
 suites=(6 1 1); tests=(27 2 1)
 for i in "${!runners[@]}"; do
     runner=${runners[i]}
     log="$OUT/tests/${runner##*/}.log"
     rc=0
     # Invoke the libtool wrapper when present, not the underlying ELF directly.
-    record "$log" 120s bash -c "cd \"\$1\" && exec \"./\$2\"" _ "${runner%/*}" "${runner##*/}" || rc=$?
+    record "$log" 120s "${test_env[@]}" bash -c "cd \"\$1\" && exec \"./\$2\"" _ "${runner%/*}" "${runner##*/}" || rc=$?
     if [[ $rc == 124 ]]; then timedout=1; continue; fi
     if [[ $MODE == raw ]]; then
         # Preserve assertion/API exits as raw observations; reject launch or signal failures.
         if (( rc >= 126 )); then invalid=1; fi
         continue
     fi
-    # Provisional structural validation; full controls/validators are next stage.
+    # Recompute the same evidence classification on the host from raw logs.
     verdict=0
-    python3 - "$log" "$rc" "${suites[i]}" "${tests[i]}" <<'PY' || verdict=$?
-import re
+    python3 -B - "$SUPPORT/validators" "$PROFILE" "$log" "$rc" "${suites[i]}" "${tests[i]}" <<'PYCLASS' || verdict=$?
 import sys
-path, rc, suites, tests = sys.argv[1:]
-rc, suites, tests = map(int, (rc, suites, tests))
-with open(path, encoding='utf-8', errors='replace') as stream:
-    lines = [line.strip() for line in stream if line.startswith('THR_RESULT ')]
-if len(lines) != 1 or rc not in (0, 1, 2):
-    sys.exit(2)
-fields = {}
-for token in lines[0].split()[1:]:
-    match = re.fullmatch(r'([a-z_]+)=(-?[0-9]+)', token)
-    if not match or match[1] in fields:
-        sys.exit(2)
-    fields[match[1]] = int(match[2])
-keys = ('rc init_rc registration_rc run_rc api_rc cleanup_rc expected_suites '
-        'expected_tests registered_suites registered_tests suites_run suites_failed '
-        'tests_run tests_failed asserts asserts_failed failure_records').split()
-if set(fields) != set(keys) or fields['rc'] != rc or rc == 2:
-    sys.exit(2)
-for key in ('init_rc', 'registration_rc', 'run_rc', 'api_rc', 'cleanup_rc'):
-    if fields[key] != 0:
-        sys.exit(2)
-for key in ('expected_suites', 'registered_suites', 'suites_run'):
-    if fields[key] != suites:
-        sys.exit(2)
-for key in ('expected_tests', 'registered_tests', 'tests_run'):
-    if fields[key] != tests:
-        sys.exit(2)
-if fields['asserts'] <= 0 or any(value < 0 for value in fields.values()):
-    sys.exit(2)
-for name, limit in [('suites_failed', suites), ('tests_failed', tests), ('asserts_failed', fields['asserts'])]:
-    if fields[name] > limit:
-        sys.exit(2)
-failures = any(fields[k] for k in ('suites_failed', 'tests_failed', 'asserts_failed', 'failure_records'))
-if int(failures) != rc:
-    sys.exit(2)
-sys.exit(rc)
-PY
+from pathlib import Path
+support, profile, path, rc, suites, tests = sys.argv[1:]
+sys.path.insert(0, support)
+from validate import classify_runner
+sys.exit(classify_runner(Path(path).read_text(encoding='utf-8'),
+                         int(rc), int(suites), int(tests), profile))
+PYCLASS
     printf '%s\n' "$verdict" > "$log.validation"
-    case "$verdict" in 0) ;; 1) failed=1 ;; *) invalid=1 ;; esac
-    if grep -Eq 'ERROR: (AddressSanitizer|LeakSanitizer)|AddressSanitizer:DEADLYSIGNAL|runtime error:' "$log"; then invalid=1; fi
+    case "$verdict" in
+        0) ;;
+        1) failed=1 ;;
+        3) sanitizer_failed=1 ;;
+        *) invalid=1 ;;
+    esac
 done
 if [[ $PROFILE == coverage && $timedout == 0 ]]; then
     stage=coverage
@@ -336,7 +327,8 @@ if [[ $PROFILE == coverage && $timedout == 0 ]]; then
 fi
 stage=complete
 if (( timedout )); then exit 124; fi
-if (( invalid )); then fail 'Incomplete/invalid test result or sanitizer diagnostic; triage required'; fi
+if (( invalid )); then fail 'Incomplete/invalid test result or unclassified sanitizer diagnostic; triage required'; fi
+if (( sanitizer_failed )); then status=FAIL_SANITIZER; exit 3; fi
 if (( failed )); then status=FAIL_TEST; exit 1; fi
 # No qualified PASS before real positive/negative controls and outer CI checks.
 if [[ $MODE == raw ]]; then status=RAW_COLLECTED; else status=COLLECTED; fi

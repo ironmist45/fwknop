@@ -2,6 +2,8 @@
 """Synthetic validator tests; no fwknop execution."""
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +11,7 @@ from pathlib import Path
 from validate import (
     KEYS,
     RUNNERS,
+    classify_runner,
     digest,
     validate_controls,
     validate_core,
@@ -64,6 +67,41 @@ class SummaryTests(unittest.TestCase):
         ]:
             with self.subTest(text=text, rc=rc), self.assertRaises(ValueError):
                 validate_thr(text, rc, 1, 1)
+
+
+class SanitizerClassificationTests(unittest.TestCase):
+    def test_confirmed(self):
+        for profile, text in (
+            ("asan", "==123==ERROR: AddressSanitizer: heap-buffer-overflow"),
+            ("asan", "==123==ERROR: LeakSanitizer: detected memory leaks"),
+            ("ubsan", "  Test: aes ...rijndael.c:328:24: runtime error: left shift"),
+        ):
+            with self.subTest(profile=profile, text=text):
+                self.assertEqual(classify_runner(text, 1, 1, 1, profile), 3)
+
+    def test_unconfirmed(self):
+        for profile, text, rc in (
+            ("asan", "AddressSanitizer:DEADLYSIGNAL", 1),
+            ("asan", "ERROR: AddressSanitizer: out of memory", 1),
+            ("asan", "ERROR: AddressSanitizer: heap-buffer-overflow", 0),
+            ("asan", "ERROR: AddressSanitizer: heap-buffer-overflow", 139),
+            ("asan", "ERROR: AddressSanitizer: heap-buffer-overflow", 124),
+            ("ubsan", "runtime error: missing location", 1),
+            ("asan", "x.c:1:2: runtime error: signed overflow", 1),
+            ("ubsan", "ERROR: LeakSanitizer: detected memory leaks", 1),
+            ("cunit", "x.c:1:2: runtime error: signed overflow", 1),
+            ("ubsan", "", 1),
+        ):
+            with self.subTest(profile=profile, text=text, rc=rc):
+                self.assertEqual(classify_runner(text, rc, 1, 1, profile), 2)
+
+    def test_clean_and_assertion_failure(self):
+        for profile in ("asan", "ubsan", "cunit"):
+            for rc in (0, 1):
+                with self.subTest(profile=profile, rc=rc):
+                    self.assertEqual(
+                        classify_runner(summary(rc=rc), rc, 1, 1, profile), rc
+                    )
 
 
 class ManifestTests(unittest.TestCase):
@@ -168,7 +206,7 @@ class CoreTests(unittest.TestCase):
         }
         for name, value in self.identities.items():
             (self.root / "metadata" / name).write_text(value + "\n")
-        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.2\n")
+        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.3\n")
         self.result = {
             "schema_version": 1,
             "profile": "cunit",
@@ -227,6 +265,105 @@ class CoreTests(unittest.TestCase):
         self.finalize()
         with self.assertRaises(ValueError):
             self.check()
+
+    def sanitizer_fixture(self, profile):
+        self.result.update(profile=profile, exit_code=3, status="FAIL_SANITIZER")
+        symbol = "__asan_" if profile == "asan" else "__ubsan_handle_"
+        options = (
+            "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1"
+            if profile == "asan"
+            else "UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1"
+        )
+        for name in list(RUNNERS) + ["libfko.so.3.0.0"]:
+            path = self.root / "reports" / (name + ".elf.txt")
+            path.write_text(path.read_text() + symbol + "\n")
+        for name in RUNNERS:
+            path = self.root / "tests" / (name + ".log.command")
+            path.write_text("env " + options + " bash -c synthetic\n")
+        if profile == "asan":
+            path = self.root / "build/config.h"
+            path.write_text(
+                path.read_text() + "#define HAVE_MALLOC 1\n#define HAVE_REALLOC 1\n"
+            )
+            (self.root / "build/config.log").write_text(
+                "ac_cv_func_malloc_0_nonnull=yes\nac_cv_func_realloc_0_nonnull=yes\n"
+            )
+            (self.root / "build/configure.log.command").write_text(
+                "env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 ./configure --synthetic\n"
+            )
+        path = self.root / "tests/fko_utests.log"
+        path.write_text(
+            "ERROR: LeakSanitizer: detected memory leaks\n"
+            if profile == "asan"
+            else "  Test: aes ...rijndael.c:328:24: runtime error: left shift\n"
+        )
+        Path(str(path) + ".exit").write_text("1\n")
+        Path(str(path) + ".validation").write_text("3\n")
+        self.finalize()
+
+    def check_sanitizer(self, profile, rc=3):
+        return validate_core(self.root, profile, "thr", rc, self.identities)
+
+    def test_ubsan_finding(self):
+        self.sanitizer_fixture("ubsan")
+        self.assertEqual(self.check_sanitizer("ubsan"), "FAIL_SANITIZER")
+
+    def test_asan_finding(self):
+        self.sanitizer_fixture("asan")
+        self.assertEqual(self.check_sanitizer("asan"), "FAIL_SANITIZER")
+
+    def test_finding_cannot_pass(self):
+        self.sanitizer_fixture("ubsan")
+        self.result.update(exit_code=0, status="COLLECTED")
+        self.finalize()
+        with self.assertRaises(ValueError):
+            self.check_sanitizer("ubsan", 0)
+
+    def test_finding_without_evidence(self):
+        self.sanitizer_fixture("ubsan")
+        (self.root / "tests/fko_utests.log").write_text("unrelated failure\n")
+        self.finalize()
+        with self.assertRaises(ValueError):
+            self.check_sanitizer("ubsan")
+
+    def test_finding_with_invalid_other_runner(self):
+        self.sanitizer_fixture("ubsan")
+        (self.root / "tests/fwknopd_utests.log").write_text("")
+        self.finalize()
+        with self.assertRaises(ValueError):
+            self.check_sanitizer("ubsan")
+
+    def test_finding_validation_mismatch(self):
+        self.sanitizer_fixture("ubsan")
+        (self.root / "tests/fko_utests.log.validation").write_text("1\n")
+        self.finalize()
+        with self.assertRaises(ValueError):
+            self.check_sanitizer("ubsan")
+
+    def test_asan_configure_scope(self):
+        self.sanitizer_fixture("asan")
+        (self.root / "build/configure.log.command").write_text(
+            "./configure --synthetic\n"
+        )
+        self.finalize()
+        with self.assertRaises(ValueError):
+            self.check_sanitizer("asan")
+
+    def test_asan_probe_failure(self):
+        self.sanitizer_fixture("asan")
+        (self.root / "build/config.log").write_text("ac_cv_func_realloc_0_nonnull=no\n")
+        self.finalize()
+        with self.assertRaises(ValueError):
+            self.check_sanitizer("asan")
+
+    def test_asan_leak_checks_required(self):
+        self.sanitizer_fixture("asan")
+        (self.root / "tests/fko_utests.log.command").write_text(
+            "env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 bash -c synthetic\n"
+        )
+        self.finalize()
+        with self.assertRaises(ValueError):
+            self.check_sanitizer("asan")
 
 
 class ControlTests(unittest.TestCase):
@@ -303,6 +440,48 @@ class ControlTests(unittest.TestCase):
         self.put("sanitizer-clean", 0)
         self.put("sanitizer-overflow", 1, "runtime error: signed integer overflow")
         self.assertEqual(self.check("ubsan"), "CONTROLS_PASS")
+
+    def test_sanitizer_cli_with_controls(self):
+        fixture = CoreTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.sanitizer_fixture("ubsan")
+        self.core_sha = digest(fixture.root / "SHA256SUMS")
+        self.put("sanitizer-control-build", 0)
+        self.put("sanitizer-clean", 0)
+        self.put("sanitizer-overflow", 1, "runtime error: signed integer overflow")
+        self.finalize("ubsan")
+        args = [
+            sys.executable,
+            "-B",
+            str(Path(__file__).with_name("validate.py")),
+            str(fixture.root),
+            "ubsan",
+            "thr",
+            "3",
+            *fixture.identities.values(),
+            "--controls",
+            str(self.root),
+            "--controls-exit",
+            "0",
+        ]
+        with subprocess.Popen(
+            args, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ) as process:
+            stdout, stderr = process.communicate()
+            self.assertEqual(process.returncode, 3, stderr)
+        self.assertEqual(
+            stdout.decode().splitlines(), ["CONTROLS_PASS", "FAIL_SANITIZER"]
+        )
+        # A broken control must not turn a product finding into a successful gate.
+        self.put("sanitizer-overflow", 0)
+        self.finalize("ubsan")
+        with subprocess.Popen(
+            args, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ) as process:
+            stdout, _ = process.communicate()
+            self.assertEqual(process.returncode, 2)
+        self.assertNotIn(b"CONTROLS_PASS", stdout)
 
     def test_fiu(self):
         self.put("fiu-control-build", 0)

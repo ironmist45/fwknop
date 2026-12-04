@@ -85,6 +85,41 @@ def validate_thr(text, rc, suites, tests):
     return f
 
 
+# A bare DEADLYSIGNAL or mismatched diagnostic is not a confirmed product finding.
+ASAN_FINDING = re.compile(
+    r"ERROR: (?:AddressSanitizer: (?:heap-buffer-overflow|stack-buffer-overflow|"
+    r"global-buffer-overflow|dynamic-stack-buffer-overflow|heap-use-after-free|"
+    r"stack-use-after-return|stack-use-after-scope|stack-buffer-underflow|"
+    r"stack-overflow|attempting double-free|attempting free on address|"
+    r"alloc-dealloc-mismatch|new-delete-type-mismatch|use-after-poison)\b|"
+    r"LeakSanitizer: detected memory leaks)"
+)
+UBSAN_FINDING = re.compile(r"[^\s:]+:[0-9]+:[0-9]+: runtime error: [^\r\n]+")
+
+
+def classify_runner(text, rc, suites, tests, profile):
+    """Return 0/1 for valid THR, 3 for evidenced sanitizer failure, else 2."""
+    if DIAGNOSTIC.search(text):
+        if not 0 < rc < 124:
+            return 2
+        asan = ASAN_FINDING.search(text)
+        ubsan = UBSAN_FINDING.search(text)
+        if profile == "asan" and asan and "runtime error:" not in text:
+            return 3
+        if (
+            profile == "ubsan"
+            and ubsan
+            and not re.search(r"AddressSanitizer|LeakSanitizer", text)
+        ):
+            return 3
+        return 2
+    try:
+        validate_thr(text, rc, suites, tests)
+    except ValueError:
+        return 2
+    return rc
+
+
 def digest(path):
     h = hashlib.sha256()
     with path.open("rb") as stream:
@@ -157,6 +192,28 @@ def read_rc(path):
     return rc
 
 
+def validate_asan_configuration(root, config):
+    configure = (root / "build/configure.log.command").read_text()
+    require(
+        configure.startswith(
+            "env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 ./configure "
+        ),
+        "ASan configure-only leak exception missing",
+    )
+    config_log = (root / "build/config.log").read_text()
+    for name in ("malloc", "realloc"):
+        require(
+            re.search(r"^#define HAVE_" + name.upper() + r" 1$", config, re.MULTILINE)
+            and re.search(
+                r"^ac_cv_func_" + name + r"_0_nonnull=yes$", config_log, re.MULTILINE
+            )
+            and not re.search(
+                r"^#define " + name + r"\s+rpl_" + name + r"\b", config, re.MULTILINE
+            ),
+            "Invalid ASan allocation probe: " + name,
+        )
+
+
 def validate_build_evidence(root, profile, mode):
     paths = [
         "environment/os-release",
@@ -203,6 +260,8 @@ def validate_build_evidence(root, profile, mode):
             re.search(r"^#define " + macro + r" 1$", config, re.MULTILINE),
             "Missing config macro: " + macro,
         )
+    if profile == "asan":
+        validate_asan_configuration(root, config)
     for macro in (
         "NO_DIGEST_CACHE",
         "USE_LIBNETFILTER_QUEUE",
@@ -276,7 +335,7 @@ def validate_core(root, profile, mode, rc, identities):
             "Identity mismatch: " + name,
         )
     require(
-        (root / "metadata/RUNNER_VERSION").read_text(encoding="ascii") == "1.0.2\n",
+        (root / "metadata/RUNNER_VERSION").read_text(encoding="ascii") == "1.0.3\n",
         "Unexpected runner version",
     )
     require(result["stage"] == "complete", "Core incomplete: " + result["stage"])
@@ -295,26 +354,41 @@ def validate_core(root, profile, mode, rc, identities):
                 "Invalid raw observation",
             )
         return "RAW_OBSERVATION"
-    require(mode == "thr" and rc in (0, 1), "Core execution not accepted")
-    require(
-        result["status"] == ("COLLECTED" if rc == 0 else "FAIL_TEST"),
-        "Core status mismatch",
-    )
-    failures = []
+    statuses = {0: "COLLECTED", 1: "FAIL_TEST", 3: "FAIL_SANITIZER"}
+    require(mode == "thr" and rc in statuses, "Core execution not accepted")
+    require(result["status"] == statuses[rc], "Core status mismatch")
+    verdicts = []
     for name, (suites, tests) in RUNNERS.items():
         path = root / "tests" / (name + ".log")
-        require(
-            Path(str(path) + ".command").stat().st_size > 0, "Runner command missing"
-        )
+        command = Path(str(path) + ".command").read_text()
+        require(bool(command.strip()), "Runner command missing")
+        if profile == "asan":
+            require(
+                command.startswith(
+                    "env ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 bash "
+                ),
+                "ASan test-time leak checks missing",
+            )
+        elif profile == "ubsan":
+            require(
+                command.startswith(
+                    "env UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 bash "
+                ),
+                "UBSan test-time options missing",
+            )
         runner_rc = read_rc(Path(str(path) + ".exit"))
-        validate_thr(path.read_text(encoding="utf-8"), runner_rc, suites, tests)
+        verdict = classify_runner(
+            path.read_text(encoding="utf-8"), runner_rc, suites, tests, profile
+        )
+        require(verdict != 2, "Invalid runner evidence: " + name)
         require(
-            read_rc(Path(str(path) + ".validation")) == runner_rc,
+            read_rc(Path(str(path) + ".validation")) == verdict,
             "Runner validation mismatch",
         )
-        failures.append(runner_rc)
-    require(int(any(failures)) == rc, "Aggregate exit mismatch")
-    return "CORE_PASS" if rc == 0 else "FAIL_TEST"
+        verdicts.append(verdict)
+    aggregate = 3 if 3 in verdicts else int(1 in verdicts)
+    require(aggregate == rc, "Aggregate exit mismatch")
+    return {0: "CORE_PASS", 1: "FAIL_TEST", 3: "FAIL_SANITIZER"}[rc]
 
 
 def validate_control_logs(root, profile):
@@ -498,7 +572,9 @@ def main():
         print(f"CORE_INVALID: {exc}", file=sys.stderr)
         return 2
     print(verdict)
-    return {"CORE_PASS": 0, "FAIL_TEST": 1, "RAW_OBSERVATION": 0}[verdict]
+    return {"CORE_PASS": 0, "FAIL_TEST": 1, "RAW_OBSERVATION": 0, "FAIL_SANITIZER": 3}[
+        verdict
+    ]
 
 
 if __name__ == "__main__":
