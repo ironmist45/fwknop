@@ -6,7 +6,7 @@ umask 077
 export LC_ALL=C LANG=C TZ=UTC
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
-readonly SCRIPT_VERSION=1.0.1
+readonly SCRIPT_VERSION=1.0.2
 readonly BASELINE=9c2f6ab7b1a22b3d56f369c30331b35c50407704
 readonly PRODUCT=/input/product.tar HARNESS=/input/harness.tar
 readonly ROOT=/work/test-build OUT=/work/out
@@ -133,7 +133,7 @@ for name in PRODUCT_COMMIT PRODUCT_SHA256 HARNESS_COMMIT HARNESS_SHA256; do
     esac
     printf '%s\n' "$value" > "$OUT/metadata/$name"
 done
-[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.1 accepts frozen product only'
+[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.2 accepts frozen product only'
 printf '%s\n' "$SCRIPT_VERSION" > "$OUT/metadata/RUNNER_VERSION"
 
 stage=inputs
@@ -229,7 +229,15 @@ done
 
 stage=compile
 # Serial directory order, parallel compilation within each directory.
-required "$OUT/build/compile.log" 600s bash -ec "for d in common lib client server; do make -C \"\$d\" -j2 V=1 all; done"
+# Build the library explicitly before the upstream fko_utests alias dependency.
+required "$OUT/build/compile.log" 600s bash -ec '
+    make -C common -j2 V=1 all
+    make -C lib -j2 V=1 libfko.la
+    test -f lib/libfko.la
+    make -C lib -j2 V=1 all
+    make -C client -j2 V=1 all
+    make -C server -j2 V=1 all
+'
 
 stage=instrumentation
 runners=(lib/fko_utests client/fwknop_utests server/fwknopd_utests)

@@ -276,7 +276,7 @@ def validate_core(root, profile, mode, rc, identities):
             "Identity mismatch: " + name,
         )
     require(
-        (root / "metadata/RUNNER_VERSION").read_text(encoding="ascii") == "1.0.1\n",
+        (root / "metadata/RUNNER_VERSION").read_text(encoding="ascii") == "1.0.2\n",
         "Unexpected runner version",
     )
     require(result["stage"] == "complete", "Core incomplete: " + result["stage"])

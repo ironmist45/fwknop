@@ -1,7 +1,7 @@
 # F-09.2.4.5 — Controls and validators (candidate 1.0.1)
 
 Product baseline: 9c2f6ab7b1a22b3d56f369c30331b35c50407704.
-Core runner: test-bionic 1.0.1. No changes to its existing evidence or exit contract.
+Core runner: test-bionic 1.0.2. No changes to its existing evidence or exit contract.
 
 ## Layout
 
@@ -40,3 +40,7 @@ Assistant-side checks: 24 synthetic unittest methods passed (including 13 malfor
 ## R1 lint remediation
 
 Removed unnecessary shebangs (invoke with python3 -B, mode 0644), sorted imports, made subprocess check=False explicit, replaced legacy string formatting, keyword-only dict constructors, constant split and regex aliases. No changes to the control C sources, expected outcomes, or core runner contract. All 24 synthetic unittest methods rerun successfully after these edits; Python 3.6 grammar parse repeated. Ruff 0.17.6 formatting and lint remain required on Arch before final source hashes.
+
+## CI qualification repair
+
+Run 47381802305: prebuild `libfko.la` before `lib/all`; collect core failure evidence when controls are NOT_RUN; normalize only the disabled/default OomKillDisable representation (false/null/absent). No positive result is permitted without executed controls in THR mode. The runner version check and its test fixture are updated to 1.0.2.

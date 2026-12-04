@@ -168,7 +168,7 @@ class CoreTests(unittest.TestCase):
         }
         for name, value in self.identities.items():
             (self.root / "metadata" / name).write_text(value + "\n")
-        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.1\n")
+        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.2\n")
         self.result = {
             "schema_version": 1,
             "profile": "cunit",

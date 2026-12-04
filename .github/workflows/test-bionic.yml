@@ -97,7 +97,7 @@ jobs:
           PY
           test -x ci/test-bionic.sh
           bash -n ci/test-bionic.sh
-          test "$(ci/test-bionic.sh --version)" = 'test-bionic 1.0.1'
+          test "$(ci/test-bionic.sh --version)" = 'test-bionic 1.0.2'
           (cd ci/test-support/patches && sha256sum -c SHA256SUMS)
           (cd ci/test-support && sha256sum -c CONTROLS_SHA256SUMS)
           python3 -B -m unittest discover -s ci/test-support/validators -p test_validate.py -v \
@@ -251,8 +251,19 @@ jobs:
           rc=0
           docker cp "$CONTAINER_NAME:/work/out/." "$ARTIFACT_ROOT/core/" || rc=1
           docker cp "$CONTAINER_NAME:/work/phase-status/." "$ARTIFACT_ROOT/phases/" || rc=1
-          if [[ $MODE == thr ]]; then
-              docker cp "$CONTAINER_NAME:/work/control-out/." "$ARTIFACT_ROOT/controls/" || rc=1
+          if [[ -f "$ARTIFACT_ROOT/phases/CONTROL_STATUS" ]]; then
+              case "$MODE:$(cat "$ARTIFACT_ROOT/phases/CONTROL_STATUS")" in
+                  thr:EXECUTED)
+                      docker cp "$CONTAINER_NAME:/work/control-out/." "$ARTIFACT_ROOT/controls/" || rc=1
+                      ;;
+                  thr:NOT_RUN)
+                      printf '[INFO] Controls not executed; preserving core failure evidence.\n'
+                      ;;
+                  raw:NOT_APPLICABLE) ;;
+                  *) rc=1 ;;
+              esac
+          else
+              rc=1
           fi
           exit "$rc"
 
@@ -273,8 +284,17 @@ jobs:
           p = root / "phases"
           before = json.loads((r / "container-before.json").read_text())[0]
           after = json.loads((r / "container-after.json").read_text())[0]
-          for key in ("Id", "Image", "HostConfig", "Mounts", "Config"):
+          for key in ("Id", "Image", "Mounts", "Config"):
               assert before[key] == after[key], key
+          # Docker may omit/reset the default OomKillDisable value after start.
+          # Accept only false, null or absent; reject true and every other difference.
+          def normalized_host_config(container):
+              config = dict(container["HostConfig"])
+              value = config.pop("OomKillDisable", None)
+              assert value is None or value is False, "OomKillDisable"
+              return config
+
+          assert normalized_host_config(before) == normalized_host_config(after), "HostConfig"
           state = after["State"]
           assert state["Status"] == "exited" and not state["OOMKilled"] and not state["Error"]
           assert not state["Running"] and not state["Dead"] and after["RestartCount"] == 0
@@ -284,11 +304,15 @@ jobs:
           if mode == "raw":
               assert status == "NOT_APPLICABLE" and not (p / "CONTROL_EXIT").exists()
               expected = core
-          else:
-              assert status == "EXECUTED"
+          elif status == "EXECUTED":
+              assert core in (0, 1)
               control = int((p / "CONTROL_EXIT").read_text())
               assert 0 <= control <= 255
               expected = core if core else control
+          else:
+              assert status == "NOT_RUN" and core not in (0, 1)
+              assert not (p / "CONTROL_EXIT").exists()
+              expected = core
           assert 0 <= core <= 255
           assert state["ExitCode"] == int((r / "CONTAINER_EXIT_CODE").read_text()) == expected
           assert int((r / "DOCKER_EXIT").read_text()) == expected
@@ -297,7 +321,8 @@ jobs:
           PY
           args=("$ARTIFACT_ROOT/core" "$PROFILE" "$MODE" "$(cat "$ARTIFACT_ROOT/phases/CORE_EXIT")"
                 "$PRODUCT_COMMIT" "$PRODUCT_SHA256" "$HARNESS_COMMIT" "$HARNESS_SHA256")
-          if [[ $MODE == thr ]]; then
+          control_status=$(cat "$ARTIFACT_ROOT/phases/CONTROL_STATUS")
+          if [[ $MODE == thr && $control_status == EXECUTED ]]; then
               args+=(--controls "$ARTIFACT_ROOT/controls" --controls-exit "$(cat "$ARTIFACT_ROOT/phases/CONTROL_EXIT")")
           fi
           rc=0
@@ -310,6 +335,7 @@ jobs:
               test "$(cat "$ARTIFACT_ROOT/runner/validation.log")" = RAW_OBSERVATION
               printf '%s\n' RAW_OBSERVATION > "$ARTIFACT_ROOT/runner/PROFILE_VERDICT"
           else
+              test "$control_status" = EXECUTED
               grep -Fxq CORE_PASS "$ARTIFACT_ROOT/runner/validation.log"
               grep -Fxq CONTROLS_PASS "$ARTIFACT_ROOT/runner/validation.log"
               printf '%s\n' PROFILE_PASS > "$ARTIFACT_ROOT/runner/PROFILE_VERDICT"
