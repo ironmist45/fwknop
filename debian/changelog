@@ -1,3 +1,10 @@
+fwknop (2.6.11-0+local.bionic2) bionic; urgency=medium
+
+  * Fix undefined signed left shifts in Rijndael (RISK-064).
+  * Backport the minimal unsigned operand conversion fix.
+
+ -- Local Backport Maintainers <274739068+ironmist45@users.noreply.github.com>  Fri, 04 Dec 2026 23:33:20 +0300
+
 fwknop (2.6.11-0+local.bionic1) bionic; urgency=medium
 
   * Backport upstream fwknop 2.6.11 to Ubuntu 18.04 LTS.

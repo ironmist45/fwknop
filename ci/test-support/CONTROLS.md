@@ -1,7 +1,7 @@
 # F-09.2.4.5 — Controls and validators (candidate 1.0.1)
 
-Product baseline: 9c2f6ab7b1a22b3d56f369c30331b35c50407704.
-Core runner: test-bionic 1.0.4. See R2 and R3 contracts below.
+Product baseline: 619237da75417a23ea244fe87042054c2045b887 (bionic2).
+Core runner: test-bionic 1.0.5. See R2, R3 and R4 contracts below.
 
 ## Layout
 
@@ -59,3 +59,7 @@ The host recomputes classifications from raw logs, checks aggregate status, vali
 Diagnostic run 47403205280 reproduced the original silent leak control 10/10; the separate noinline allocation function (variant A) and pthread alternative (variant B) each reported a 32-byte leak 10/10 and completed allocation/free 10/10 without diagnostics. Variant A is selected to avoid additional threads or dependencies. The reachability mechanism is experimentally supported, not directly traced.
 
 ASan controls require independent clean, heap overflow, allocation/free and leak processes. The free and leak modes use the same noinline allocation helper. Both require exact recorded mode commands; free requires exit 0 and empty output. Leak requires exit 87, exactly one LeakSanitizer error, one direct 32-byte object and the matching 32-byte/one-allocation summary, with no competing runtime diagnostics. Missing or contradictory evidence remains CONTROLS_FAIL. ASan/LSan options, GCC flags, UBSan controls, product baseline, THR series and container isolation are unchanged. Integration qualification requires a new complete Bionic CI matrix; diagnostic evidence alone is not production authorization.
+
+## R4 — RISK-064 qualification (runner 1.0.5)
+
+The current product is bionic2; the original bionic1 and CI-F09 evidence remain historical. After Debian and optional THR patches and configuration, before compilation, every profile hashes lib/rijndael.c and compares the result to the accepted isolated source digest. The resulting build/rijndael-source.sha256 is covered by the core evidence manifest. The host validator requires its exact digest and path, including for raw observations. This checks evidence consistency, not a proof against a malicious harness. No control outcomes, sanitizer classification rules, THR patches or isolation requirements are changed. Full Bionic qualification remains pending.

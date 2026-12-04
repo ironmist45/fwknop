@@ -1,0 +1,50 @@
+Description: Fix undefined signed left shifts in Rijndael
+ Promote byte operands to uint32_t before shifts that can
+ otherwise produce values not representable in signed int.
+ .
+ The fix covers SUBBYTE, inv_mix_column, rijndael_setup
+ and key_addition_8to32 without changing the AES algorithm
+ or its public interfaces.
+Origin: other, local Bionic backport
+Forwarded: no
+Last-Update: 2026-12-04
+
+--- a/lib/rijndael.c
++++ b/lib/rijndael.c
+@@ -261,7 +261,7 @@
+ #define SUBBYTE(x, box) (((box)[((x) & 0xff)]) | \
+         ((box)[(((x) >> 8) & 0xff)] << 8) | \
+         ((box)[(((x) >> 16) & 0xff)] << 16) | \
+-        ((box)[(((x) >> 24) & 0xff)] << 24))
++        ((uint32_t)(box)[(((x) >> 24) & 0xff)] << 24))
+ 
+ static uint8_t
+ xtime(uint8_t a)
+@@ -298,7 +298,7 @@
+     for(i = 0; i < 4; i++) {
+         b[i] = 0;
+         for(j = 0; j < 4; j++)
+-            b[i] |= c[i][j] << (j*8);
++            b[i] |= (uint32_t)c[i][j] << (j*8);
+     }
+ }
+ 
+@@ -325,7 +325,7 @@
+     rcon = 1;
+     for (i=0; i<nk; i++) {
+         ctx->keys[i] = key[i*4] + (key[i*4+1]<<8) + (key[i*4+2]<<16) +
+-            (key[i*4+3]<<24);
++            ((uint32_t)key[i*4+3]<<24);
+     }
+ 
+     for (i=nk; i<lastkey; i++) {
+@@ -359,7 +359,7 @@
+     for (i=0; i<4; i++) {
+         val = 0;
+         for (j=0; j<4; j++)
+-            val |= (*ptr++ << 8*j);
++            val |= ((uint32_t)*ptr++ << 8*j);
+         out[i] = keys[i]^val;
+     }
+ }
+

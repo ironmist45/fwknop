@@ -6,8 +6,9 @@ umask 077
 export LC_ALL=C LANG=C TZ=UTC
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
-readonly SCRIPT_VERSION=1.0.4
-readonly BASELINE=9c2f6ab7b1a22b3d56f369c30331b35c50407704
+readonly SCRIPT_VERSION=1.0.5
+readonly BASELINE=619237da75417a23ea244fe87042054c2045b887
+readonly RIJNDAEL_SHA256=9f079739c11af72edf11fdc697a8396bb42e7b80ba1503fd7b5a80d7e8b12531
 readonly PRODUCT=/input/product.tar HARNESS=/input/harness.tar
 readonly ROOT=/work/test-build OUT=/work/out
 readonly SRC="$ROOT/source" SUPPORT="$ROOT/harness/ci/test-support"
@@ -134,7 +135,7 @@ for name in PRODUCT_COMMIT PRODUCT_SHA256 HARNESS_COMMIT HARNESS_SHA256; do
     esac
     printf '%s\n' "$value" > "$OUT/metadata/$name"
 done
-[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.4 accepts frozen product only'
+[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.5 accepts frozen product only'
 printf '%s\n' "$SCRIPT_VERSION" > "$OUT/metadata/RUNNER_VERSION"
 
 stage=inputs
@@ -161,7 +162,7 @@ tar --extract --file="$HARNESS" --directory="$ROOT/harness" --no-same-owner --no
 cmp -- "${BASH_SOURCE[0]}" "$ROOT/harness/ci/test-bionic.sh" || fail 'Executed runner differs from harness archive'
 [[ -f "$SRC/configure.ac" && -f "$SRC/debian/control" && ! -e "$SRC/.git" ]] || fail 'Incomplete product archive'
 cd "$SRC"
-[[ $(dpkg-parsechangelog -S Version) == '2.6.11-0+local.bionic1' ]] || fail 'Unexpected product package version'
+[[ $(dpkg-parsechangelog -S Version) == '2.6.11-0+local.bionic2' ]] || fail 'Unexpected product package version'
 required "$OUT/build/dependencies.log" 30s dpkg-checkbuilddeps
 
 stage=patches
@@ -245,6 +246,10 @@ for pair in HAVE_LIBFIU:fiu CODE_COVERAGE:coverage; do
 done
 
 stage=compile
+# Bind all profiles (including raw) to the accepted post-patch source.
+sha256sum lib/rijndael.c > "$OUT/build/rijndael-source.sha256"
+printf '%s  lib/rijndael.c\n' "$RIJNDAEL_SHA256" |
+    cmp - "$OUT/build/rijndael-source.sha256" || fail 'Unexpected Rijndael source bytes'
 # Serial directory order, parallel compilation within each directory.
 # Build the library explicitly before the upstream fko_utests alias dependency.
 required "$OUT/build/compile.log" 600s bash -ec '

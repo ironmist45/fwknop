@@ -174,6 +174,9 @@ class CoreTests(unittest.TestCase):
             "reports/elf-sha256.txt",
         ):
             (self.root / path).write_text("synthetic evidence\n")
+        (self.root / "build/rijndael-source.sha256").write_bytes(
+            b"9f079739c11af72edf11fdc697a8396bb42e7b80ba1503fd7b5a80d7e8b12531  lib/rijndael.c\n"
+        )
         (self.root / "build/config.h").write_text(
             "".join(
                 f"#define {m} 1\n"
@@ -206,7 +209,7 @@ class CoreTests(unittest.TestCase):
         }
         for name, value in self.identities.items():
             (self.root / "metadata" / name).write_text(value + "\n")
-        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.4\n")
+        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.5\n")
         self.result = {
             "schema_version": 1,
             "profile": "cunit",
@@ -238,6 +241,52 @@ class CoreTests(unittest.TestCase):
 
     def test_pass(self):
         self.assertEqual(self.check(), "CORE_PASS")
+
+    def test_rijndael_missing(self):
+        (self.root / "build/rijndael-source.sha256").unlink()
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Missing build evidence"):
+            self.check()
+
+    def test_rijndael_wrong_hash(self):
+        (self.root / "build/rijndael-source.sha256").write_bytes(
+            b"0" * 64 + b"  lib/rijndael.c\n"
+        )
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Unexpected Rijndael source hash"):
+            self.check()
+
+    def test_rijndael_wrong_path(self):
+        path = self.root / "build/rijndael-source.sha256"
+        path.write_bytes(path.read_bytes().replace(b"lib/rijndael.c", b"lib/other.c"))
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Unexpected Rijndael source hash"):
+            self.check()
+
+    def test_rijndael_extra_record(self):
+        path = self.root / "build/rijndael-source.sha256"
+        path.write_bytes(path.read_bytes() * 2)
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Unexpected Rijndael source hash"):
+            self.check()
+
+    def test_raw_rijndael_gate(self):
+        self.result.update(mode="raw", status="RAW_COLLECTED")
+        self.finalize()
+        self.assertEqual(
+            validate_core(self.root, "cunit", "raw", 0, self.identities),
+            "RAW_OBSERVATION",
+        )
+        (self.root / "build/rijndael-source.sha256").unlink()
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Missing build evidence"):
+            validate_core(self.root, "cunit", "raw", 0, self.identities)
+
+    def test_old_runner_version(self):
+        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.4\n")
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Unexpected runner version"):
+            self.check()
 
     def test_failure(self):
         self.write_runner("fwknopd_utests", 1, 1, 1)
