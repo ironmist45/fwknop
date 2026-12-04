@@ -1,4 +1,4 @@
-name: Qualify fwknop Bionic runtime - preflight
+name: Qualify fwknop Bionic runtime - clean install
 
 on:
   push:
@@ -19,10 +19,10 @@ defaults:
 
 jobs:
   preflight:
-    name: Bionic runtime preflight
+    name: Bionic runtime clean install
     if: github.repository == 'ironmist45/fwknop' && github.ref == 'refs/heads/runtime/bionic'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       LC_ALL: C
       TZ: UTC
@@ -214,15 +214,146 @@ jobs:
           printf '\n[PASS] APT simulations completed; no product packages installed.\n'
           SH
           grep -Fx '[PASS] APT simulations completed; no product packages installed.' "$EVIDENCE/apt-preflight.log"
-          printf '%s\n' RUNTIME_PREFLIGHT_PASS > "$EVIDENCE/STATUS"
 
-      - name: Finalize preflight evidence
+      - name: Clean installation and binary verification
+        run: |
+          set -euo pipefail
+          # APT needs network access; the container has no host network,
+          # devices, production configuration or credentials.
+          docker run --rm -i --platform linux/amd64 --network bridge \
+              --cap-drop NET_ADMIN --cap-drop NET_RAW \
+              --security-opt no-new-privileges \
+              --mount "type=bind,src=$INPUTS,dst=/input,readonly" \
+              "$BIONIC_IMAGE" /bin/bash -s <<'SH' 2>&1 | tee "$EVIDENCE/clean-install.log"
+          set -euo pipefail
+          export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+          version=2.6.11-0+local.bionic3
+          packages=(fwknop-client fwknop-server libfko3 libfko3-dev libfko-doc)
+
+          printf '\n=== CLEAN BASELINE ===\n'
+          . /etc/os-release
+          test "$ID" = ubuntu
+          test "$VERSION_ID" = 18.04
+          test "$(dpkg --print-architecture)" = amd64
+          test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.27'
+          for pkg in "${packages[@]}"; do
+              if dpkg-query -W "$pkg" >/dev/null 2>&1; then
+                  echo "[ERROR] Package already present: $pkg" >&2
+                  exit 1
+              fi
+          done
+
+          printf '\n=== SERVICE START POLICY ===\n'
+          cat > /usr/sbin/policy-rc.d <<'POLICY'
+          #!/bin/sh
+          printf '%s\n' "$*" >> /tmp/policy-rc.log
+          exit 101
+          POLICY
+          chmod 0755 /usr/sbin/policy-rc.d
+          sha256sum /usr/sbin/policy-rc.d > /tmp/policy-rc.sha256
+          rc=0
+          /usr/sbin/policy-rc.d fwknop-server start || rc=$?
+          test "$rc" -eq 101
+          echo '[PASS] Service start policy returns 101'
+
+          no_daemon() {
+              local comm name
+              for comm in /proc/[0-9]*/comm; do
+                  if IFS= read -r name 2>/dev/null < "$comm"; then
+                      if [[ "$name" == fwknopd ]]; then
+                          echo "[ERROR] Unexpected fwknopd process: $comm" >&2
+                          return 1
+                      fi
+                  fi
+              done
+          }
+          no_daemon
+
+          printf '\n=== VERIFIED PACKAGE INPUTS ===\n'
+          (cd /input/bionic3 && sha256sum -c SHA256SUMS)
+          files=(/input/bionic3/*.deb)
+          test "${#files[@]}" -eq 5
+          for deb in "${files[@]}"; do
+              test "$(dpkg-deb -f "$deb" Version)" = "$version"
+          done
+
+          printf '\n=== APT UPDATE AND INSTALL ===\n'
+          rc=0
+          apt-get -o Acquire::Retries=2 update > /tmp/apt-update.log 2>&1 || rc=$?
+          cat /tmp/apt-update.log
+          test "$rc" -eq 0
+          if grep -Eq '^[WE]:' /tmp/apt-update.log; then
+              echo '[ERROR] APT update reported warnings or errors' >&2
+              exit 1
+          fi
+          apt-get -s --no-install-recommends --no-remove install "${files[@]}"
+          apt-get -y --no-install-recommends --no-remove install "${files[@]}"
+
+          printf '\n=== INSTALLED PACKAGE VERSIONS ===\n'
+          for pkg in "${packages[@]}"; do
+              test "$(dpkg-query -W -f='${Status}' "$pkg")" = 'install ok installed'
+              test "$(dpkg-query -W -f='${Version}' "$pkg")" = "$version"
+              dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${Status}\n' "$pkg"
+          done
+
+          printf '\n=== PACKAGE DATABASE AND FILE INTEGRITY ===\n'
+          dpkg --audit > /tmp/dpkg-audit.log
+          cat /tmp/dpkg-audit.log
+          test ! -s /tmp/dpkg-audit.log
+          apt-get check
+          dpkg -V "${packages[@]}" > /tmp/dpkg-verify.log 2>&1
+          cat /tmp/dpkg-verify.log
+          test ! -s /tmp/dpkg-verify.log
+          echo '[PASS] dpkg audit, APT check and package verification'
+
+          printf '\n=== CONFIGURATION PERMISSIONS ===\n'
+          for conf in /etc/fwknop/access.conf /etc/fwknop/fwknopd.conf; do
+              test -f "$conf"
+              test ! -L "$conf"
+              stat -c '%a %U:%G %n' "$conf"
+              test "$(stat -c '%a %u:%g' "$conf")" = '600 0:0'
+          done
+
+          printf '\n=== INSTALLED ELF IDENTITY ===\n'
+          sha256sum -c <<'HASHES'
+          6092d1e0e635342ae9d218fe237f4ca406bc61305f8d7809e6dc86df143531f5  /usr/bin/fwknop
+          05cb893f8d3a57ea99ed9aaff7859aa7d2cc43f0efd31721107a0cdb4dd9edfe  /usr/sbin/fwknopd
+          03857cc7cf152b832f06ddad1f48c9906db805e90feb5bdfe49e505d4a2dfa9f  /usr/lib/x86_64-linux-gnu/libfko.so.3.0.0
+          HASHES
+          library=/usr/lib/x86_64-linux-gnu/libfko.so.3.0.0
+          for binary in /usr/bin/fwknop /usr/sbin/fwknopd; do
+              ldd "$binary" > /tmp/ldd.log
+              cat /tmp/ldd.log
+              if grep -q 'not found' /tmp/ldd.log; then
+                  echo '[ERROR] Missing dynamic dependency' >&2
+                  exit 1
+              fi
+              resolved=$(awk '$1 == "libfko.so.3" && $2 == "=>" {print $3}' /tmp/ldd.log)
+              test -n "$resolved"
+              test "$(readlink -f "$resolved")" = "$library"
+              echo "[PASS] $binary resolves accepted libfko"
+              timeout 15s "$binary" -V > /tmp/version.log 2>&1
+              cat /tmp/version.log
+              grep -Eq '(^|[^0-9])2\.6\.11([^0-9]|$)' /tmp/version.log
+          done
+
+          printf '\n=== FINAL SERVICE START CHECK ===\n'
+          sha256sum -c /tmp/policy-rc.sha256
+          cat /tmp/policy-rc.log
+          no_daemon
+          echo '[PASS] No fwknopd process observed after installation and version checks'
+          echo '[PASS] BIONIC3_CLEAN_INSTALL'
+          SH
+          grep -Fxq '[PASS] BIONIC3_CLEAN_INSTALL' "$EVIDENCE/clean-install.log"
+          printf '%s\n' BIONIC3_CLEAN_INSTALL_PASS > "$EVIDENCE/STATUS"
+
+      - name: Finalize runtime evidence
         if: always()
         run: |
           set -euo pipefail
           test -d "$EVIDENCE"
           cd "$EVIDENCE"
-          if [[ ! -f STATUS ]]; then printf '%s\n' RUNTIME_PREFLIGHT_NON_PASS > STATUS; fi
+          if [[ ! -f STATUS ]]; then printf '%s\n' BIONIC3_CLEAN_INSTALL_NON_PASS > STATUS; fi
           printf '%s\n' 'production_authorized=false' 'runtime_qualified=false' > DISPOSITION
           manifest=$(mktemp "$RUNNER_TEMP/fwknop-runtime-manifest.XXXXXX")
           find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > "$manifest"
@@ -230,11 +361,11 @@ jobs:
           sha256sum -c SHA256SUMS
           cat STATUS
 
-      - name: Upload preflight evidence
+      - name: Upload runtime evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fwknop-bionic-runtime-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          name: fwknop-bionic-runtime-clean-install-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/fwknop-runtime-evidence/
           if-no-files-found: error
           retention-days: 14
