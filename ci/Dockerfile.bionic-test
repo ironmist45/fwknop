@@ -1,0 +1,89 @@
+FROM docker.io/library/ubuntu:18.04@sha256:dca176c9663a7ba4c1f0e710986f5a25e672842963d95b960191e2d9f7185ebe
+
+# Test image only; never used to produce production packages.
+LABEL org.opencontainers.image.title="fwknop Bionic test builder"
+LABEL org.opencontainers.image.description="Unprivileged Ubuntu 18.04 amd64 test environment"
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+ENV LANG=C LC_ALL=C TZ=UTC
+
+RUN set -eu; \
+    . /etc/os-release; \
+    test "$ID" = ubuntu; \
+    test "$VERSION_ID" = 18.04; \
+    test "$(dpkg --print-architecture)" = amd64
+
+# Dependency acquisition takes place during image build, not test execution.
+RUN set -eu; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    evidence=/usr/local/share/fwknop-test; \
+    mkdir -p "$evidence"; \
+    printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; \
+    chmod 0755 /usr/sbin/policy-rc.d; \
+    if ! apt-get update > "$evidence/apt-update.log" 2>&1; then \
+        cat "$evidence/apt-update.log"; \
+        exit 1; \
+    fi; \
+    cat "$evidence/apt-update.log"; \
+    if grep -Eq '^[WE]:' "$evidence/apt-update.log"; then \
+        echo 'APT update reported warnings or errors' >&2; \
+        exit 1; \
+    fi; \
+    apt-get install -y --no-install-recommends \
+        autoconf \
+        automake \
+        binutils \
+        build-essential \
+        ca-certificates \
+        debhelper \
+        dh-autoreconf \
+        dpkg-dev \
+        fakeroot \
+        fiu-utils \
+        gnupg \
+        iptables \
+        lcov \
+        libcunit1-dev \
+        libfiu-dev \
+        libgpgme11-dev \
+        libpcap0.8-dev \
+        libtool \
+        pkg-config \
+        python3 \
+        quilt \
+        texinfo \
+        wget 2>&1 | tee "$evidence/apt-install.log"; \
+    apt-get check; \
+    apt-cache policy > "$evidence/apt-policy.txt"; \
+    apt-cache policy libcunit1-dev libfiu-dev fiu-utils lcov python3 \
+        > "$evidence/test-dependencies-policy.txt"; \
+    dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' \
+        | sort > "$evidence/packages.tsv"; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/*
+
+# Verify the expected toolchain, not just package installation success.
+RUN set -eu; \
+    test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.27'; \
+    case "$(gcc -dumpfullversion)" in 7.5.*) ;; *) exit 1;; esac; \
+    autoconf --version | grep -Ex 'autoconf \(GNU Autoconf\) 2\.69'; \
+    python3 -c 'import sys; assert sys.version_info[:2] == (3, 6)'; \
+    command -v gcov-7 fiu-run fiu-ctrl lcov quilt timeout; \
+    { gcc --version; gcov-7 --version; autoconf --version; \
+      automake --version; python3 --version; lcov --version; \
+      getconf GNU_LIBC_VERSION; } \
+      > /usr/local/share/fwknop-test/toolchain.txt
+
+RUN set -eu; \
+    groupadd --gid 10001 builder; \
+    useradd --uid 10001 --gid 10001 --create-home --shell /bin/bash builder; \
+    mkdir -p /input /work; \
+    chown builder:builder /work; \
+    chmod 0755 /input /work
+
+USER builder:builder
+ENV HOME=/home/builder
+WORKDIR /work
+
+# The reviewed harness is supplied explicitly by CI. No default test execution.
+CMD ["/bin/bash", "-c", "echo 'Explicit test harness required' >&2; exit 64"]

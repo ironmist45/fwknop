@@ -1,0 +1,256 @@
+diff --git a/client/fwknop_utests.c b/client/fwknop_utests.c
+index e20eb7e..8d2a482 100644
+--- a/client/fwknop_utests.c
++++ b/client/fwknop_utests.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "CUnit/Basic.h"
++#include "cunit_common.h"
+ 
+ #include "fwknop_common.h"
+ #include "config_init.h"
+@@ -15,27 +16,14 @@
+  * The module should fetch functions according to used modules. All of them follow the same
+  * naming convention.
+  */
+-static void register_test_suites(void)
++static int register_test_suites(void)
+ {
+-    register_ts_config_init();
++    if (register_ts_config_init() != 0)
++        return 1;
++    return 0;
+ }
+ 
+-/* The main() function for setting up and running the tests.
+- * Returns a CUE_SUCCESS on successful running, another
+- * CUnit error code on failure.
+- */
+-int main()
++int main(void)
+ {
+-    /* initialize the CUnit test registry */
+-    if (CUE_SUCCESS != CU_initialize_registry())
+-        return CU_get_error();
+-
+-    /* Register test suites from fko files */
+-    register_test_suites();
+-
+-    /* RUN ALL TESTS USING THE CUNIT BASIC INTERFACE */
+-    CU_basic_set_mode(CU_BRM_VERBOSE);
+-    CU_basic_run_tests();
+-    CU_cleanup_registry();
+-    return CU_get_error();
++    return thr_run_tests(register_test_suites, 1, 2);
+ }
+diff --git a/common/cunit_common.c b/common/cunit_common.c
+index 3c05b02..e040cbd 100644
+--- a/common/cunit_common.c
++++ b/common/cunit_common.c
+@@ -9,6 +9,7 @@
+ #include "cunit_common.h"
+ #include "stdlib.h"
+ #include "stdio.h"
++#include <string.h>
+ 
+ void ts_init(c_unit_test_suite_t* ts, const char* description, int (*init)(void), int (*cleanup)(void))
+ {
+@@ -53,4 +54,77 @@ int register_ts(c_unit_test_suite_t *ts)
+    return 0;
+ }
+ 
++/* Snapshot the results before registry cleanup resets CUnit state. */
++int thr_run_tests(int (*register_suites)(void), unsigned int expected_suites,
++        unsigned int expected_tests)
++{
++    CU_ErrorCode init_rc, run_rc = CUE_SUCCESS, api_rc = CUE_SUCCESS;
++    CU_ErrorCode cleanup_rc = CUE_SUCCESS;
++    CU_pTestRegistry registry;
++    const CU_RunSummary *summary;
++    unsigned int registered_suites = 0, registered_tests = 0;
++    unsigned int suites_run = 0, suites_failed = 0;
++    unsigned int tests_run = 0, tests_failed = 0;
++    unsigned int asserts = 0, asserts_failed = 0, failure_records = 0;
++    int registration_rc = -1, rc = 2;
++
++    init_rc = CU_initialize_registry();
++    if (init_rc != CUE_SUCCESS)
++        goto report;
++
++    registration_rc = register_suites();
++    api_rc = CU_get_error();
++    if (registration_rc != 0 || api_rc != CUE_SUCCESS)
++        goto cleanup;
++
++    registry = CU_get_registry();
++    if (registry == NULL)
++        goto cleanup;
++    registered_suites = registry->uiNumberOfSuites;
++    registered_tests = registry->uiNumberOfTests;
++    if (expected_suites == 0 || expected_tests == 0 ||
++            registered_suites != expected_suites || registered_tests != expected_tests)
++        goto cleanup;
++
++    CU_basic_set_mode(CU_BRM_VERBOSE);
++    run_rc = CU_basic_run_tests();
++    api_rc = CU_get_error();
++    summary = CU_get_run_summary();
++    if (summary == NULL)
++        goto cleanup;
++
++    suites_run = summary->nSuitesRun;
++    suites_failed = summary->nSuitesFailed;
++    tests_run = summary->nTestsRun;
++    tests_failed = summary->nTestsFailed;
++    asserts = summary->nAsserts;
++    asserts_failed = summary->nAssertsFailed;
++    failure_records = summary->nFailureRecords;
++
++    if (run_rc != CUE_SUCCESS || api_rc != CUE_SUCCESS ||
++            suites_run != expected_suites || tests_run != expected_tests || asserts == 0)
++        goto cleanup;
++
++    rc = (suites_failed || tests_failed || asserts_failed || failure_records) ? 1 : 0;
++
++cleanup:
++    CU_cleanup_registry();
++    cleanup_rc = CU_get_error();
++    if (cleanup_rc != CUE_SUCCESS)
++        rc = 2;
++
++report:
++    printf("THR_RESULT rc=%d init_rc=%d registration_rc=%d run_rc=%d api_rc=%d cleanup_rc=%d "
++            "expected_suites=%u expected_tests=%u registered_suites=%u registered_tests=%u "
++            "suites_run=%u suites_failed=%u tests_run=%u tests_failed=%u "
++            "asserts=%u asserts_failed=%u failure_records=%u\n",
++            rc, (int)init_rc, registration_rc, (int)run_rc, (int)api_rc, (int)cleanup_rc,
++            expected_suites, expected_tests, registered_suites, registered_tests,
++            suites_run, suites_failed, tests_run, tests_failed,
++            asserts, asserts_failed, failure_records);
++    if (fflush(stdout) != 0)
++        return 2;
++    return rc;
++}
++
+ #endif /* HAVE_C_UNIT_TESTS */
+diff --git a/common/cunit_common.h b/common/cunit_common.h
+index b11e950..380004d 100644
+--- a/common/cunit_common.h
++++ b/common/cunit_common.h
+@@ -42,4 +42,8 @@ void ts_init(c_unit_test_suite_t* ts, const char* description, int (*init)(void)
+ void ts_add_utest(c_unit_test_suite_t* ts, void (*utest_func)(void), const char* utest_description);
+ int register_ts(c_unit_test_suite_t *ts);
+ 
++/* Test-only runner: 0 = pass, 1 = test failure, 2 = harness error. */
++int thr_run_tests(int (*register_suites)(void), unsigned int expected_suites,
++        unsigned int expected_tests);
++
+ #endif // CUNIT_COMMON_H
+diff --git a/lib/fko_utests.c b/lib/fko_utests.c
+index 707ae89..c0123cb 100644
+--- a/lib/fko_utests.c
++++ b/lib/fko_utests.c
+@@ -7,6 +7,7 @@
+ #include "fko.h"
+ #include "fko_util.h"
+ #include "CUnit/Basic.h"
++#include "cunit_common.h"
+ 
+ /**
+  * Register test suites from FKO files.
+@@ -14,32 +15,24 @@
+  * The module should fetch functions according to used modules. All of them follow the same
+  * naming convention.
+  */
+-static void register_test_suites(void)
++static int register_test_suites(void)
+ {
+-    register_ts_fko_decode();
+-    register_ts_hmac_test();
+-    register_ts_digest_test();
+-    register_ts_aes_test();
+-    register_utils_test();
+-    register_base64_test();
++    if (register_ts_fko_decode() != 0)
++        return 1;
++    if (register_ts_hmac_test() != 0)
++        return 1;
++    if (register_ts_digest_test() != 0)
++        return 1;
++    if (register_ts_aes_test() != 0)
++        return 1;
++    if (register_utils_test() != 0)
++        return 1;
++    if (register_base64_test() != 0)
++        return 1;
++    return 0;
+ }
+ 
+-/* The main() function for setting up and running the tests.
+- * Returns a CUE_SUCCESS on successful running, another
+- * CUnit error code on failure.
+- */
+-int main()
++int main(void)
+ {
+-    /* initialize the CUnit test registry */
+-    if (CUE_SUCCESS != CU_initialize_registry())
+-        return CU_get_error();
+-
+-    /* Register test suites from fko files */
+-    register_test_suites();
+-
+-    /* RUN ALL TESTS USING THE CUNIT BASIC INTERFACE */
+-    CU_basic_set_mode(CU_BRM_VERBOSE);
+-    CU_basic_run_tests();
+-    CU_cleanup_registry();
+-    return CU_get_error();
++    return thr_run_tests(register_test_suites, 6, 27);
+ }
+diff --git a/server/fwknopd_utests.c b/server/fwknopd_utests.c
+index 6e581eb..1a224dd 100644
+--- a/server/fwknopd_utests.c
++++ b/server/fwknopd_utests.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "CUnit/Basic.h"
++#include "cunit_common.h"
+ 
+ #include "fwknopd_common.h"
+ #include "access.h"
+@@ -15,27 +16,14 @@
+  * The module should fetch functions according to used modules. All of them follow the same
+  * naming convention.
+  */
+-static void register_test_suites(void)
++static int register_test_suites(void)
+ {
+-    register_ts_access();
++    if (register_ts_access() != 0)
++        return 1;
++    return 0;
+ }
+ 
+-/* The main() function for setting up and running the tests.
+- * Returns a CUE_SUCCESS on successful running, another
+- * CUnit error code on failure.
+- */
+-int main()
++int main(void)
+ {
+-    /* initialize the CUnit test registry */
+-    if (CUE_SUCCESS != CU_initialize_registry())
+-        return CU_get_error();
+-
+-    /* Register test suites from fko files */
+-    register_test_suites();
+-
+-    /* Run all tests using the CUnit Basic interface */
+-    CU_basic_set_mode(CU_BRM_VERBOSE);
+-    CU_basic_run_tests();
+-    CU_cleanup_registry();
+-    return CU_get_error();
++    return thr_run_tests(register_test_suites, 1, 1);
+ }

@@ -1,0 +1,146 @@
+diff --git a/common/cunit_common.c b/common/cunit_common.c
+index e040cbd..348a580 100644
+--- a/common/cunit_common.c
++++ b/common/cunit_common.c
+@@ -11,47 +11,88 @@
+ #include "stdio.h"
+ #include <string.h>
+ 
++static int valid_description(const char *description, size_t capacity)
++{
++    return description != NULL && description[0] != '\0' &&
++        strlen(description) < capacity;
++}
++
+ void ts_init(c_unit_test_suite_t* ts, const char* description, int (*init)(void), int (*cleanup)(void))
+ {
+-    memset(ts, 0x00, sizeof(c_unit_test_suite_t));
+-    strcpy(ts->description, description);
++    if (ts == NULL)
++        return;
++    memset(ts, 0x00, sizeof(*ts));
++    if (!valid_description(description, sizeof(ts->description)))
++    {
++        ts->invalid = 1;
++        return;
++    }
++    memcpy(ts->description, description, strlen(description) + 1);
+     ts->init_func = init;
+     ts->cleanup_func = cleanup;
+ }
+ 
+ void ts_add_utest(c_unit_test_suite_t* ts, void (*utest_func)(void), const char* utest_description)
+ {
+-    c_unit_test_t* utest = &(ts->test_array[ts->nb_c_unit_test]);
+-
++    c_unit_test_t *utest;
++    int i;
++
++    if (ts == NULL || ts->invalid)
++        return;
++    if (ts->nb_c_unit_test < 0 ||
++            (size_t)ts->nb_c_unit_test >= sizeof(ts->test_array) / sizeof(ts->test_array[0]) ||
++            utest_func == NULL ||
++            !valid_description(utest_description, sizeof(ts->test_array[0].description)))
++    {
++        ts->invalid = 1;
++        return;
++    }
++    for (i = 0; i < ts->nb_c_unit_test; i++)
++    {
++        if (strcmp(ts->test_array[i].description, utest_description) == 0)
++        {
++            ts->invalid = 1;
++            return;
++        }
++    }
++    utest = &ts->test_array[ts->nb_c_unit_test];
+     utest->func = utest_func;
+-    strcpy(utest->description, utest_description);
+-
+-    (ts->nb_c_unit_test)++;
++    memcpy(utest->description, utest_description, strlen(utest_description) + 1);
++    ts->nb_c_unit_test++;
+ }
+ 
+ int register_ts(c_unit_test_suite_t *ts)
+ {
+-   CU_pSuite pSuite = NULL;
+-   int ix_utest;
+-
+-   pSuite = CU_add_suite(ts->description, ts->init_func, ts->cleanup_func);
+-   if (NULL == pSuite) {
+-      CU_cleanup_registry();
+-      return CU_get_error();
+-   }
+-
+-   /* add the tests to the suite */
+-   for (ix_utest=0 ; ix_utest<ts->nb_c_unit_test ; ix_utest++)
+-   {
+-       c_unit_test_t* utest = &(ts->test_array[ix_utest]);
+-       if (NULL == CU_add_test(pSuite, utest->description, utest->func))
+-       {
+-           CU_cleanup_registry();
+-           return CU_get_error();
+-       }
+-   }
+-
+-   return 0;
++    CU_pTestRegistry registry;
++    CU_pSuite suite;
++    int i;
++
++    if (ts == NULL || ts->invalid || ts->nb_c_unit_test <= 0 ||
++            (size_t)ts->nb_c_unit_test > sizeof(ts->test_array) / sizeof(ts->test_array[0]))
++        return 1;
++    registry = CU_get_registry();
++    if (registry == NULL)
++        return 1;
++
++    /* Reject duplicate names even if the CUnit version permits them. */
++    for (suite = registry->pSuite; suite != NULL; suite = suite->pNext)
++    {
++        if (strcmp(suite->pName, ts->description) == 0)
++            return 1;
++    }
++    suite = CU_add_suite(ts->description, ts->init_func, ts->cleanup_func);
++    if (suite == NULL || CU_get_error() != CUE_SUCCESS)
++        return 1;
++
++    for (i = 0; i < ts->nb_c_unit_test; i++)
++    {
++        c_unit_test_t *utest = &ts->test_array[i];
++        if (CU_add_test(suite, utest->description, utest->func) == NULL ||
++                CU_get_error() != CUE_SUCCESS)
++            return 1;
++    }
++    /* The caller owns the registry and cleans it up on any failure. */
++    return 0;
+ }
+ 
+ /* Snapshot the results before registry cleanup resets CUnit state. */
+diff --git a/common/cunit_common.h b/common/cunit_common.h
+index 380004d..4698af9 100644
+--- a/common/cunit_common.h
++++ b/common/cunit_common.h
+@@ -22,6 +22,7 @@ typedef struct c_unit_test_suite
+     int (*cleanup_func)(void);
+     c_unit_test_t test_array[12];
+     int nb_c_unit_test;
++    int invalid;
+ } c_unit_test_suite_t;
+ 
+ #define UTEST_DESCR(name)           ut_descr_##name
+diff --git a/lib/base64.c b/lib/base64.c
+index 0629179..1c94baa 100644
+--- a/lib/base64.c
++++ b/lib/base64.c
+@@ -53,7 +53,7 @@ static unsigned char map2[] =
+ 
+ #ifdef HAVE_C_UNIT_TESTS /* LCOV_EXCL_START */
+ #include "cunit_common.h"
+-DECLARE_TEST_SUITE(base64_test, "Utility functions test suite");
++DECLARE_TEST_SUITE(base64_test, "Base64 functions test suite");
+ #endif /* LCOV_EXCL_STOP */
+ 
+ int

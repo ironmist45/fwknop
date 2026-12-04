@@ -1,0 +1,400 @@
+name: Test fwknop on Ubuntu 18.04
+
+on:
+  push:
+    branches:
+      - test/bionic
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fwknop-bionic-test-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Bionic ${{ matrix.profile }} (${{ matrix.mode }})
+    if: github.repository == 'ironmist45/fwknop' && github.ref == 'refs/heads/test/bionic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - profile: cunit
+            mode: raw
+          - profile: cunit
+            mode: thr
+          - profile: asan
+            mode: thr
+          - profile: ubsan
+            mode: thr
+          - profile: fiu
+            mode: thr
+          - profile: coverage
+            mode: thr
+    env:
+      PRODUCT_COMMIT: 9c2f6ab7b1a22b3d56f369c30331b35c50407704
+      PROFILE: ${{ matrix.profile }}
+      MODE: ${{ matrix.mode }}
+      IMAGE_NAME: fwknop-bionic-test:local
+      CONTAINER_NAME: fwknop-bionic-test
+      LC_ALL: C
+      TZ: UTC
+      PYTHONDONTWRITEBYTECODE: '1'
+
+    steps:
+      - name: Initialize evidence
+        run: |
+          set -euo pipefail
+          input="$RUNNER_TEMP/fwknop-test-input"
+          artifact="$RUNNER_TEMP/fwknop-test-artifact"
+          mkdir -m 0755 "$input" "$artifact"
+          mkdir "$artifact/runner" "$artifact/core" "$artifact/controls" "$artifact/phases"
+          {
+              printf 'INPUT_DIR=%s\n' "$input"
+              printf 'ARTIFACT_ROOT=%s\n' "$artifact"
+              printf 'HARNESS_COMMIT=%s\n' "$GITHUB_SHA"
+          } >> "$GITHUB_ENV"
+          for key in PRODUCT_COMMIT PROFILE MODE GITHUB_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do
+              printf '%s\n' "${!key}" > "$artifact/runner/$key"
+          done
+          docker version > "$artifact/runner/docker-version.txt"
+          uname -a > "$artifact/runner/runner-kernel.txt"
+
+      - name: Checkout test harness
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify frozen product and harness
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HARNESS_COMMIT"
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          git merge-base --is-ancestor "$PRODUCT_COMMIT" "$HARNESS_COMMIT"
+          git diff --name-status --no-renames "$PRODUCT_COMMIT" "$HARNESS_COMMIT" > "$ARTIFACT_ROOT/runner/harness-diff.tsv"
+          python3 - "$ARTIFACT_ROOT/runner/harness-diff.tsv" <<'PY'
+          import sys
+          from pathlib import Path
+
+          allowed = {".github/workflows/test-bionic.yml", "ci/Dockerfile.bionic-test",
+                     "ci/test-bionic.sh", "docs/TESTING.md", "docs/TEST-MATRIX.md"}
+          entries = Path(sys.argv[1]).read_text().splitlines()
+          assert entries, "Empty harness diff"
+          for entry in entries:
+              status, path = entry.split("\t")
+              assert status == "A", entry
+              assert path in allowed or path.startswith("ci/test-support/"), entry
+          PY
+          test -x ci/test-bionic.sh
+          bash -n ci/test-bionic.sh
+          test "$(ci/test-bionic.sh --version)" = 'test-bionic 1.0.1'
+          (cd ci/test-support/patches && sha256sum -c SHA256SUMS)
+          (cd ci/test-support && sha256sum -c CONTROLS_SHA256SUMS)
+          python3 -B -m unittest discover -s ci/test-support/validators -p test_validate.py -v \
+              2>&1 | tee "$ARTIFACT_ROOT/runner/validator-selftest.log"
+          git log -1 --format=fuller "$PRODUCT_COMMIT" > "$ARTIFACT_ROOT/runner/product-commit.txt"
+          git log -1 --format=fuller "$HARNESS_COMMIT" > "$ARTIFACT_ROOT/runner/harness-commit.txt"
+          sha256sum ci/Dockerfile.bionic-test ci/test-bionic.sh .github/workflows/test-bionic.yml \
+              ci/test-support/CONTROLS_SHA256SUMS ci/test-support/patches/SHA256SUMS \
+              > "$ARTIFACT_ROOT/runner/harness-inputs.sha256"
+
+      - name: Prepare immutable inputs
+        run: |
+          set -euo pipefail
+          git archive --format=tar --output="$INPUT_DIR/product.tar" "$PRODUCT_COMMIT"
+          git archive --format=tar --output="$INPUT_DIR/harness.tar" "$HARNESS_COMMIT"
+          tar -xOf "$INPUT_DIR/harness.tar" ci/test-bionic.sh > "$INPUT_DIR/test-bionic.sh"
+          cmp ci/test-bionic.sh "$INPUT_DIR/test-bionic.sh"
+          PRODUCT_SHA256=$(sha256sum "$INPUT_DIR/product.tar" | awk '{print $1}')
+          HARNESS_SHA256=$(sha256sum "$INPUT_DIR/harness.tar" | awk '{print $1}')
+          {
+              printf 'PRODUCT_SHA256=%s\n' "$PRODUCT_SHA256"
+              printf 'HARNESS_SHA256=%s\n' "$HARNESS_SHA256"
+          } >> "$GITHUB_ENV"
+          for key in PRODUCT_SHA256 HARNESS_SHA256 HARNESS_COMMIT; do
+              printf '%s\n' "${!key}" > "$ARTIFACT_ROOT/runner/$key"
+          done
+          python3 - "$INPUT_DIR" "$PRODUCT_COMMIT" "$HARNESS_COMMIT" <<'PY'
+          import sys
+          import tarfile
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          for name, commit in zip(("product.tar", "harness.tar"), sys.argv[2:]):
+              with tarfile.open(root / name, "r:") as archive:
+                  assert archive.pax_headers.get("comment") == commit, name
+          PY
+          # Both phases must run in the same container and under the same isolation.
+          # Keep the runner's output manifest untouched; record observed statuses separately.
+          cat > "$INPUT_DIR/run-profile.sh" <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          ulimit -c 0
+          mkdir /work/phase-status
+          core_rc=0
+          /bin/bash /input/test-bionic.sh "$PROFILE" "$MODE" || core_rc=$?
+          printf '%s\n' "$core_rc" > /work/phase-status/CORE_EXIT
+          if [[ $MODE == raw ]]; then
+              printf '%s\n' NOT_APPLICABLE > /work/phase-status/CONTROL_STATUS
+              exit "$core_rc"
+          fi
+          if [[ $core_rc != 0 && $core_rc != 1 ]]; then
+              printf '%s\n' NOT_RUN > /work/phase-status/CONTROL_STATUS
+              exit "$core_rc"
+          fi
+          control_rc=0
+          timeout --kill-after=5s 240s python3 -B \
+              /work/test-build/harness/ci/test-support/validators/run-controls.py "$PROFILE" || control_rc=$?
+          printf '%s\n' "$control_rc" > /work/phase-status/CONTROL_EXIT
+          printf '%s\n' EXECUTED > /work/phase-status/CONTROL_STATUS
+          if [[ $core_rc != 0 ]]; then exit "$core_rc"; fi
+          exit "$control_rc"
+          SH
+          chmod 0444 "$INPUT_DIR"/*
+          bash -n "$INPUT_DIR/run-profile.sh"
+          cp "$INPUT_DIR/run-profile.sh" "$ARTIFACT_ROOT/runner/run-profile.sh"
+          (cd "$INPUT_DIR" && sha256sum product.tar harness.tar test-bionic.sh run-profile.sh) \
+              > "$ARTIFACT_ROOT/runner/input.sha256"
+          (cd "$INPUT_DIR" && sha256sum -c "$ARTIFACT_ROOT/runner/input.sha256")
+
+      - name: Build test image
+        run: |
+          set -euo pipefail
+          docker build --pull --no-cache --platform linux/amd64 \
+              --file ci/Dockerfile.bionic-test --tag "$IMAGE_NAME" ci \
+              2>&1 | tee "$ARTIFACT_ROOT/runner/docker-build.log"
+          docker image inspect "$IMAGE_NAME" > "$ARTIFACT_ROOT/runner/image-inspect.json"
+          test "$(docker image inspect --format '{{.Architecture}}' "$IMAGE_NAME")" = amd64
+          test "$(docker image inspect --format '{{.Os}}' "$IMAGE_NAME")" = linux
+          test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE_NAME")" = builder:builder
+          docker image inspect --format '{{.Id}}' "$IMAGE_NAME" > "$ARTIFACT_ROOT/runner/IMAGE_ID"
+
+      - name: Create isolated profile container
+        id: container
+        run: |
+          set -euo pipefail
+          docker create --name "$CONTAINER_NAME" --platform linux/amd64 \
+              --user 10001:10001 --network none --ipc private --cap-drop ALL \
+              --security-opt no-new-privileges:true --cpus 2 --memory 3g --pids-limit 256 \
+              --mount "type=bind,source=$INPUT_DIR,target=/input,readonly" \
+              --env PRODUCT_COMMIT --env PRODUCT_SHA256 --env HARNESS_COMMIT --env HARNESS_SHA256 \
+              --env PROFILE --env MODE \
+              --entrypoint /bin/bash "$(cat "$ARTIFACT_ROOT/runner/IMAGE_ID")" /input/run-profile.sh \
+              > "$ARTIFACT_ROOT/runner/container-id.txt"
+          docker inspect "$CONTAINER_NAME" > "$ARTIFACT_ROOT/runner/container-before.json"
+          python3 - "$ARTIFACT_ROOT/runner" "$INPUT_DIR" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          c = json.loads((root / "container-before.json").read_text())[0]
+          h = c["HostConfig"]
+          assert c["Image"] == (root / "IMAGE_ID").read_text().strip()
+          assert c["Config"]["User"] == "10001:10001"
+          assert c["Config"]["Entrypoint"] == ["/bin/bash"]
+          assert c["Config"]["Cmd"] == ["/input/run-profile.sh"]
+          assert c["State"]["Status"] == "created"
+          assert h["NetworkMode"] == "none" and not h["Privileged"]
+          assert h["CapDrop"] == ["ALL"] and not h.get("CapAdd")
+          assert h["SecurityOpt"] == ["no-new-privileges:true"]
+          assert not any(h.get(k) for k in ("Devices", "DeviceRequests", "VolumesFrom", "PortBindings", "PublishAllPorts"))
+          assert h.get("PidMode") in ("", "private") and h.get("IpcMode") == "private"
+          assert h["NanoCpus"] == 2000000000 and h["Memory"] == 3 * 1024**3 and h["PidsLimit"] == 256
+          mounts = c["Mounts"]
+          assert len(mounts) == 1
+          m = mounts[0]
+          assert m["Type"] == "bind" and m["Destination"] == "/input" and m["RW"] is False
+          assert m["Source"] == sys.argv[2]
+          print("[PASS] Container isolation verified before execution.")
+          PY
+
+      - name: Execute profile and capture actual exit
+        id: execution
+        run: |
+          set -euo pipefail
+          set +e
+          timeout --kill-after=10s 1200s docker start -a "$CONTAINER_NAME" 2>&1 |
+              tee "$ARTIFACT_ROOT/runner/container.log"
+          statuses=("${PIPESTATUS[@]}")
+          set -e
+          printf '%s\n' "${statuses[0]}" > "$ARTIFACT_ROOT/runner/DOCKER_EXIT"
+          printf '%s\n' "${statuses[1]}" > "$ARTIFACT_ROOT/runner/TEE_EXIT"
+          if [[ ${statuses[0]} == 124 || ${statuses[0]} == 137 ]]; then
+              docker kill "$CONTAINER_NAME" >> "$ARTIFACT_ROOT/runner/container.log" 2>&1 || true
+          fi
+          docker inspect "$CONTAINER_NAME" > "$ARTIFACT_ROOT/runner/container-after.json"
+          docker inspect --format '{{.State.ExitCode}}' "$CONTAINER_NAME" > "$ARTIFACT_ROOT/runner/CONTAINER_EXIT_CODE"
+          # Nonzero product exits are evaluated after extracting diagnostic evidence.
+          test "${statuses[1]}" = 0
+          test "$(docker inspect --format '{{.State.Status}}' "$CONTAINER_NAME")" = exited
+          test "${statuses[0]}" != 124
+          test "${statuses[0]}" != 137
+
+      - name: Collect core, controls and observed phase statuses
+        id: collect
+        if: always() && steps.container.outcome == 'success'
+        run: |
+          set -euo pipefail
+          rc=0
+          docker cp "$CONTAINER_NAME:/work/out/." "$ARTIFACT_ROOT/core/" || rc=1
+          docker cp "$CONTAINER_NAME:/work/phase-status/." "$ARTIFACT_ROOT/phases/" || rc=1
+          if [[ $MODE == thr ]]; then
+              docker cp "$CONTAINER_NAME:/work/control-out/." "$ARTIFACT_ROOT/controls/" || rc=1
+          fi
+          exit "$rc"
+
+      - name: Validate isolated run and evidence
+        if: always() && steps.execution.outcome == 'success' && steps.collect.outcome == 'success'
+        id: validate
+        run: |
+          set -euo pipefail
+          # Check observed process statuses independently of the result.json files.
+          python3 - "$ARTIFACT_ROOT" "$MODE" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          mode = sys.argv[2]
+          r = root / "runner"
+          p = root / "phases"
+          before = json.loads((r / "container-before.json").read_text())[0]
+          after = json.loads((r / "container-after.json").read_text())[0]
+          for key in ("Id", "Image", "HostConfig", "Mounts", "Config"):
+              assert before[key] == after[key], key
+          state = after["State"]
+          assert state["Status"] == "exited" and not state["OOMKilled"] and not state["Error"]
+          assert not state["Running"] and not state["Dead"] and after["RestartCount"] == 0
+          assert state["StartedAt"] != state["FinishedAt"]
+          core = int((p / "CORE_EXIT").read_text())
+          status = (p / "CONTROL_STATUS").read_text().strip()
+          if mode == "raw":
+              assert status == "NOT_APPLICABLE" and not (p / "CONTROL_EXIT").exists()
+              expected = core
+          else:
+              assert status == "EXECUTED"
+              control = int((p / "CONTROL_EXIT").read_text())
+              assert 0 <= control <= 255
+              expected = core if core else control
+          assert 0 <= core <= 255
+          assert state["ExitCode"] == int((r / "CONTAINER_EXIT_CODE").read_text()) == expected
+          assert int((r / "DOCKER_EXIT").read_text()) == expected
+          assert (r / "TEE_EXIT").read_text() == "0\n"
+          print("[PASS] Container completion and phase statuses consistent.")
+          PY
+          args=("$ARTIFACT_ROOT/core" "$PROFILE" "$MODE" "$(cat "$ARTIFACT_ROOT/phases/CORE_EXIT")"
+                "$PRODUCT_COMMIT" "$PRODUCT_SHA256" "$HARNESS_COMMIT" "$HARNESS_SHA256")
+          if [[ $MODE == thr ]]; then
+              args+=(--controls "$ARTIFACT_ROOT/controls" --controls-exit "$(cat "$ARTIFACT_ROOT/phases/CONTROL_EXIT")")
+          fi
+          rc=0
+          python3 -B ci/test-support/validators/validate.py "${args[@]}" \
+              > "$ARTIFACT_ROOT/runner/validation.log" 2>&1 || rc=$?
+          printf '%s\n' "$rc" > "$ARTIFACT_ROOT/runner/VALIDATOR_EXIT"
+          cat "$ARTIFACT_ROOT/runner/validation.log"
+          test "$rc" = 0
+          if [[ $MODE == raw ]]; then
+              test "$(cat "$ARTIFACT_ROOT/runner/validation.log")" = RAW_OBSERVATION
+              printf '%s\n' RAW_OBSERVATION > "$ARTIFACT_ROOT/runner/PROFILE_VERDICT"
+          else
+              grep -Fxq CORE_PASS "$ARTIFACT_ROOT/runner/validation.log"
+              grep -Fxq CONTROLS_PASS "$ARTIFACT_ROOT/runner/validation.log"
+              printf '%s\n' PROFILE_PASS > "$ARTIFACT_ROOT/runner/PROFILE_VERDICT"
+          fi
+          (cd "$INPUT_DIR" && sha256sum -c "$ARTIFACT_ROOT/runner/input.sha256")
+          sha256sum -c "$ARTIFACT_ROOT/runner/harness-inputs.sha256"
+          test "$(git rev-parse HEAD)" = "$HARNESS_COMMIT"
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+
+      - name: Remove test container
+        id: cleanup
+        if: always()
+        run: |
+          set -euo pipefail
+          if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+              docker rm -f "$CONTAINER_NAME"
+          fi
+
+      - name: Finalize outer evidence manifest
+        id: finalize
+        if: always()
+        env:
+          VALIDATION_OUTCOME: ${{ steps.validate.outcome }}
+          EXECUTION_OUTCOME: ${{ steps.execution.outcome }}
+          COLLECTION_OUTCOME: ${{ steps.collect.outcome }}
+          CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
+        run: |
+          set -euo pipefail
+          cd "$ARTIFACT_ROOT"
+          {
+              printf 'execution=%s\n' "$EXECUTION_OUTCOME"
+              printf 'collection=%s\n' "$COLLECTION_OUTCOME"
+              printf 'validation=%s\n' "$VALIDATION_OUTCOME"
+              printf 'cleanup=%s\n' "$CLEANUP_OUTCOME"
+              printf 'production_authorized=false\n'
+          } > runner/WORKFLOW_STATUS
+          if [[ $EXECUTION_OUTCOME != success || $COLLECTION_OUTCOME != success ||
+                $VALIDATION_OUTCOME != success || $CLEANUP_OUTCOME != success ]]; then
+              printf '%s\n' NON_PASS > runner/PROFILE_VERDICT
+          fi
+          # No executable build products or source tree in transferred evidence.
+          test -z "$(find . -mindepth 1 \( \( ! -type f ! -type d \) -o -name '.*' -o -name '*.deb' -o -name '*.ddeb' \) -print -quit)"
+          manifest=$(mktemp "$RUNNER_TEMP/fwknop-test-manifest.XXXXXX")
+          find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > "$manifest"
+          mv "$manifest" SHA256SUMS
+          sha256sum -c --quiet SHA256SUMS
+          cat runner/PROFILE_VERDICT
+          printf 'Production authorization: false\n'
+
+      - name: Upload profile evidence
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fwknop-bionic-test-${{ matrix.profile }}-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fwknop-test-artifact/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Enforce final profile gate
+        if: always()
+        env:
+          EXECUTION_OUTCOME: ${{ steps.execution.outcome }}
+          COLLECTION_OUTCOME: ${{ steps.collect.outcome }}
+          VALIDATION_OUTCOME: ${{ steps.validate.outcome }}
+          CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
+          FINALIZATION_OUTCOME: ${{ steps.finalize.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+        run: |
+          set -euo pipefail
+          for outcome in "$EXECUTION_OUTCOME" "$COLLECTION_OUTCOME" "$VALIDATION_OUTCOME" \
+              "$CLEANUP_OUTCOME" "$FINALIZATION_OUTCOME" "$UPLOAD_OUTCOME"; do
+              if [[ $outcome != success ]]; then
+                  printf '[FAIL] Mandatory workflow phase: %s\n' "$outcome" >&2
+                  exit 1
+              fi
+          done
+          cd "$ARTIFACT_ROOT"
+          sha256sum -c --quiet SHA256SUMS
+          case "$MODE" in
+              raw) expected=RAW_OBSERVATION ;;
+              thr) expected=PROFILE_PASS ;;
+              *) exit 1 ;;
+          esac
+          test "$(cat runner/PROFILE_VERDICT)" = "$expected"
+          printf '[PASS] Final workflow gate: %s\n' "$expected"
+          printf 'Production authorization: false\n'

@@ -1,0 +1,34 @@
+diff --git a/server/access.c b/server/access.c
+index 9b74e52..87af806 100644
+--- a/server/access.c
++++ b/server/access.c
+@@ -2488,17 +2488,24 @@ DECLARE_UTEST(compare_port_list, "check compare_port_list function")
+     acc_port_list_t *acc_pl = NULL;
+ 
+     /* Match any test */
+-    free_acc_port_list(in1_pl);
+-    free_acc_port_list(acc_pl);
+-    expand_acc_port_list(&in1_pl, "udp/6002");
+-    expand_acc_port_list(&in2_pl, "udp/6002, udp/6003");
+-    expand_acc_port_list(&acc_pl, "udp/6002, udp/6003");
++    if (!expand_acc_port_list(&in1_pl, "udp/6002") ||
++            !expand_acc_port_list(&in2_pl, "udp/6002, udp/6003") ||
++            !expand_acc_port_list(&acc_pl, "udp/6002, udp/6003"))
++    {
++        CU_FAIL("Could not construct port-list test fixtures");
++        goto cleanup;
++    }
+     CU_ASSERT(compare_port_list(in1_pl, acc_pl, 1) == 1);	/* Only one match is needed from access port list - 1 */
+     CU_ASSERT(compare_port_list(in2_pl, acc_pl, 1) == 1);	/* Only match is needed from access port list - 2 */
+     CU_ASSERT(compare_port_list(in1_pl, acc_pl, 0) == 1);	/* All ports must match access port list - 1 */
+     CU_ASSERT(compare_port_list(in2_pl, acc_pl, 0) == 1);	/* All ports must match access port list - 2 */
+     CU_ASSERT(compare_port_list(acc_pl, in1_pl, 0) == 0);	/* All ports must match in1 port list - 1 */
+     CU_ASSERT(compare_port_list(acc_pl, in2_pl, 0) == 1);	/* All ports must match in2 port list - 2 */
++
++cleanup:
++    free_acc_port_list(in1_pl);
++    free_acc_port_list(in2_pl);
++    free_acc_port_list(acc_pl);
+ }
+ 
+ int register_ts_access(void)
