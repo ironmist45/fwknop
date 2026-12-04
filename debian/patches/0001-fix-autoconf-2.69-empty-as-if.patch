@@ -1,0 +1,19 @@
+Description: Fix empty AS_IF branch with Autoconf 2.69
+Origin: upstream, https://github.com/mrash/fwknop/commit/7605573040604cf899fee4fff21fa0c6e6bc5c37
+Author: Damien Stuart
+Forwarded: not-needed
+Last-Update: 2026-12-04
+
+diff --git a/configure.ac b/configure.ac
+index 009c3429..b20e1851 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -756,7 +756,7 @@ dnl
+             IPFW_EXE=""
+             IPTABLES_EXE=""
+             FIREWALLD_EXE=""
+-          ],[]
++          ],[:]
+         ]
+       ]
+     ]

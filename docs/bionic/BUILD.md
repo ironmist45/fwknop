@@ -1,0 +1,85 @@
+# Building fwknop for Ubuntu 18.04 LTS
+
+## Status
+
+Development candidate. Build verification is pending.
+
+## Target environment
+
+- Ubuntu 18.04.6 LTS (Bionic).
+- Architecture: amd64.
+- glibc: 2.27.
+- GCC: 7.
+- Autoconf: 2.69.
+- Debhelper compatibility level: 10.
+- Package version: 2.6.11-0+local.bionic1.
+
+## Source baseline
+
+Upstream fwknop 2.6.11:
+
+    d62c26cf2329dd337ec31e86ee3f0294432e3f3a
+
+The Debian packaging is based on version 2.6.9-2.
+
+One upstream compatibility patch is included:
+
+    7605573040604cf899fee4fff21fa0c6e6bc5c37
+
+This patch fixes an empty AS_IF branch with Autoconf 2.69.
+
+## Build architecture
+
+The planned GitHub Actions workflow uses a modern Linux runner
+to build packages inside an Ubuntu 18.04 amd64 container.
+
+The Bionic container supplies the target compiler, libraries,
+Autotools and Debian packaging tools.
+
+Build dependencies must be obtained from authenticated repositories.
+
+Package compilation must not require production credentials,
+production configuration or access to a production VPS.
+
+The build must use an isolated writable source tree.
+The checked-out repository must remain unchanged.
+
+## Build profile
+
+- Client and server enabled.
+- PCAP capture retained.
+- NFQ capture disabled.
+- UDP server mode disabled.
+- GPGME enabled.
+- File-based replay digest cache enabled.
+- iptables backend retained.
+- Debian hardening flags enabled.
+- Python and Perl bindings excluded.
+
+## Expected binary packages
+
+- fwknop-server
+- fwknop-client
+- libfko3
+- libfko3-dev
+- libfko-doc
+
+Automatically generated debug symbol packages may also be produced.
+
+## Build acceptance criteria
+
+- Successful build using the Bionic toolchain.
+- No unknown configure options.
+- Expected configuration macros enabled.
+- Successful applicable upstream tests.
+- No unresolved shared-library dependencies.
+- No GLIBC symbol requirements newer than 2.27.
+- Correct package names, versions and architectures.
+- Preserved libfko.so.3 SONAME and public ABI.
+- Complete and reviewed package contents.
+- SHA-256 manifest for all published artifacts.
+
+Sanitizer and CUnit builds are separate test configurations.
+They must not replace the production build profile.
+
+A successful compilation alone does not authorize deployment.

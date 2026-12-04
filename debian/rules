@@ -1,0 +1,42 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+DEB_HOST_MULTIARCH := $(shell dpkg-architecture -qDEB_HOST_MULTIARCH)
+LIBDIR := usr/lib/$(DEB_HOST_MULTIARCH)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		--enable-client \
+		--enable-server \
+		--enable-digest-cache \
+		--enable-file-cache \
+		--enable-execvp \
+		--disable-udp-server \
+		--disable-nfq-capture \
+		--with-gpgme \
+		--with-gpg=/usr/bin/gpg \
+		--with-wget=/usr/bin/wget \
+		--with-iptables=/sbin/iptables
+
+override_dh_auto_build:
+	dh_auto_build
+	$(MAKE) -C doc html
+
+override_dh_auto_install:
+	dh_auto_install --destdir=$(CURDIR)/debian/tmp
+
+override_dh_installinit:
+	dh_installinit --no-scripts
+
+override_dh_link:
+	dh_link -plibfko3-dev $(LIBDIR)/libfko.so.3.0.0 $(LIBDIR)/libfko.so
+	dh_link --remaining-packages
+
+override_dh_fixperms-arch:
+	dh_fixperms
+	chmod 0600 debian/fwknop-server/etc/fwknop/access.conf
+	chmod 0600 debian/fwknop-server/etc/fwknop/fwknopd.conf

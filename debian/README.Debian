@@ -1,0 +1,27 @@
+fwknop local backport for Ubuntu 18.04 LTS
+=========================================
+
+This package is intended for Ubuntu 18.04 LTS (Bionic).
+
+Upstream version: 2.6.11
+Packaging baseline: Ubuntu/Debian 2.6.9-2
+
+The backport retains PCAP capture, the iptables backend,
+GPGME support and the file-based replay digest cache.
+
+The package does not provide automatic service start,
+stop, restart or enable operations.
+
+The administrator must manage the service lifecycle
+explicitly during installation, upgrade and removal.
+
+Existing administrator-managed systemd units are not
+included in or replaced by this package.
+
+Python and Perl bindings and the optional AppArmor
+profile are outside the scope of this backport.
+
+Existing persistent digest caches must be preserved.
+
+This is a development candidate. Production deployment
+requires completion of compatibility and regression tests.

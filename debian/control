@@ -1,0 +1,115 @@
+Source: fwknop
+Section: admin
+Priority: optional
+Maintainer: Local Backport Maintainers <274739068+ironmist45@users.noreply.github.com>
+Build-Depends: debhelper (>= 10),
+ dh-autoreconf,
+ autoconf,
+ automake,
+ libtool,
+ libgpgme11-dev,
+ libpcap0.8-dev,
+ texinfo,
+ iptables,
+ gnupg,
+ wget,
+ dpkg-dev (>= 1.16.1~)
+Standards-Version: 4.1.1
+Homepage: https://www.cipherdyne.org/fwknop/
+Vcs-Git: https://github.com/ironmist45/fwknop.git -b backport/bionic
+Vcs-Browser: https://github.com/ironmist45/fwknop/tree/backport/bionic
+
+Package: libfko3-dev
+Architecture: linux-any
+Section: libdevel
+Breaks: libfko2-dev
+Replaces: libfko2-dev
+Suggests: libfko-doc
+Depends: ${shlibs:Depends}, libfko3 (= ${binary:Version}), ${misc:Depends}
+Description: FireWall KNock OPerator - development library
+ The FireWall KNock OPerator implements an authorization scheme called
+ Single Packet Authorization (SPA), based on Netfilter and libpcap.
+ .
+ Its main application is to protect services such as OpenSSH with
+ an additional layer of security in order to make the exploitation of
+ vulnerabilities (both 0-day and unpatched code) much more difficult.
+ .
+ The authorization server passively listens for authorization packets via
+ libpcap, so there is no service listening for network connections on the
+ traditional port. Access to a protected service is only granted after a
+ valid encrypted and non-replayed packet is detected. 
+ .
+ This package provides the development library and its headers.
+
+Package: libfko3
+Section: libs
+Architecture: linux-any
+Breaks: libfko2
+Replaces: libfko2
+Pre-Depends: ${misc:Pre-Depends}
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: FireWall KNock OPerator - shared library
+ The FireWall KNock OPerator implements an authorization scheme called
+ Single Packet Authorization (SPA), based on Netfilter and libpcap.
+ .
+ Its main application is to protect services such as OpenSSH with
+ an additional layer of security in order to make the exploitation of
+ vulnerabilities (both 0-day and unpatched code) much more difficult.
+ .
+ The authorization server passively listens for authorization packets via
+ libpcap, so there is no service listening for network connections on the
+ traditional port. Access to a protected service is only granted after a
+ valid encrypted and non-replayed packet is detected. 
+ .
+ This package provides the runtime library for fwknop (written inC).
+
+Package: libfko-doc
+Section: doc
+Architecture: all
+Depends: ${misc:Depends}
+Description: FireWall KNock OPerator - documentation
+ The FireWall KNock OPerator implements an authorization scheme called
+ Single Packet Authorization (SPA), based on Netfilter and libpcap.
+ .
+ Its main application is to protect services such as OpenSSH with
+ an additional layer of security in order to make the exploitation of
+ vulnerabilities (both 0-day and unpatched code) much more difficult.
+ .
+ The authorization server passively listens for authorization packets via
+ libpcap, so there is no service listening for network connections on the
+ traditional port. Access to a protected service is only granted after a
+ valid encrypted and non-replayed packet is detected. 
+ .
+ This package provides the library documentation.
+
+Package: fwknop-server
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libfko3 (= ${binary:Version}),
+ iptables, lsb-base (>= 3.0-6)
+Description: FireWall KNock OPerator server side - C version
+ The FireWall KNock OPerator implements an authorization scheme called
+ Single Packet Authorization (SPA), based on Netfilter and libpcap.
+ .
+ Its main application is to protect services such as OpenSSH with
+ an additional layer of security in order to make the exploitation of
+ vulnerabilities (both 0-day and unpatched code) much more difficult.
+ .
+ The authorization server passively listens for authorization packets via
+ libpcap, thus preventing any connections from being processed on the
+ traditional port. Access to a protected service is only granted after a
+ valid encrypted and non-replayed packet is detected.
+
+Package: fwknop-client
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libfko3 (= ${binary:Version})
+Description: FireWall KNock OPerator client side - C version
+ The FireWall KNock OPerator implements an authorization scheme called
+ Single Packet Authorization (SPA), based on Netfilter and libpcap.
+ .
+ Its main application is to protect services such as OpenSSH with
+ an additional layer of security in order to make the exploitation of
+ vulnerabilities (both 0-day and unpatched code) much more difficult.
+ .
+ This is the client program responsible for accepting password input
+ from the user, constructing SPA packets that conform to the fwknop
+ packet format, and encrypting packet data.
