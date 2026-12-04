@@ -6,8 +6,10 @@ umask 077
 export LC_ALL=C LANG=C TZ=UTC
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
-readonly SCRIPT_VERSION=1.0.5
-readonly BASELINE=619237da75417a23ea244fe87042054c2045b887
+readonly SCRIPT_VERSION=1.0.6
+readonly BASELINE=947bc32b97d2c787f4a41fcecf90b2f74943550c
+readonly BASE64_RAW_SHA256=7af679347ff40ffc020bb12cbc70900a5acdd573ccd09e83c93deb9b8e8fe4ba
+readonly BASE64_THR_SHA256=2363d946c756a08f442e92c7ab80a0216de7518a943c136864c8cff996dbf29e
 readonly RIJNDAEL_SHA256=9f079739c11af72edf11fdc697a8396bb42e7b80ba1503fd7b5a80d7e8b12531
 readonly PRODUCT=/input/product.tar HARNESS=/input/harness.tar
 readonly ROOT=/work/test-build OUT=/work/out
@@ -135,7 +137,7 @@ for name in PRODUCT_COMMIT PRODUCT_SHA256 HARNESS_COMMIT HARNESS_SHA256; do
     esac
     printf '%s\n' "$value" > "$OUT/metadata/$name"
 done
-[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.5 accepts frozen product only'
+[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.6 accepts frozen product only'
 printf '%s\n' "$SCRIPT_VERSION" > "$OUT/metadata/RUNNER_VERSION"
 
 stage=inputs
@@ -162,7 +164,7 @@ tar --extract --file="$HARNESS" --directory="$ROOT/harness" --no-same-owner --no
 cmp -- "${BASH_SOURCE[0]}" "$ROOT/harness/ci/test-bionic.sh" || fail 'Executed runner differs from harness archive'
 [[ -f "$SRC/configure.ac" && -f "$SRC/debian/control" && ! -e "$SRC/.git" ]] || fail 'Incomplete product archive'
 cd "$SRC"
-[[ $(dpkg-parsechangelog -S Version) == '2.6.11-0+local.bionic2' ]] || fail 'Unexpected product package version'
+[[ $(dpkg-parsechangelog -S Version) == '2.6.11-0+local.bionic3' ]] || fail 'Unexpected product package version'
 required "$OUT/build/dependencies.log" 30s dpkg-checkbuilddeps
 
 stage=patches
@@ -188,7 +190,7 @@ efbc60e20fc8dca971ff8a3374841061cd5f95236f7fbcae4d641ac5c9c5dc3b  common/cunit_c
 4b3dcb00ff24ce8c60c9415f99ba5c9949a5d58a3e3122569d9a7f5958e2c024  lib/fko_utests.c
 70ea2df8ead8a2524e8a20ca3b23f9e3c02d9fc355a98ba26a0e7e85ac6524d0  client/fwknop_utests.c
 54f8d076f3d38eb327b0fe5063542bf053ae708d50ed5d392624a9b8335d232a  server/fwknopd_utests.c
-261322cea2fb2c0a8ad19c678862bd429dc9925801a4b68051887e693b27f840  lib/base64.c
+2363d946c756a08f442e92c7ab80a0216de7518a943c136864c8cff996dbf29e  lib/base64.c
 832c7d98da2ad78a4cefa64d638d5ad938a3f0767bdb7ca023026a92c7b4051b  server/access.c
 HASHES
     sha256sum -c "$OUT/build/thr-patched-source.sha256" || fail 'Unexpected patched source bytes'
@@ -250,6 +252,13 @@ stage=compile
 sha256sum lib/rijndael.c > "$OUT/build/rijndael-source.sha256"
 printf '%s  lib/rijndael.c\n' "$RIJNDAEL_SHA256" |
     cmp - "$OUT/build/rijndael-source.sha256" || fail 'Unexpected Rijndael source bytes'
+case "$MODE" in
+    raw) base64_sha=$BASE64_RAW_SHA256 ;;
+    thr) base64_sha=$BASE64_THR_SHA256 ;;
+esac
+sha256sum lib/base64.c > "$OUT/build/base64-source.sha256"
+printf '%s  lib/base64.c\n' "$base64_sha" |
+    cmp - "$OUT/build/base64-source.sha256" || fail 'Unexpected Base64 source bytes'
 # Serial directory order, parallel compilation within each directory.
 # Build the library explicitly before the upstream fko_utests alias dependency.
 required "$OUT/build/compile.log" 600s bash -ec '

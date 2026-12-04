@@ -1,7 +1,7 @@
 # F-09.2.4.5 — Controls and validators (candidate 1.0.1)
 
-Product baseline: 619237da75417a23ea244fe87042054c2045b887 (bionic2).
-Core runner: test-bionic 1.0.5. See R2, R3 and R4 contracts below.
+Product baseline: 947bc32b97d2c787f4a41fcecf90b2f74943550c (bionic3).
+Core runner: test-bionic 1.0.6. See R2, R3, R4 and R5 contracts below.
 
 ## Layout
 
@@ -62,4 +62,8 @@ ASan controls require independent clean, heap overflow, allocation/free and leak
 
 ## R4 — RISK-064 qualification (runner 1.0.5)
 
-The current product is bionic2; the original bionic1 and CI-F09 evidence remain historical. After Debian and optional THR patches and configuration, before compilation, every profile hashes lib/rijndael.c and compares the result to the accepted isolated source digest. The resulting build/rijndael-source.sha256 is covered by the core evidence manifest. The host validator requires its exact digest and path, including for raw observations. This checks evidence consistency, not a proof against a malicious harness. No control outcomes, sanitizer classification rules, THR patches or isolation requirements are changed. Full Bionic qualification remains pending.
+At R4 the product was bionic2; the original bionic1 and CI-F09 evidence remain historical. After Debian and optional THR patches and configuration, before compilation, every profile hashes lib/rijndael.c and compares the result to the accepted isolated source digest. The resulting build/rijndael-source.sha256 is covered by the core evidence manifest. The host validator requires its exact digest and path, including for raw observations. This checks evidence consistency, not a proof against a malicious harness. No control outcomes, sanitizer classification rules, THR patches or isolation requirements are changed. Full Bionic qualification remains pending.
+
+## R5 — RISK-065 qualification (runner 1.0.6)
+
+Bionic2 run 47423709582 attempt 1 passed the six AES tests under UBSan but detected signed left-shift UB in b64_decode(). Bionic3 retains the Rijndael patch and adds the unsigned Base64 accumulator fix. Before compilation the runner records build/base64-source.sha256 and checks the accepted mode-specific digest (raw product or THR-patched source). The host validator checks the exact record for the declared mode; both directions of raw/THR substitution are rejected. The seven-entry THR source manifest changes only the Base64 digest. Strict sanitizer settings, controls, THR patches and isolation are unchanged. Full Bionic qualification remains pending.

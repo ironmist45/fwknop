@@ -177,6 +177,9 @@ class CoreTests(unittest.TestCase):
         (self.root / "build/rijndael-source.sha256").write_bytes(
             b"9f079739c11af72edf11fdc697a8396bb42e7b80ba1503fd7b5a80d7e8b12531  lib/rijndael.c\n"
         )
+        (self.root / "build/base64-source.sha256").write_bytes(
+            b"2363d946c756a08f442e92c7ab80a0216de7518a943c136864c8cff996dbf29e  lib/base64.c\n"
+        )
         (self.root / "build/config.h").write_text(
             "".join(
                 f"#define {m} 1\n"
@@ -209,7 +212,7 @@ class CoreTests(unittest.TestCase):
         }
         for name, value in self.identities.items():
             (self.root / "metadata" / name).write_text(value + "\n")
-        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.5\n")
+        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.6\n")
         self.result = {
             "schema_version": 1,
             "profile": "cunit",
@@ -272,6 +275,9 @@ class CoreTests(unittest.TestCase):
 
     def test_raw_rijndael_gate(self):
         self.result.update(mode="raw", status="RAW_COLLECTED")
+        (self.root / "build/base64-source.sha256").write_bytes(
+            b"7af679347ff40ffc020bb12cbc70900a5acdd573ccd09e83c93deb9b8e8fe4ba  lib/base64.c\n"
+        )
         self.finalize()
         self.assertEqual(
             validate_core(self.root, "cunit", "raw", 0, self.identities),
@@ -283,10 +289,70 @@ class CoreTests(unittest.TestCase):
             validate_core(self.root, "cunit", "raw", 0, self.identities)
 
     def test_old_runner_version(self):
-        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.4\n")
+        for version in ("1.0.4", "1.0.5"):
+            with self.subTest(version=version):
+                (self.root / "metadata/RUNNER_VERSION").write_text(version + "\n")
+                self.finalize()
+                with self.assertRaisesRegex(ValueError, "Unexpected runner version"):
+                    self.check()
+
+    def test_base64_missing(self):
+        (self.root / "build/base64-source.sha256").unlink()
         self.finalize()
-        with self.assertRaisesRegex(ValueError, "Unexpected runner version"):
+        with self.assertRaisesRegex(ValueError, "Missing build evidence"):
             self.check()
+
+    def test_base64_wrong_hash(self):
+        (self.root / "build/base64-source.sha256").write_bytes(
+            b"0" * 64 + b"  lib/base64.c\n"
+        )
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Unexpected Base64 source hash"):
+            self.check()
+
+    def test_base64_wrong_path(self):
+        path = self.root / "build/base64-source.sha256"
+        path.write_bytes(path.read_bytes().replace(b"lib/base64.c", b"lib/other.c"))
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Unexpected Base64 source hash"):
+            self.check()
+
+    def test_base64_extra_record(self):
+        path = self.root / "build/base64-source.sha256"
+        path.write_bytes(path.read_bytes() * 2)
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Unexpected Base64 source hash"):
+            self.check()
+
+    def test_base64_thr_rejects_raw(self):
+        (self.root / "build/base64-source.sha256").write_bytes(
+            b"7af679347ff40ffc020bb12cbc70900a5acdd573ccd09e83c93deb9b8e8fe4ba  lib/base64.c\n"
+        )
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Unexpected Base64 source hash"):
+            self.check()
+
+    def test_base64_raw_rejects_thr(self):
+        self.result.update(mode="raw", status="RAW_COLLECTED")
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Unexpected Base64 source hash"):
+            validate_core(self.root, "cunit", "raw", 0, self.identities)
+
+    def test_base64_raw_gate(self):
+        self.result.update(mode="raw", status="RAW_COLLECTED")
+        path = self.root / "build/base64-source.sha256"
+        path.write_bytes(
+            b"7af679347ff40ffc020bb12cbc70900a5acdd573ccd09e83c93deb9b8e8fe4ba  lib/base64.c\n"
+        )
+        self.finalize()
+        self.assertEqual(
+            validate_core(self.root, "cunit", "raw", 0, self.identities),
+            "RAW_OBSERVATION",
+        )
+        path.unlink()
+        self.finalize()
+        with self.assertRaisesRegex(ValueError, "Missing build evidence"):
+            validate_core(self.root, "cunit", "raw", 0, self.identities)
 
     def test_failure(self):
         self.write_runner("fwknopd_utests", 1, 1, 1)

@@ -41,7 +41,7 @@ jobs:
           - profile: coverage
             mode: thr
     env:
-      PRODUCT_COMMIT: 619237da75417a23ea244fe87042054c2045b887
+      PRODUCT_COMMIT: 947bc32b97d2c787f4a41fcecf90b2f74943550c
       PROFILE: ${{ matrix.profile }}
       MODE: ${{ matrix.mode }}
       IMAGE_NAME: fwknop-bionic-test:local
@@ -97,7 +97,7 @@ jobs:
           PY
           test -x ci/test-bionic.sh
           bash -n ci/test-bionic.sh
-          test "$(ci/test-bionic.sh --version)" = 'test-bionic 1.0.5'
+          test "$(ci/test-bionic.sh --version)" = 'test-bionic 1.0.6'
           (cd ci/test-support/patches && sha256sum -c SHA256SUMS)
           (cd ci/test-support && sha256sum -c CONTROLS_SHA256SUMS)
           python3 -B -m unittest discover -s ci/test-support/validators -p test_validate.py -v \

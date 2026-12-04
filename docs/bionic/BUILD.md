@@ -12,7 +12,7 @@ Development candidate. Build verification is pending.
 - GCC: 7.
 - Autoconf: 2.69.
 - Debhelper compatibility level: 10.
-- Package version: 2.6.11-0+local.bionic2.
+- Package version: 2.6.11-0+local.bionic3.
 
 ## Source baseline
 
@@ -28,7 +28,7 @@ One upstream compatibility patch is included:
 
 This patch fixes an empty AS_IF branch with Autoconf 2.69.
 
-The bionic2 candidate additionally includes:
+The bionic2 remediation, retained in bionic3, includes:
 
     0002-fix-rijndael-signed-left-shift.patch
 
@@ -36,8 +36,20 @@ This local patch fixes undefined signed left shifts in
 Rijndael (RISK-064) by converting byte operands to uint32_t
 before the affected shifts.
 
-The isolated AES regression has passed. Full Bionic CI
-qualification and binary package acceptance remain pending.
+The six AES tests passed under UBSan on Bionic in run
+47423709582, attempt 1. The overall bionic2 matrix remained
+non-pass because UBSan detected a separate Base64 defect.
+
+The bionic3 candidate additionally includes:
+
+    0003-fix-base64-signed-left-shift.patch
+
+This patch uses an unsigned accumulator in b64_decode()
+to eliminate the confirmed signed-shift UB (RISK-065).
+Isolated regression passed with 529 independent vectors.
+
+Full bionic3 CI qualification and binary package acceptance
+remain pending.
 
 ## Build architecture
 

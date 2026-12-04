@@ -1,3 +1,11 @@
+fwknop (2.6.11-0+local.bionic3) bionic; urgency=medium
+
+  * Fix undefined signed left shift in Base64 decoding (RISK-065).
+  * Use an unsigned accumulator in b64_decode().
+  * Retain the Rijndael remediation (RISK-064).
+
+ -- Local Backport Maintainers <274739068+ironmist45@users.noreply.github.com>  Sat, 05 Dec 2026 00:20:10 +0300
+
 fwknop (2.6.11-0+local.bionic2) bionic; urgency=medium
 
   * Fix undefined signed left shifts in Rijndael (RISK-064).

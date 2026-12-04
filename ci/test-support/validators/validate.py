@@ -227,6 +227,7 @@ def validate_build_evidence(root, profile, mode):
         "build/quilt-applied.txt",
         "build/debian-series",
         "build/rijndael-source.sha256",
+        "build/base64-source.sha256",
         "reports/elf-sha256.txt",
     ]
     if mode == "thr":
@@ -244,6 +245,16 @@ def validate_build_evidence(root, profile, mode):
         (root / "build/rijndael-source.sha256").read_bytes()
         == b"9f079739c11af72edf11fdc697a8396bb42e7b80ba1503fd7b5a80d7e8b12531  lib/rijndael.c\n",
         "Unexpected Rijndael source hash evidence",
+    )
+    require(mode in ("raw", "thr"), "Unexpected build mode")
+    base64_sha = {
+        "raw": "7af679347ff40ffc020bb12cbc70900a5acdd573ccd09e83c93deb9b8e8fe4ba",
+        "thr": "2363d946c756a08f442e92c7ab80a0216de7518a943c136864c8cff996dbf29e",
+    }[mode]
+    require(
+        (root / "build/base64-source.sha256").read_bytes()
+        == (base64_sha + "  lib/base64.c\n").encode("ascii"),
+        "Unexpected Base64 source hash evidence",
     )
     for name in ("dependencies", "quilt", "autoreconf", "configure", "compile"):
         log = root / "build" / (name + ".log")
@@ -341,7 +352,7 @@ def validate_core(root, profile, mode, rc, identities):
             "Identity mismatch: " + name,
         )
     require(
-        (root / "metadata/RUNNER_VERSION").read_text(encoding="ascii") == "1.0.5\n",
+        (root / "metadata/RUNNER_VERSION").read_text(encoding="ascii") == "1.0.6\n",
         "Unexpected runner version",
     )
     require(result["stage"] == "complete", "Core incomplete: " + result["stage"])
