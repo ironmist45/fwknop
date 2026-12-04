@@ -1,0 +1,159 @@
+name: Diagnose Bionic LSan (CI-F09)
+
+on:
+  push:
+    branches:
+      - diagnostic/bionic-lsan-r3
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fwknop-bionic-lsan-r3-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  diagnostic:
+    if: github.repository == 'ironmist45/fwknop' && github.ref == 'refs/heads/diagnostic/bionic-lsan-r3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      BASELINE: cac4876feb5ad2f2bd29b8915a6a60794b410d22
+      IMAGE: fwknop-bionic-lsan-diagnostic:local
+      CONTAINER: fwknop-bionic-lsan-diagnostic
+      INPUT: ${{ runner.temp }}/lsan-input
+      EVIDENCE: ${{ runner.temp }}/lsan-evidence
+    steps:
+      - name: Checkout diagnostic branch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify source and prepare inputs
+        run: |
+          set -euo pipefail
+          mkdir -m 0755 "$INPUT" "$EVIDENCE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$BASELINE"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          git diff --name-status --no-renames "$BASELINE" HEAD > "$EVIDENCE/diagnostic-diff.tsv"
+          printf 'A\t%s\n' .github/workflows/diagnose-bionic-lsan.yml ci/diagnostics/lsan-probe.c ci/diagnostics/lsan-probe.sh | diff - "$EVIDENCE/diagnostic-diff.tsv"
+          printf '%s  %s\n' \
+            'fc524b4f8070689b8b63b79b171660c9b01c125c4b7da7a29509f8eca32de3b7' ci/test-support/controls/sanitizer-control.c \
+            '959c5a631ab00fad38143530093160b2fe21d35652145c99a80a4984721ff5f3' ci/test-support/validators/run-controls.py \
+            'db0957f04785ebec37ad3567749ef34032fc020aa5db114cd2736d3a950a5128' ci/Dockerfile.bionic-test | sha256sum --strict -c -
+          command cp ci/test-support/controls/sanitizer-control.c "$INPUT/original.c"
+          command cp ci/diagnostics/lsan-probe.{c,sh} "$INPUT/"
+          chmod 0444 "$INPUT"/*
+          bash -n "$INPUT/lsan-probe.sh"
+          (cd "$INPUT" && sha256sum *) > "$EVIDENCE/input.sha256"
+          printf '%s\n' "$BASELINE" > "$EVIDENCE/BASELINE"
+          printf '%s\n' "$GITHUB_SHA" > "$EVIDENCE/DIAGNOSTIC_COMMIT"
+          printf '%s\n' "$GITHUB_RUN_ID" > "$EVIDENCE/RUN_ID"
+          printf '%s\n' "$GITHUB_RUN_ATTEMPT" > "$EVIDENCE/RUN_ATTEMPT"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          docker version > "$EVIDENCE/docker-version.txt"
+          uname -a > "$EVIDENCE/runner-kernel.txt"
+      - name: Build unchanged Bionic test image
+        run: |
+          set -euo pipefail
+          docker build --pull --no-cache --platform linux/amd64 --file ci/Dockerfile.bionic-test --tag "$IMAGE" ci 2>&1 | tee "$EVIDENCE/docker-build.log"
+          docker image inspect "$IMAGE" > "$EVIDENCE/image-inspect.json"
+          test "$(docker image inspect --format '{{.Architecture}}' "$IMAGE")" = amd64
+          test "$(docker image inspect --format '{{.Os}}' "$IMAGE")" = linux
+          test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE")" = builder:builder
+          docker image inspect --format '{{.Id}}' "$IMAGE" > "$EVIDENCE/IMAGE_ID"
+      - name: Execute isolated diagnostic
+        id: execute
+        run: |
+          set -euo pipefail
+          docker create --name "$CONTAINER" --platform linux/amd64 \
+            --user 10001:10001 --network none --ipc private --cap-drop ALL \
+            --security-opt no-new-privileges:true --cpus 2 --memory 3g --pids-limit 256 \
+            --mount "type=bind,source=$INPUT,target=/input,readonly" \
+            --entrypoint /bin/bash "$(cat "$EVIDENCE/IMAGE_ID")" /input/lsan-probe.sh > "$EVIDENCE/container-id.txt"
+          docker inspect "$CONTAINER" > "$EVIDENCE/container-before.json"
+          python3 - "$EVIDENCE/container-before.json" "$INPUT" <<'PY'
+          import json, sys
+          from pathlib import Path
+          c = json.loads(Path(sys.argv[1]).read_text())[0]
+          h = c['HostConfig']
+          assert c['Image'] == (Path(sys.argv[1]).parent / 'IMAGE_ID').read_text().strip()
+          assert c['Config']['User'] == '10001:10001'
+          assert c['Config']['Entrypoint'] == ['/bin/bash']
+          assert c['Config']['Cmd'] == ['/input/lsan-probe.sh']
+          assert h['NetworkMode'] == 'none' and not h['Privileged']
+          assert h['CapDrop'] == ['ALL'] and not h.get('CapAdd')
+          assert h['SecurityOpt'] == ['no-new-privileges:true']
+          assert not any(h.get(k) for k in ('Devices', 'DeviceRequests', 'VolumesFrom', 'PortBindings', 'PublishAllPorts'))
+          assert h.get('PidMode') in ('', 'private') and h['IpcMode'] == 'private'
+          assert h['NanoCpus'] == 2000000000 and h['Memory'] == 3 * 1024**3 and h['PidsLimit'] == 256
+          mounts = c['Mounts']
+          assert len(mounts) == 1
+          m = mounts[0]
+          assert m['Type'] == 'bind' and m['Destination'] == '/input' and m['RW'] is False
+          assert m['Source'] == sys.argv[2]
+          PY
+          set +e
+          timeout --kill-after=10s 600s docker start -a "$CONTAINER" 2>&1 | tee "$EVIDENCE/container.log"
+          statuses=("${PIPESTATUS[@]}")
+          set -e
+          printf '%s\n' "${statuses[0]}" > "$EVIDENCE/DOCKER_EXIT"
+          printf '%s\n' "${statuses[1]}" > "$EVIDENCE/TEE_EXIT"
+          if [[ ${statuses[0]} == 124 || ${statuses[0]} == 137 ]]; then
+            docker kill "$CONTAINER" >> "$EVIDENCE/container.log" 2>&1 || true
+          fi
+          docker inspect "$CONTAINER" > "$EVIDENCE/container-after.json"
+          docker inspect --format '{{.State.ExitCode}}' "$CONTAINER" > "$EVIDENCE/CONTAINER_EXIT_CODE"
+          test "${statuses[0]}:${statuses[1]}" = 0:0
+          test "$(cat "$EVIDENCE/CONTAINER_EXIT_CODE")" = 0
+          test "$(docker inspect --format '{{.State.Status}}' "$CONTAINER")" = exited
+      - name: Collect diagnostic evidence
+        if: always()
+        id: collect
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          mkdir "$EVIDENCE/probe"
+          docker cp "$CONTAINER:/work/lsan-evidence/." "$EVIDENCE/probe/"
+          (cd "$EVIDENCE/probe" && sha256sum --strict -c SHA256SUMS)
+          test "$(cat "$EVIDENCE/probe/STATUS")" = DIAGNOSTIC_COLLECTION_COMPLETE
+          test "$(wc -l < "$EVIDENCE/probe/observations.tsv")" -eq 71
+          (cd "$INPUT" && sha256sum --strict -c "$EVIDENCE/input.sha256")
+          cmp "$INPUT/original.c" "$EVIDENCE/probe/original.c"
+          cmp "$INPUT/lsan-probe.c" "$EVIDENCE/probe/lsan-probe.c"
+          cat "$EVIDENCE/probe/observations.tsv"
+      - name: Cleanup diagnostic container
+        if: always()
+        run: |
+          if docker inspect "$CONTAINER" >/dev/null 2>&1; then
+            docker rm -f "$CONTAINER"
+          fi
+      - name: Freeze diagnostic evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$EVIDENCE"
+          find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+      - name: Upload diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fwknop-bionic-lsan-r3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lsan-evidence/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Enforce diagnostic collection gate (not qualification)
+        if: always()
+        env:
+          EXECUTION: ${{ steps.execute.outcome }}
+          COLLECTION: ${{ steps.collect.outcome }}
+        run: |
+          set -euo pipefail
+          test "$EXECUTION:$COLLECTION" = success:success
+          echo 'DIAGNOSTIC_COLLECTION_COMPLETE; NO PRODUCT OR HARNESS QUALIFICATION'
