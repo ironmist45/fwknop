@@ -24,9 +24,14 @@ jobs:
       BASELINE: cac4876feb5ad2f2bd29b8915a6a60794b410d22
       IMAGE: fwknop-bionic-lsan-diagnostic:local
       CONTAINER: fwknop-bionic-lsan-diagnostic
-      INPUT: ${{ runner.temp }}/lsan-input
-      EVIDENCE: ${{ runner.temp }}/lsan-evidence
     steps:
+      - name: Initialize diagnostic environment
+        run: |
+          set -euo pipefail
+          {
+            printf 'INPUT=%s/lsan-input\n' "$RUNNER_TEMP"
+            printf 'EVIDENCE=%s/lsan-evidence\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
       - name: Checkout diagnostic branch
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -37,7 +42,10 @@ jobs:
           set -euo pipefail
           mkdir -m 0755 "$INPUT" "$EVIDENCE"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "$BASELINE"
+          test "$(git rev-parse HEAD^)" = "b1162a4dcee6ceb5521dc65f5bcc63bfc0cf0e66"
+          test "$(git rev-parse HEAD^^)" = "$BASELINE"
+          test "$(git rev-list --count "$BASELINE..HEAD")" = 2
+          test "$(git diff --name-status --no-renames HEAD^ HEAD)" = "$(printf 'M\t%s' .github/workflows/diagnose-bionic-lsan.yml)"
           test -z "$(git status --porcelain --untracked-files=all)"
           git diff --name-status --no-renames "$BASELINE" HEAD > "$EVIDENCE/diagnostic-diff.tsv"
           printf 'A\t%s\n' .github/workflows/diagnose-bionic-lsan.yml ci/diagnostics/lsan-probe.c ci/diagnostics/lsan-probe.sh | diff - "$EVIDENCE/diagnostic-diff.tsv"
@@ -49,7 +57,7 @@ jobs:
           command cp ci/diagnostics/lsan-probe.{c,sh} "$INPUT/"
           chmod 0444 "$INPUT"/*
           bash -n "$INPUT/lsan-probe.sh"
-          (cd "$INPUT" && sha256sum *) > "$EVIDENCE/input.sha256"
+          (cd "$INPUT" && sha256sum -- *) > "$EVIDENCE/input.sha256"
           printf '%s\n' "$BASELINE" > "$EVIDENCE/BASELINE"
           printf '%s\n' "$GITHUB_SHA" > "$EVIDENCE/DIAGNOSTIC_COMMIT"
           printf '%s\n' "$GITHUB_RUN_ID" > "$EVIDENCE/RUN_ID"
