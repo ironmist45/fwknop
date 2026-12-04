@@ -286,8 +286,27 @@ jobs:
               echo '[ERROR] APT update reported warnings or errors' >&2
               exit 1
           fi
+          printf '\n=== DPKG PATH FILTER POLICY ===\n'
+          # Record the actual policy of this pinned image before overriding it.
+          shopt -s nullglob
+          for cfg in /etc/dpkg/dpkg.cfg /etc/dpkg/dpkg.cfg.d/* /root/.dpkg.cfg; do
+              [[ -f "$cfg" ]] || continue
+              printf '[DPKG CONFIG] %s\n' "$cfg"
+              grep -E '^[[:space:]]*path-(exclude|include)([[:space:]]|=)' "$cfg" || {
+                  rc=$?
+                  test "$rc" -eq 1
+              }
+          done
+          shopt -u nullglob
+
+          # Re-include documentation at unpack time. No verification exemptions.
+          doc_options=(
+              '-o' 'Dpkg::Options::=--path-include=/usr/share/doc/*'
+              '-o' 'Dpkg::Options::=--path-include=/usr/share/man/*'
+          )
+          printf '[DPKG OPTION] %s\n' "${doc_options[@]}"
           apt-get -s --no-install-recommends --no-remove install "${files[@]}"
-          apt-get -y --no-install-recommends --no-remove install "${files[@]}"
+          apt-get -y --no-install-recommends --no-remove "${doc_options[@]}" install "${files[@]}"
 
           printf '\n=== INSTALLED PACKAGE VERSIONS ===\n'
           for pkg in "${packages[@]}"; do
@@ -301,9 +320,27 @@ jobs:
           cat /tmp/dpkg-audit.log
           test ! -s /tmp/dpkg-audit.log
           apt-get check
-          dpkg -V "${packages[@]}" > /tmp/dpkg-verify.log 2>&1
+          rc=0
+          dpkg -V "${packages[@]}" > /tmp/dpkg-verify.log 2>&1 || rc=$?
           cat /tmp/dpkg-verify.log
+          printf 'dpkg -V exit=%s\n' "$rc"
+          test "$rc" -eq 0
           test ! -s /tmp/dpkg-verify.log
+
+          printf '\n=== INSTALLED FILES AGAINST ORIGINAL DEB MANIFESTS ===\n'
+          count=0
+          for deb in "${files[@]}"; do
+              pkg=$(dpkg-deb -f "$deb" Package)
+              control=$(mktemp -d)
+              dpkg-deb -e "$deb" "$control"
+              test -s "$control/md5sums"
+              printf '[PACKAGE MD5] %s\n' "$pkg"
+              (cd / && md5sum --strict -c "$control/md5sums")
+              count=$((count + $(wc -l < "$control/md5sums")))
+              rm -rf -- "$control"
+          done
+          test "$count" -eq 46
+          echo '[PASS] Original DEB MD5 records: 46/46'
           echo '[PASS] dpkg audit, APT check and package verification'
 
           printf '\n=== CONFIGURATION PERMISSIONS ===\n'
@@ -344,6 +381,7 @@ jobs:
           echo '[PASS] No fwknopd process observed after installation and version checks'
           echo '[PASS] BIONIC3_CLEAN_INSTALL'
           SH
+          grep -Fxq '[PASS] Original DEB MD5 records: 46/46' "$EVIDENCE/clean-install.log"
           grep -Fxq '[PASS] BIONIC3_CLEAN_INSTALL' "$EVIDENCE/clean-install.log"
           printf '%s\n' BIONIC3_CLEAN_INSTALL_PASS > "$EVIDENCE/STATUS"
 
