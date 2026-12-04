@@ -97,7 +97,7 @@ jobs:
           PY
           test -x ci/test-bionic.sh
           bash -n ci/test-bionic.sh
-          test "$(ci/test-bionic.sh --version)" = 'test-bionic 1.0.3'
+          test "$(ci/test-bionic.sh --version)" = 'test-bionic 1.0.4'
           (cd ci/test-support/patches && sha256sum -c SHA256SUMS)
           (cd ci/test-support && sha256sum -c CONTROLS_SHA256SUMS)
           python3 -B -m unittest discover -s ci/test-support/validators -p test_validate.py -v \

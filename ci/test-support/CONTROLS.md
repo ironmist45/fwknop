@@ -1,12 +1,12 @@
 # F-09.2.4.5 — Controls and validators (candidate 1.0.1)
 
 Product baseline: 9c2f6ab7b1a22b3d56f369c30331b35c50407704.
-Core runner: test-bionic 1.0.3. See R2 contract below.
+Core runner: test-bionic 1.0.4. See R2 and R3 contracts below.
 
 ## Layout
 
 - `controls/cunit-control.c`: positive, failing assertion, empty suite, capacity overflow, duplicate test, and zero assertions; links the actual THR helper from the patched source tree.
-- `controls/sanitizer-control.c`: clean, heap overflow, leak (ASan), signed overflow (UBSan). Intentionally faulty, test-only processes. Never deploy.
+- `controls/sanitizer-control.c`: clean, heap overflow, allocation/free and intentional leak (ASan), signed overflow (UBSan). Intentionally faulty, test-only processes. Never deploy.
 - `controls/fiu-control.c`: clean/injected/reset in a standalone libfiu test. Does not establish fault handling inside fwknop.
 - `controls/coverage-control.c`: executed data and gcov report check.
 - `validators/run-controls.py`: separate bounded control execution and output in `/work/control-out`, linked to SHA256 of `/work/out/SHA256SUMS`.
@@ -53,3 +53,9 @@ ASan allocation probes run with `detect_leaks=0` only for configure. Both alloca
 Core runner exit 3 means at least one profile-matched sanitizer diagnostic with an ordinary nonzero process exit, with all other runner results structurally valid or independently classified as sanitizer failures. Bare DEADLYSIGNAL, unexpected sanitizer profiles, zero exits with diagnostics, and signal/timeout exits are not promoted to confirmed findings. Timeout and invalid evidence take precedence over a finding; a finding takes precedence over an ordinary assertion failure. Each runner records its classification in `.validation` (3 for a confirmed finding, independent of the actual process exit).
 
 The host recomputes classifications from raw logs, checks aggregate status, validates independently executed controls and returns 3 for a confirmed core finding with valid controls. Workflow gates remain non-pass on every nonzero validator exit. The frozen bionic1 product and THR series remain unchanged; RISK-064 belongs to bionic2 product quilt series.
+
+## R3 — CI-F09 (runner 1.0.4)
+
+Diagnostic run 47403205280 reproduced the original silent leak control 10/10; the separate noinline allocation function (variant A) and pthread alternative (variant B) each reported a 32-byte leak 10/10 and completed allocation/free 10/10 without diagnostics. Variant A is selected to avoid additional threads or dependencies. The reachability mechanism is experimentally supported, not directly traced.
+
+ASan controls require independent clean, heap overflow, allocation/free and leak processes. The free and leak modes use the same noinline allocation helper. Both require exact recorded mode commands; free requires exit 0 and empty output. Leak requires exit 87, exactly one LeakSanitizer error, one direct 32-byte object and the matching 32-byte/one-allocation summary, with no competing runtime diagnostics. Missing or contradictory evidence remains CONTROLS_FAIL. ASan/LSan options, GCC flags, UBSan controls, product baseline, THR series and container isolation are unchanged. Integration qualification requires a new complete Bionic CI matrix; diagnostic evidence alone is not production authorization.

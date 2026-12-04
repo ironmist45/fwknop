@@ -6,7 +6,7 @@ umask 077
 export LC_ALL=C LANG=C TZ=UTC
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
-readonly SCRIPT_VERSION=1.0.3
+readonly SCRIPT_VERSION=1.0.4
 readonly BASELINE=9c2f6ab7b1a22b3d56f369c30331b35c50407704
 readonly PRODUCT=/input/product.tar HARNESS=/input/harness.tar
 readonly ROOT=/work/test-build OUT=/work/out
@@ -134,7 +134,7 @@ for name in PRODUCT_COMMIT PRODUCT_SHA256 HARNESS_COMMIT HARNESS_SHA256; do
     esac
     printf '%s\n' "$value" > "$OUT/metadata/$name"
 done
-[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.3 accepts frozen product only'
+[[ $PRODUCT_COMMIT == "$BASELINE" ]] || fail 'Runner 1.0.4 accepts frozen product only'
 printf '%s\n' "$SCRIPT_VERSION" > "$OUT/metadata/RUNNER_VERSION"
 
 stage=inputs

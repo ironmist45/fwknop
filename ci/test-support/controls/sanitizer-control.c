@@ -3,6 +3,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef CONTROL_ASAN
+/* Keep the allocation outside main's stack frame for LSan reachability. */
+static __attribute__((noinline)) int exercise(int release)
+{
+    volatile unsigned char *p = malloc(32);
+    if (!p)
+        return 65;
+    p[0] = 1;
+    if (release)
+        free((void *)p);
+    return 0;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc != 2)
@@ -19,13 +33,10 @@ int main(int argc, char **argv)
         free((void *)p);
         return 0;
     }
-    if (!strcmp(argv[1], "leak")) {
-        volatile unsigned char *p = malloc(32);
-        if (!p)
-            return 65;
-        p[0] = 1;
-        return 0;
-    }
+    if (!strcmp(argv[1], "free"))
+        return exercise(1);
+    if (!strcmp(argv[1], "leak"))
+        return exercise(0);
 #else
     if (!strcmp(argv[1], "overflow")) {
         volatile int a = INT_MAX;

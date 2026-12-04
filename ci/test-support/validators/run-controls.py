@@ -136,7 +136,7 @@ def execute(profile):
             [],
         )
         for mode in (
-            ("clean", "overflow", "leak")
+            ("clean", "overflow", "free", "leak")
             if profile == "asan"
             else ("clean", "overflow")
         ):

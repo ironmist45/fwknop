@@ -335,7 +335,7 @@ def validate_core(root, profile, mode, rc, identities):
             "Identity mismatch: " + name,
         )
     require(
-        (root / "metadata/RUNNER_VERSION").read_text(encoding="ascii") == "1.0.3\n",
+        (root / "metadata/RUNNER_VERSION").read_text(encoding="ascii") == "1.0.4\n",
         "Unexpected runner version",
     )
     require(result["stage"] == "complete", "Core incomplete: " + result["stage"])
@@ -392,7 +392,7 @@ def validate_core(root, profile, mode, rc, identities):
 
 
 def validate_control_logs(root, profile):
-    def observation(name):
+    def observation(name, expected_command=None):
         rc = read_rc(root / (name + ".exit"))
         text = (root / (name + ".log")).read_text(encoding="utf-8", errors="replace")
         command = load_json(root / (name + ".command.json"))
@@ -402,6 +402,8 @@ def validate_control_logs(root, profile):
             and all(isinstance(v, str) for v in command),
             "Invalid command evidence",
         )
+        if expected_command is not None:
+            require(command == expected_command, "Unexpected control command: " + name)
         return rc, text
 
     def clean(name):
@@ -462,10 +464,34 @@ def validate_control_logs(root, profile):
             0 < rc < 124 and marker in text, "Missing sanitizer overflow diagnostic"
         )
         if profile == "asan":
-            rc, text = observation("sanitizer-leak")
+            rc, text = observation("sanitizer-free", ["./sanitizer-control", "free"])
+            require(rc == 0 and not text, "Allocation/free control not clean")
+            rc, text = observation("sanitizer-leak", ["./sanitizer-control", "leak"])
+            require(rc == 87, "Unexpected leak control exit")
+            headers = re.findall(
+                r"^==[0-9]+==ERROR: LeakSanitizer: detected memory leaks$",
+                text,
+                re.MULTILINE,
+            )
             require(
-                0 < rc < 124 and "ERROR: LeakSanitizer: detected memory leaks" in text,
-                "Missing leak diagnostic",
+                len(headers) == 1 and text.count("ERROR:") == 1,
+                "Missing or ambiguous leak diagnostic",
+            )
+            require(
+                re.findall(r"^Direct leak of .*", text, re.MULTILINE)
+                == ["Direct leak of 32 byte(s) in 1 object(s) allocated from:"]
+                and re.findall(r"^SUMMARY:.*", text, re.MULTILINE)
+                == ["SUMMARY: AddressSanitizer: 32 byte(s) leaked in 1 allocation(s)."]
+                and "Indirect leak of" not in text,
+                "Unexpected leak size or allocation count",
+            )
+            require(
+                not re.search(
+                    r"DEADLYSIGNAL|runtime error:|fatal error|CHECK failed|WARNING:",
+                    text,
+                    re.IGNORECASE,
+                ),
+                "Unexpected sanitizer runtime diagnostic",
             )
     elif profile == "fiu":
         clean("fiu-control-build")

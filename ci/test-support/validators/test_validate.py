@@ -206,7 +206,7 @@ class CoreTests(unittest.TestCase):
         }
         for name, value in self.identities.items():
             (self.root / "metadata" / name).write_text(value + "\n")
-        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.3\n")
+        (self.root / "metadata/RUNNER_VERSION").write_text("1.0.4\n")
         self.result = {
             "schema_version": 1,
             "profile": "cunit",
@@ -381,10 +381,12 @@ class ControlTests(unittest.TestCase):
         self.put("process-signal", 143)
         self.put("process-timeout", 124)
 
-    def put(self, name, rc, text=""):
+    def put(self, name, rc, text="", command=None):
         (self.root / (name + ".log")).write_text(text)
         (self.root / (name + ".exit")).write_text(str(rc) + "\n")
-        (self.root / (name + ".command.json")).write_text('["synthetic command"]\n')
+        if command is None:
+            command = ["synthetic command"]
+        (self.root / (name + ".command.json")).write_text(json.dumps(command) + "\n")
 
     def finalize(self, profile):
         (self.root / "result.json").write_text(
@@ -423,17 +425,78 @@ class ControlTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_controls(self.root, "cunit", 0, "e" * 64)
 
-    def test_asan(self):
+    def asan_fixture(self):
         self.put("sanitizer-control-build", 0)
         self.put("sanitizer-clean", 0)
         self.put(
-            "sanitizer-overflow", 86, "ERROR: AddressSanitizer: heap-buffer-overflow"
+            "sanitizer-overflow", 87, "ERROR: AddressSanitizer: heap-buffer-overflow"
         )
-        self.put("sanitizer-leak", 87, "ERROR: LeakSanitizer: detected memory leaks")
+        self.put("sanitizer-free", 0, command=["./sanitizer-control", "free"])
+        text = (
+            "==84==ERROR: LeakSanitizer: detected memory leaks\n\n"
+            "Direct leak of 32 byte(s) in 1 object(s) allocated from:\n"
+            "    #0 __interceptor_malloc\n"
+            "    #1 exercise\n\n"
+            "SUMMARY: AddressSanitizer: 32 byte(s) leaked in 1 allocation(s).\n"
+        )
+        self.put("sanitizer-leak", 87, text, ["./sanitizer-control", "leak"])
+        return text
+
+    def test_asan(self):
+        self.asan_fixture()
         self.assertEqual(self.check("asan"), "CONTROLS_PASS")
-        self.put("sanitizer-leak", 87, "unrelated error")
-        with self.assertRaises(ValueError):
-            self.check("asan")
+
+    def test_asan_invalid_leak(self):
+        text = self.asan_fixture()
+        command = ["./sanitizer-control", "leak"]
+        for rc, log, args in (
+            (0, "", command),
+            (0, text, command),
+            (86, text, command),
+            (124, text, command),
+            (139, text, command),
+            (87, "unrelated error", command),
+            (87, "==84==ERROR: LeakSanitizer: detected memory leaks\n", command),
+            (87, text.replace("32 byte", "64 byte"), command),
+            (87, text.replace("1 object", "2 object"), command),
+            (87, text.replace("1 allocation", "2 allocation"), command),
+            (87, text.split("SUMMARY:")[0], command),
+            (87, text + text, command),
+            (87, text + "Indirect leak of 8 byte(s)\n", command),
+            (87, text + "AddressSanitizer:DEADLYSIGNAL\n", command),
+            (87, text + "LeakSanitizer has encountered a fatal error\n", command),
+            (87, text + "runtime error: overflow\n", command),
+            (87, text + "ERROR: AddressSanitizer: heap-buffer-overflow\n", command),
+            (87, text, ["./sanitizer-control", "free"]),
+        ):
+            with self.subTest(rc=rc, log=log, args=args):
+                self.put("sanitizer-leak", rc, log, args)
+                with self.assertRaises(ValueError):
+                    self.check("asan")
+
+    def test_asan_invalid_free(self):
+        text = self.asan_fixture()
+        command = ["./sanitizer-control", "free"]
+        for rc, log, args in (
+            (87, "", command),
+            (0, text, command),
+            (0, "unexpected output\n", command),
+            (124, "", command),
+            (0, "", ["./sanitizer-control", "clean"]),
+        ):
+            with self.subTest(rc=rc, log=log, args=args):
+                self.put("sanitizer-free", rc, log, args)
+                with self.assertRaises(ValueError):
+                    self.check("asan")
+
+    def test_asan_missing_allocation_evidence(self):
+        for mode in ("free", "leak"):
+            for suffix in ("log", "exit", "command.json"):
+                self.asan_fixture()
+                path = self.root / ("sanitizer-" + mode + "." + suffix)
+                path.unlink()
+                with self.subTest(path=path.name), self.assertRaises(OSError):
+                    self.check("asan")
 
     def test_ubsan(self):
         self.put("sanitizer-control-build", 0)
