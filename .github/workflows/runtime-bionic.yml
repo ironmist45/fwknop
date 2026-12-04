@@ -1,4 +1,4 @@
-name: Qualify fwknop Bionic runtime - clean install
+name: Qualify fwknop Bionic runtime - stock upgrade
 
 on:
   push:
@@ -19,10 +19,10 @@ defaults:
 
 jobs:
   preflight:
-    name: Bionic runtime clean install
+    name: Bionic runtime stock upgrade
     if: github.repository == 'ironmist45/fwknop' && github.ref == 'refs/heads/runtime/bionic'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       LC_ALL: C
       TZ: UTC
@@ -383,7 +383,302 @@ jobs:
           SH
           grep -Fxq '[PASS] Original DEB MD5 records: 46/46' "$EVIDENCE/clean-install.log"
           grep -Fxq '[PASS] BIONIC3_CLEAN_INSTALL' "$EVIDENCE/clean-install.log"
-          printf '%s\n' BIONIC3_CLEAN_INSTALL_PASS > "$EVIDENCE/STATUS"
+          printf '%s\n' BIONIC3_CLEAN_INSTALL_PASS > "$EVIDENCE/CLEAN_INSTALL_STATUS"
+
+      - name: Stock fwknop upgrade and conffile preservation
+        run: |
+          set -euo pipefail
+          test "$(cat "$EVIDENCE/CLEAN_INSTALL_STATUS")" = BIONIC3_CLEAN_INSTALL_PASS
+          docker run --rm -i --platform linux/amd64 --network bridge \
+              --cap-drop NET_ADMIN --cap-drop NET_RAW \
+              --security-opt no-new-privileges \
+              --mount "type=bind,src=$INPUTS,dst=/input,readonly" \
+              "$BIONIC_IMAGE" /bin/bash -s <<'SH' 2>&1 | tee "$EVIDENCE/stock-upgrade.log"
+          set -euo pipefail
+          export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+          version=2.6.11-0+local.bionic3
+          packages=(fwknop-client fwknop-server libfko3)
+          stock=2.6.9-2
+          configs=(/etc/fwknop/access.conf /etc/fwknop/fwknopd.conf)
+
+          printf '\n=== CLEAN BASELINE ===\n'
+          . /etc/os-release
+          test "$ID" = ubuntu
+          test "$VERSION_ID" = 18.04
+          test "$(dpkg --print-architecture)" = amd64
+          test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.27'
+          for pkg in "${packages[@]}"; do
+              if dpkg-query -W "$pkg" >/dev/null 2>&1; then
+                  echo "[ERROR] Package already present: $pkg" >&2
+                  exit 1
+              fi
+          done
+
+          printf '\n=== SERVICE START POLICY ===\n'
+          cat > /usr/sbin/policy-rc.d <<'POLICY'
+          #!/bin/sh
+          printf '%s\n' "$*" >> /tmp/policy-rc.log
+          exit 101
+          POLICY
+          chmod 0755 /usr/sbin/policy-rc.d
+          sha256sum /usr/sbin/policy-rc.d > /tmp/policy-rc.sha256
+          rc=0
+          /usr/sbin/policy-rc.d fwknop-server start || rc=$?
+          test "$rc" -eq 101
+          echo '[PASS] Service start policy returns 101'
+
+          no_daemon() {
+              local comm name
+              for comm in /proc/[0-9]*/comm; do
+                  if IFS= read -r name 2>/dev/null < "$comm"; then
+                      if [[ "$name" == fwknopd ]]; then
+                          echo "[ERROR] Unexpected fwknopd process: $comm" >&2
+                          return 1
+                      fi
+                  fi
+              done
+          }
+          no_daemon
+
+          printf '\n=== VERIFIED UPGRADE INPUTS ===\n'
+          (cd /input/bionic3 && sha256sum -c SHA256SUMS)
+          files=()
+          stock_specs=()
+          for pkg in "${packages[@]}"; do
+              deb="/input/bionic3/${pkg}_${version}_amd64.deb"
+              test "$(dpkg-deb -f "$deb" Package)" = "$pkg"
+              test "$(dpkg-deb -f "$deb" Version)" = "$version"
+              test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+              files+=("$deb")
+              stock_specs+=("$pkg=$stock")
+          done
+
+          printf '\n=== APT UPDATE ===\n'
+
+          rc=0
+          apt-get -o Acquire::Retries=2 update > /tmp/apt-update.log 2>&1 || rc=$?
+          cat /tmp/apt-update.log
+          test "$rc" -eq 0
+          if grep -Eq '^[WE]:' /tmp/apt-update.log; then
+              echo '[ERROR] APT update reported warnings or errors' >&2
+              exit 1
+          fi
+          printf '\n=== DPKG PATH FILTER POLICY ===\n'
+          # Record the actual policy of this pinned image before overriding it.
+          shopt -s nullglob
+          for cfg in /etc/dpkg/dpkg.cfg /etc/dpkg/dpkg.cfg.d/* /root/.dpkg.cfg; do
+              [[ -f "$cfg" ]] || continue
+              printf '[DPKG CONFIG] %s\n' "$cfg"
+              grep -E '^[[:space:]]*path-(exclude|include)([[:space:]]|=)' "$cfg" || {
+                  rc=$?
+                  test "$rc" -eq 1
+              }
+          done
+          shopt -u nullglob
+
+          # Re-include documentation at unpack time. No verification exemptions.
+          doc_options=(
+              '-o' 'Dpkg::Options::=--path-include=/usr/share/doc/*'
+              '-o' 'Dpkg::Options::=--path-include=/usr/share/man/*'
+          )
+          printf '[DPKG OPTION] %s\n' "${doc_options[@]}"
+          # Also restore locales for stock packages if present.
+          doc_options+=('-o' 'Dpkg::Options::=--path-include=/usr/share/locale/*')
+
+          printf '\n=== STOCK INSTALLATION ===\n'
+          apt-cache policy "${packages[@]}"
+          for spec in "${stock_specs[@]}"; do
+              apt-cache show "$spec"
+          done
+          apt-get -s --no-install-recommends --no-remove install "${stock_specs[@]}"
+          apt-get -y --no-install-recommends --no-remove "${doc_options[@]}" install "${stock_specs[@]}"
+
+          check_versions() {
+              local expected="$1" pkg
+              for pkg in "${packages[@]}"; do
+                  test "$(dpkg-query -W -f='${Status}' "$pkg")" = 'install ok installed'
+                  test "$(dpkg-query -W -f='${Version}' "$pkg")" = "$expected"
+                  test "$(dpkg-query -W -f='${Architecture}' "$pkg")" = amd64
+                  dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${Status}\n' "$pkg"
+              done
+          }
+
+          check_database() {
+              dpkg --audit > /tmp/dpkg-audit.log
+              cat /tmp/dpkg-audit.log
+              test ! -s /tmp/dpkg-audit.log
+              apt-get check
+          }
+
+          printf '\n=== STOCK BASELINE VERIFICATION ===\n'
+          check_versions "$stock"
+          check_database
+          rc=0
+          dpkg -V "${packages[@]}" > /tmp/stock-verify.log 2>&1 || rc=$?
+          cat /tmp/stock-verify.log
+          test "$rc" -eq 0
+          test ! -s /tmp/stock-verify.log
+          no_daemon
+          sha256sum /usr/bin/fwknop /usr/sbin/fwknopd
+          dpkg-query -W -f='${Conffiles}\n' fwknop-server | tee /tmp/stock-conffiles
+          echo '[PASS] STOCK_BASELINE'
+
+          printf '\n=== SYNTHETIC CONFFILE MODIFICATIONS ===\n'
+          # Only inert comments; no keys or production configuration.
+          mkdir -m 0700 /tmp/stock-configs /tmp/new-defaults
+          dpkg-deb -x "/input/bionic3/fwknop-server_${version}_amd64.deb" /tmp/new-defaults
+          for conf in "${configs[@]}"; do
+              awk -v p="$conf" '$1 == p {found=1} END {exit !found}' /tmp/stock-conffiles
+              test -f "$conf"
+              test ! -L "$conf"
+              test "$(stat -c '%u:%g' "$conf")" = '0:0'
+              name=${conf##*/}
+              printf '\n# F-10.4 synthetic local modification: %s\n' "$name" >> "$conf"
+              cp -p "$conf" "/tmp/stock-configs/$name"
+              stock_digest=$(awk -v p="$conf" '$1 == p {print $2}' /tmp/stock-conffiles)
+              test -n "$stock_digest"
+              local_digest=$(md5sum "$conf")
+              test "${local_digest%% *}" != "$stock_digest"
+              stat -c '%a %u:%g %n' "$conf"
+              sha256sum "$conf"
+              # Prove this is a genuine modification relative to the incoming package.
+              test -f "/tmp/new-defaults$conf"
+              if cmp -s "$conf" "/tmp/new-defaults$conf"; then
+                  echo "[ERROR] Synthetic conffile equals new package default: $conf" >&2
+                  exit 1
+              fi
+          done
+
+          # Freeze the external package state to detect unrelated upgrades/removals.
+          package_inventory() {
+              dpkg-query -W -f='${binary:Package}\t${Version}\t${Status}\n' |
+                  awk -F '\t' '$1 !~ /^(fwknop-client|fwknop-server|libfko3)(:amd64)?$/' |
+                  sort
+          }
+          package_inventory > /tmp/external-before.tsv
+
+          printf '\n=== STOCK TO BIONIC3 UPGRADE PLAN ===\n'
+          apt-get -s --no-install-recommends --no-remove "${doc_options[@]}" \
+              -o 'Dpkg::Options::=--force-confold' install "${files[@]}" |
+              tee /tmp/upgrade-plan.log
+          printf '%s\n' "${packages[@]}" | sort > /tmp/expected-upgrades
+          awk '/^Inst / {print $2}' /tmp/upgrade-plan.log | sort > /tmp/planned-upgrades
+          cmp /tmp/expected-upgrades /tmp/planned-upgrades
+          if grep -Eq '^(Remv|Purg) ' /tmp/upgrade-plan.log; then
+              echo '[ERROR] Unexpected removal in upgrade plan' >&2
+              exit 1
+          fi
+
+          printf '\n=== STOCK TO BIONIC3 UPGRADE ===\n'
+          apt-get -y --no-install-recommends --no-remove "${doc_options[@]}" \
+              -o 'Dpkg::Options::=--force-confold' install "${files[@]}"
+
+          printf '\n=== UPGRADED PACKAGE VERSIONS ===\n'
+          check_versions "$version"
+          check_database
+          package_inventory > /tmp/external-after.tsv
+          cmp /tmp/external-before.tsv /tmp/external-after.tsv
+          echo '[PASS] External package inventory unchanged'
+
+          printf '\n=== CONFFILE PRESERVATION ===\n'
+          dpkg-query -W -f='${Conffiles}\n' fwknop-server | tee /tmp/upgraded-conffiles
+          for conf in "${configs[@]}"; do
+              name=${conf##*/}
+              test -f "$conf"
+              test ! -L "$conf"
+              cmp "/tmp/stock-configs/$name" "$conf"
+              test "$(stat -c '%a %u:%g' "$conf")" = "$(stat -c '%a %u:%g' "/tmp/stock-configs/$name")"
+              test "$(stat -c '%a %u:%g' "$conf")" = '600 0:0'
+              stat -c '%a %u:%g %n' "$conf"
+              sha256sum "$conf"
+              echo "[PASS] Preserved local conffile: $conf"
+          done
+          # Check all four registered conffiles against incoming metadata. The two
+          # deliberately modified files retain local bytes; the other two must match
+          # the new package defaults (no exemptions for unmodified files).
+          for conf in /etc/default/fwknop-server "${configs[@]}" /etc/init.d/fwknop-server; do
+              test -f "$conf"
+              test ! -L "$conf"
+              test -f "/tmp/new-defaults$conf"
+              digest=$(md5sum "/tmp/new-defaults$conf")
+              digest=${digest%% *}
+              awk -v p="$conf" -v d="$digest" \
+                  '$1 == p && $2 == d && NF == 2 {found=1} END {exit !found}' /tmp/upgraded-conffiles
+              test "$(stat -c '%a %u:%g' "$conf")" = "$(stat -c '%a %u:%g' "/tmp/new-defaults$conf")"
+              case "$conf" in
+                  /etc/fwknop/access.conf|/etc/fwknop/fwknopd.conf) ;;
+                  *) cmp "/tmp/new-defaults$conf" "$conf" ;;
+              esac
+              echo "[PASS] Registered conffile metadata: $conf"
+          done
+
+          printf '\n=== UPGRADE DPKG VERIFY ===\n'
+          rc=0
+          dpkg -V "${packages[@]}" > /tmp/upgrade-verify.log 2>&1 || rc=$?
+          cat /tmp/upgrade-verify.log
+          printf 'dpkg -V exit=%s\n' "$rc"
+          test "$rc" -eq 0
+          # The only permitted diagnostics are for our two deliberate local edits.
+          # Their complete bytes, ownership and mode were checked separately above.
+          printf '%s\n' "${configs[@]}" | sort > /tmp/expected-modifications
+          awk '
+              $1 == "??5??????" && $2 == "c" && NF == 3 {print $3; next}
+              {bad=1}
+              END {exit bad}
+          ' /tmp/upgrade-verify.log | sort > /tmp/observed-modifications
+          cmp /tmp/expected-modifications /tmp/observed-modifications
+          echo '[PASS] Only expected modified conffiles reported by dpkg -V'
+
+          printf '\n=== INSTALLED FILES AGAINST ORIGINAL DEB MANIFESTS ===\n'
+          count=0
+          for deb in "${files[@]}"; do
+              pkg=$(dpkg-deb -f "$deb" Package)
+              control=$(mktemp -d)
+              dpkg-deb -e "$deb" "$control"
+              test -s "$control/md5sums"
+              printf '[PACKAGE MD5] %s\n' "$pkg"
+              (cd / && md5sum --strict -c "$control/md5sums")
+              count=$((count + $(wc -l < "$control/md5sums")))
+              rm -rf -- "$control"
+          done
+          test "$count" -eq 12
+          echo '[PASS] Original DEB MD5 records: 12/12'
+
+          printf '\n=== INSTALLED ELF IDENTITY ===\n'
+
+          sha256sum -c <<'HASHES'
+          6092d1e0e635342ae9d218fe237f4ca406bc61305f8d7809e6dc86df143531f5  /usr/bin/fwknop
+          05cb893f8d3a57ea99ed9aaff7859aa7d2cc43f0efd31721107a0cdb4dd9edfe  /usr/sbin/fwknopd
+          03857cc7cf152b832f06ddad1f48c9906db805e90feb5bdfe49e505d4a2dfa9f  /usr/lib/x86_64-linux-gnu/libfko.so.3.0.0
+          HASHES
+          library=/usr/lib/x86_64-linux-gnu/libfko.so.3.0.0
+          for binary in /usr/bin/fwknop /usr/sbin/fwknopd; do
+              ldd "$binary" > /tmp/ldd.log
+              cat /tmp/ldd.log
+              if grep -q 'not found' /tmp/ldd.log; then
+                  echo '[ERROR] Missing dynamic dependency' >&2
+                  exit 1
+              fi
+              resolved=$(awk '$1 == "libfko.so.3" && $2 == "=>" {print $3}' /tmp/ldd.log)
+              test -n "$resolved"
+              test "$(readlink -f "$resolved")" = "$library"
+              echo "[PASS] $binary resolves accepted libfko"
+              timeout 15s "$binary" -V > /tmp/version.log 2>&1
+              cat /tmp/version.log
+              grep -Eq '(^|[^0-9])2\.6\.11([^0-9]|$)' /tmp/version.log
+          done
+
+          printf '\n=== FINAL SERVICE START CHECK ===\n'
+          sha256sum -c /tmp/policy-rc.sha256
+          cat /tmp/policy-rc.log
+          no_daemon
+          echo '[PASS] No fwknopd process observed after upgrade and version checks'
+          echo '[PASS] STOCK_TO_BIONIC3_UPGRADE'
+          SH
+          grep -Fxq '[PASS] STOCK_BASELINE' "$EVIDENCE/stock-upgrade.log"
+          grep -Fxq '[PASS] Original DEB MD5 records: 12/12' "$EVIDENCE/stock-upgrade.log"
+          grep -Fxq '[PASS] STOCK_TO_BIONIC3_UPGRADE' "$EVIDENCE/stock-upgrade.log"
+          printf '%s\n' BIONIC3_STOCK_UPGRADE_PASS > "$EVIDENCE/STATUS"
 
       - name: Finalize runtime evidence
         if: always()
@@ -391,7 +686,7 @@ jobs:
           set -euo pipefail
           test -d "$EVIDENCE"
           cd "$EVIDENCE"
-          if [[ ! -f STATUS ]]; then printf '%s\n' BIONIC3_CLEAN_INSTALL_NON_PASS > STATUS; fi
+          if [[ ! -f STATUS ]]; then printf '%s\n' BIONIC3_STOCK_UPGRADE_NON_PASS > STATUS; fi
           printf '%s\n' 'production_authorized=false' 'runtime_qualified=false' > DISPOSITION
           manifest=$(mktemp "$RUNNER_TEMP/fwknop-runtime-manifest.XXXXXX")
           find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > "$manifest"
@@ -403,7 +698,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fwknop-bionic-runtime-clean-install-${{ github.run_id }}-${{ github.run_attempt }}
+          name: fwknop-bionic-runtime-stock-upgrade-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/fwknop-runtime-evidence/
           if-no-files-found: error
           retention-days: 14
