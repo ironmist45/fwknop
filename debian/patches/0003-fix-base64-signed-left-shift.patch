@@ -1,0 +1,20 @@
+Description: Fix undefined signed left shift in Base64 decoding
+ Use an unsigned accumulator in b64_decode() so that shifting
+ accumulated Base64 bits has defined unsigned arithmetic semantics.
+ .
+ Preserve the existing algorithm, API and decoding behavior.
+Origin: other, local Bionic backport
+Forwarded: no
+Last-Update: 2026-12-05
+
+--- a/lib/base64.c
++++ b/lib/base64.c
+@@ -62,7 +62,7 @@
+     int i;
+     unsigned char *dst = out;
+ #if ! AFL_FUZZING
+-    int v;
++    unsigned int v;
+ #endif
+ 
+ #if AFL_FUZZING
