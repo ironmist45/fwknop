@@ -25,7 +25,7 @@ Section: libdevel
 Breaks: libfko2-dev
 Replaces: libfko2-dev
 Suggests: libfko-doc
-Depends: ${shlibs:Depends}, libfko3 (= ${binary:Version}), ${misc:Depends}
+Depends: libfko3 (= ${binary:Version}), ${misc:Depends}
 Description: FireWall KNock OPerator - development library
  The FireWall KNock OPerator implements an authorization scheme called
  Single Packet Authorization (SPA), based on Netfilter and libpcap.
