@@ -1494,7 +1494,7 @@ process_spa_request(const fko_srv_options_t * const opts,
 
     char            *ndx = NULL;
     int             res = 0, is_err;
-    int             str_len;
+    size_t          str_len;
     time_t          now;
     unsigned int    exp_ts;
 
@@ -1542,14 +1542,15 @@ process_spa_request(const fko_srv_options_t * const opts,
         {
             ndx = strchr(spadat->nat_access, ',');
             str_len = strcspn(spadat->nat_access, ",");
-            if((ndx != NULL) && (str_len <= MAX_HOSTNAME_LEN))
+            if((ndx != NULL) && (str_len > 0) && (str_len < sizeof(nat_dst)))
             {
-                strlcpy(nat_dst, spadat->nat_access, str_len+1);
-                if(! is_valid_ipv4_addr(nat_dst, str_len))
+                memcpy(nat_dst, spadat->nat_access, str_len);
+                nat_dst[str_len] = '\0';
+                if(! is_valid_ipv4_addr(nat_dst, (int)str_len))
                 {
                     if(strncasecmp(opts->config[CONF_ENABLE_NAT_DNS], "Y", 1) == 0)
                     {
-                        if (!is_valid_hostname(nat_dst, str_len))
+                        if (!is_valid_hostname(nat_dst, (int)str_len))
                         {
                             log_msg(LOG_INFO, "Invalid Hostname in NAT SPA message");
                             free_acc_port_list(port_list);
@@ -1665,6 +1666,7 @@ rm_expired_rules(const fko_srv_options_t * const opts,
     char        exp_str[12]     = {0};
     char        rule_num_str[6] = {0};
     char        *rn_start, *rn_end, *tmp_mark;
+    size_t      rule_num_len;
 
     int         res, is_err, rn_offset=0, rule_num;
     time_t      rule_exp, min_exp = 0;
@@ -1701,45 +1703,37 @@ rm_expired_rules(const fko_srv_options_t * const opts,
             /* Backtrack and get the rule number and delete it.
             */
             rn_start = ndx;
-            while(--rn_start > ipt_output_buf)
+            while(rn_start > ipt_output_buf)
             {
+                rn_start--;
                 if(*rn_start == '\n')
                     break;
             }
 
             if(*rn_start != '\n')
             {
-                /* This should not happen. But if it does, complain,
-                 * decrement the active rule value, and go on.
-                */
                 log_msg(LOG_ERR,
                     "Rule parse error while finding rule line start in chain %i",
                     cpos);
-
-                if (ch[cpos].active_rules > 0)
-                    ch[cpos].active_rules--;
-
-                break;
+                /* No deletion was confirmed; keep accounting and retry time. */
+                return;
             }
             rn_start++;
 
             rn_end = strchr(rn_start, ' ');
-            if(rn_end == NULL)
+            if(rn_end == NULL || rn_end <= rn_start || rn_end >= ndx
+                    || (size_t)(rn_end - rn_start) >= sizeof(rule_num_str)
+                    || memchr(rn_start, '\n', (size_t)(rn_end - rn_start)) != NULL)
             {
-                /* This should not happen. But if it does, complain,
-                 * decrement the active rule value, and go on.
-                */
                 log_msg(LOG_ERR,
                     "Rule parse error while finding rule number in chain %i",
                     cpos);
-
-                if (ch[cpos].active_rules > 0)
-                    ch[cpos].active_rules--;
-
-                break;
+                return;
             }
 
-            strlcpy(rule_num_str, rn_start, (rn_end - rn_start)+1);
+            rule_num_len = (size_t)(rn_end - rn_start);
+            memcpy(rule_num_str, rn_start, rule_num_len);
+            rule_num_str[rule_num_len] = '\0';
 
             rule_num = strtol_wrapper(rule_num_str, rn_offset, RCHK_MAX_IPT_RULE_NUM,
                     NO_EXIT_UPON_ERR, &is_err);
@@ -1748,11 +1742,7 @@ rm_expired_rules(const fko_srv_options_t * const opts,
                 log_msg(LOG_ERR,
                     "Rule parse error while finding rule number in chain %i",
                     cpos);
-
-                if (ch[cpos].active_rules > 0)
-                    ch[cpos].active_rules--;
-
-                break;
+                return;
             }
 
             zero_cmd_buffers();
