@@ -192,8 +192,12 @@ cmd_open(fko_srv_options_t *opts, acc_stanza_t *acc,
 
         /* Run the open command
         */
-        run_extcmd(cmd_buf, err_buf, CMD_CYCLE_BUFSIZE,
-                WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+        if(!EXTCMD_IS_SUCCESS(run_extcmd(cmd_buf, err_buf, CMD_CYCLE_BUFSIZE,
+                WANT_STDERR, NO_TIMEOUT, &pid_status, opts)))
+        {
+            log_msg(LOG_ERR, "CMD_CYCLE_OPEN outcome not confirmed; side effects may remain");
+            return -1;
+        }
     }
     else
     {
@@ -299,14 +303,18 @@ int
 cmd_cycle_open(fko_srv_options_t *opts, acc_stanza_t *acc,
         spa_data_t *spadat, const int stanza_num, int *res)
 {
-    if(! cmd_open(opts, acc, spadat, stanza_num))
-        return 0;
+    int open_result = cmd_open(opts, acc, spadat, stanza_num);
+    (void)res;
 
-    if(acc->cmd_cycle_do_close)
-        if(! add_cmd_close(opts, acc, spadat, stanza_num))
-            return 0;
+    /* 0: command was not attempted; 1: complete success;
+     * -1: attempted but unresolved. Do not try another matching stanza. */
+    if(open_result != 1)
+        return open_result;
 
-     return 1;
+    if(acc->cmd_cycle_do_close && !add_cmd_close(opts, acc, spadat, stanza_num))
+        return -1;
+
+    return 1;
 }
 
 static void
@@ -326,57 +334,37 @@ free_cycle_list_node(cmd_cycle_list_t *list_node)
 void
 cmd_cycle_close(fko_srv_options_t *opts)
 {
-    cmd_cycle_list_t   *curr=NULL, *prev=NULL;
-    int                 do_delete=1;
-    time_t              now;
+    cmd_cycle_list_t **link = &opts->cmd_cycle_list, *curr;
+    time_t now;
+    int res;
 
     time(&now);
-
-    if(opts->cmd_cycle_list == NULL)
+    while((curr = *link) != NULL)
     {
-        return; /* No active command cycles */
-    }
-    else
-    {
-        while(do_delete)
+        if(curr->close_failed || curr->expire > now)
         {
-            do_delete = 0;
-
-            /* Keep going through the command list for as long as
-             * there are commands to be executed (and expired).
-            */
-            for(curr = opts->cmd_cycle_list;
-                    curr != NULL;
-                    prev = curr, curr=curr->next)
-            {
-                if(curr->expire <= now)
-                {
-                    log_msg(LOG_INFO,
-                            "[%s] (stanza #%d) Timer expired, running CMD_CYCLE_CLOSE command: %s",
-                            curr->src_ip, curr->stanza_num,
-                            curr->close_cmd);
-
-                    zero_cmd_buffers();
-
-                    /* Run the close command
-                    */
-                    run_extcmd(curr->close_cmd, err_buf, CMD_CYCLE_BUFSIZE,
-                            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-
-                    if(prev == NULL)
-                        opts->cmd_cycle_list = curr->next;
-                    else
-                        prev->next = curr->next;
-
-                    free_cycle_list_node(curr);
-                    do_delete = 1;
-                    break;
-                }
-            }
+            link = &curr->next;
+            continue;
         }
+        log_msg(LOG_INFO,
+                "[%s] (stanza #%d) Timer expired, running CMD_CYCLE_CLOSE command: %s",
+                curr->src_ip, curr->stanza_num, curr->close_cmd);
+        zero_cmd_buffers();
+        res = run_extcmd(curr->close_cmd, err_buf, CMD_CYCLE_BUFSIZE,
+                WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+        if(!EXTCMD_IS_SUCCESS(res))
+        {
+            /* An arbitrary command may already have side effects. Keep the
+             * unresolved node until shutdown; do not retry it automatically. */
+            curr->close_failed = 1;
+            log_msg(LOG_ERR, "[%s] (stanza #%d) CMD_CYCLE_CLOSE unresolved: result=%d, wait status=%d; manual reconciliation required",
+                    curr->src_ip, curr->stanza_num, res, pid_status);
+            link = &curr->next;
+            continue;
+        }
+        *link = curr->next;
+        free_cycle_list_node(curr);
     }
-
-    return;
 }
 
 void

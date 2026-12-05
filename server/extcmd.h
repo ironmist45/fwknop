@@ -62,23 +62,24 @@ enum {
     EXTCMD_EXECUTION_TIMEOUT        = 0x20
 };
 
-/* Some convenience macros for testing the extcmd return status.
-*/
-#define EXTCMD_IS_SUCCESS(x) (x == EXTCMD_SUCCESS_ALL_OUTPUT)
-#define EXTCMD_IS_SUCCESS_PARTIAL_STDOUT(x) (x && EXTCMD_SUCCESS_PARTIAL_STDOUT)
-#define EXTCMD_IS_SUCCESS_PARTIAL_STDERR(x) (x && EXTCMD_SUCCESS_PARTIAL_STDERR)
+/* Search returns a positive physical line number, zero only for a
+ * successful complete search with no match, or EXTCMD_SEARCH_ERROR.
+ * Do not interpret the search return value as a boolean. */
+#define EXTCMD_SEARCH_ERROR (-1)
+#define EXTCMD_IS_SUCCESS(x) ((x) == EXTCMD_SUCCESS_ALL_OUTPUT)
+#define EXTCMD_HAS_FLAG(x, flag) ((x) >= 0 && (((x) & (flag)) != 0))
+#define EXTCMD_IS_SUCCESS_PARTIAL_STDOUT(x) EXTCMD_HAS_FLAG(x, EXTCMD_SUCCESS_PARTIAL_STDOUT)
+#define EXTCMD_IS_SUCCESS_PARTIAL_STDERR(x) EXTCMD_HAS_FLAG(x, EXTCMD_SUCCESS_PARTIAL_STDERR)
 #define EXTCMD_IS_SUCCESS_PARTIAL_OUTPUT(x) \
-    ((x && EXTCMD_SUCCESS_PARTIAL_STDOUT) \
-        || x && EXTCMD_SUCCESS_PARTIAL_STDERR)
-#define EXTCMD_STDOUT_READ_ERROR(x) (x && EXTCMD_STDOUT_READ_ERROR)
-#define EXTCMD_STDERR_READ_ERROR(x) (x && EXTCMD_STDERR_READ_ERROR)
-#define EXTCMD_READ_ERROR(x) \
-    ((x && EXTCMD_STDOUT_READ_ERROR) \
-        || x && EXTCMD_STDERR_READ_ERROR)
-#define EXTCMD_EXECUTION_ERROR(x) (x && EXTCMD_EXECUTION_ERROR)
+    (EXTCMD_IS_SUCCESS_PARTIAL_STDOUT(x) || EXTCMD_IS_SUCCESS_PARTIAL_STDERR(x))
+#define EXTCMD_STDOUT_READ_ERROR(x) EXTCMD_HAS_FLAG(x, EXTCMD_STDOUT_READ_ERROR)
+#define EXTCMD_STDERR_READ_ERROR(x) EXTCMD_HAS_FLAG(x, EXTCMD_STDERR_READ_ERROR)
+#define EXTCMD_READ_ERROR(x) (EXTCMD_STDOUT_READ_ERROR(x) || EXTCMD_STDERR_READ_ERROR(x))
+#define EXTCMD_EXECUTION_ERROR(x) EXTCMD_HAS_FLAG(x, EXTCMD_EXECUTION_ERROR)
 
-#define EXTCMD_NOERROR(x,y) ((y == 0) \
-    && (EXTCMD_IS_SUCCESS(x) || EXTCMD_IS_SUCCESS_PARTIAL_OUTPUT(x))
+/* Partial output is not complete success. Arguments must be status values,
+ * not expressions with side effects. */
+#define EXTCMD_NOERROR(x,y) ((y) == 0 && EXTCMD_IS_SUCCESS(x))
 
 /* Function prototypes
 */
@@ -97,7 +98,7 @@ enum {
  * \param so_buf_sz length of so_buf
  * \param want_stderr Flag indicating stderr is to be saved
  * \param timeout Placeholder, the timeout is not used
- * \param pid_status Pointer where the command status is stored
+ * \param pid_status Pointer to raw wait status (-1 if unavailable)
  * \param opts Program options struct
  *
  */
@@ -120,7 +121,7 @@ int run_extcmd(const char *cmd, char *so_buf, const size_t so_buf_sz,
  * \param so_buf_sz length of so_buf
  * \param want_stderr Flag indicating stderr is to be saved
  * \param timeout Placeholder, the timeout is not used
- * \param pid_status Pointer where the command status is stored
+ * \param pid_status Pointer to raw wait status (-1 if unavailable)
  * \param opts Program options struct
  *
  */
@@ -139,10 +140,10 @@ int run_extcmd_as(uid_t uid, gid_t gid, const char *cmd, char *so_buf,
  * \param want_stderr Flag indicating stderr is to be saved
  * \param timeout Placeholder, the timeout is not used
  * \param substr_search The substring to search for
- * \param pid_status Pointer where the command status is stored
+ * \param pid_status Pointer to raw wait status (-1 if unavailable)
  * \param opts Program options struct
  *
- * \return Returns line number where the substring was matched, or 0 for no match
+ * \return Returns positive matched line number, 0 for confirmed absence, or EXTCMD_SEARCH_ERROR
  */
 int search_extcmd(const char *cmd, const int want_stderr,
         const int timeout, const char *substr_search,
@@ -163,10 +164,10 @@ int search_extcmd(const char *cmd, const int want_stderr,
  * \param so_buf_sz length of so_buf
  * \param timeout Placeholder, the timeout is not used
  * \param substr_search The substring to search for
- * \param pid_status Pointer where the command status is stored
+ * \param pid_status Pointer to raw wait status (-1 if unavailable)
  * \param opts Program options struct
  *
- * \return Returns the line number that matched, or 0 for no match
+ * \return Returns positive matched line number, 0 for confirmed absence, or EXTCMD_SEARCH_ERROR
  */
 int search_extcmd_getline(const char *cmd, char *so_buf, const size_t so_buf_sz,
         const int timeout, const char *substr_search, int *pid_status,
@@ -180,7 +181,7 @@ int search_extcmd_getline(const char *cmd, char *so_buf, const size_t so_buf_sz,
  *
  * \param cmd Command to run
  * \param cmd_write The text to send as stdin
- * \param pid_status Pointer where the command status is stored
+ * \param pid_status Pointer to raw wait status (-1 if unavailable)
  * \param opts Program options struct
  *
  */

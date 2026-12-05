@@ -532,14 +532,9 @@ process_cmd_msg(fko_srv_options_t *opts, acc_stanza_t *acc,
         log_msg(LOG_INFO,
             "[%s] (stanza #%d) CMD_EXEC: command returned %i, pid_status: %d",
             spadat->pkt_source_ip, stanza_num, *res,
-            WIFEXITED(pid_status) ? WEXITSTATUS(pid_status) : pid_status);
+            (pid_status >= 0 && WIFEXITED(pid_status)) ? WEXITSTATUS(pid_status) : pid_status);
 
-        if(WIFEXITED(pid_status))
-        {
-            if(WEXITSTATUS(pid_status) != 0)
-                *res = SPA_MSG_COMMAND_ERROR;
-        }
-        else
+        if(!EXTCMD_NOERROR(*res, pid_status))
             *res = SPA_MSG_COMMAND_ERROR;
     }
     return 1;
@@ -1157,8 +1152,8 @@ incoming_spa(fko_srv_options_t *opts)
         */
         if(acc->cmd_cycle_open != NULL)
         {
-            if(cmd_cycle_open(opts, acc, &spadat, stanza_num, &res))
-                break; /* successfully processed a matching access stanza */
+            if(cmd_cycle_open(opts, acc, &spadat, stanza_num, &res) != 0)
+                break; /* command attempted: stop even if outcome is unresolved */
             else
             {
                 acc = acc->next;
@@ -1210,8 +1205,8 @@ incoming_spa(fko_srv_options_t *opts)
         {
             if(acc->cmd_cycle_open != NULL)
             {
-                if(cmd_cycle_open(opts, acc, &spadat, stanza_num, &res))
-                    break; /* successfully processed a matching access stanza */
+                if(cmd_cycle_open(opts, acc, &spadat, stanza_num, &res) != 0)
+                    break; /* command attempted: stop even if outcome is unresolved */
                 else
                 {
                     acc = acc->next;

@@ -462,6 +462,7 @@ typedef struct cmd_cycle_list
     char                   *close_cmd;
     time_t                  expire;
     int                     stanza_num;
+    int                     close_failed; /* unresolved; no automatic retry */
     struct cmd_cycle_list  *next;
 } cmd_cycle_list_t;
 

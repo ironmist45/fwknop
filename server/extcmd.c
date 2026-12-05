@@ -34,6 +34,10 @@
 
 #include <errno.h>
 #include <signal.h>
+#include <ctype.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <time.h>
 
 #if HAVE_SYS_WAIT_H
   #include <sys/wait.h>
@@ -73,302 +77,272 @@ alarm_handler(int sig)
 }
 */
 
-static void
-copy_or_search(char *so_read_buf, char *so_buf, const size_t so_buf_sz,
-        const char *substr_search, const int cflag, int *found_str,
-        int *do_break)
+/* Keep pipe descriptors away from standard streams, even if the caller
+ * inherited a closed stdin/stdout/stderr. */
+static int
+make_pipe(int fd[2])
 {
-    if(so_buf != NULL)
+    int i, replacement;
+    if(pipe(fd) < 0)
+        return -1;
+    for(i = 0; i < 2; i++)
     {
-        if(cflag & WANT_STDOUT_GETLINE)
+        if(fd[i] <= STDERR_FILENO)
         {
-            memset(so_buf, 0x0, so_buf_sz);
-            strlcpy(so_buf, so_read_buf, so_buf_sz);
-        }
-        else
-        {
-            strlcat(so_buf, so_read_buf, so_buf_sz);
-            if(strlen(so_buf) >= so_buf_sz-1)
-                *do_break = 1;
+            replacement = fcntl(fd[i], F_DUPFD, STDERR_FILENO + 1);
+            if(replacement < 0)
+            {
+                close(fd[0]);
+                close(fd[1]);
+                return -1;
+            }
+            close(fd[i]);
+            fd[i] = replacement;
         }
     }
-
-    if(substr_search != NULL) /* we are looking for a substring */
-    {
-        /* Search the current line in so_read_buf instead of
-         * so_buf (which may contain a partial line at the
-         * end at this point).
-         */
-        if(!IS_EMPTY_LINE(so_read_buf[0])
-                && strstr(so_read_buf, substr_search) != NULL)
-        {
-            *found_str = 1;
-            *do_break = 1;
-        }
-    }
-    return;
+    return 0;
 }
 
-/* Run an external command returning exit status, and optionally filling
- * provided buffer with STDOUT output up to the size provided.
- *
- * Note: XXX: We are not using the timeout parameter at present. We still need
- *       to implement a reliable timeout mechanism.
-*/
+/* The existing strtoargv() has a fixed argument scratch buffer. Check
+ * token lengths first, and reject empty commands before fork. */
+static int
+valid_command(const char *cmd)
+{
+    size_t len = 0;
+    int have_arg = 0;
+    const unsigned char *p = (const unsigned char *)cmd;
+    if(p == NULL || strlen(cmd) > INT_MAX)
+        return 0;
+    for(; *p != '\0'; p++)
+    {
+        if(isspace(*p))
+            len = 0;
+        else
+        {
+            have_arg = 1;
+            if(++len >= MAX_ARGS_LINE_LEN)
+                return 0;
+        }
+    }
+    return have_arg;
+}
+
+static int
+wait_command(pid_t pid, int *status)
+{
+    pid_t waited;
+    int raw;
+    do {
+        waited = waitpid(pid, &raw, 0);
+    } while(waited < 0 && errno == EINTR);
+    if(waited != pid)
+        return EXTCMD_EXECUTION_ERROR;
+    *status = raw;
+    if(!WIFEXITED(raw) || WEXITSTATUS(raw) != 0)
+        return EXTCMD_EXECUTION_ERROR;
+    return EXTCMD_SUCCESS_ALL_OUTPUT;
+}
+
+static void
+exec_command(uid_t uid, gid_t gid, const char *cmd, char **argv_new)
+{
+    if(chdir("/") != 0)
+        _exit((unsigned char)EXTCMD_CHDIR_ERROR);
+    if(gid > 0 && setgid(gid) < 0)
+        _exit((unsigned char)EXTCMD_SETGID_ERROR);
+    if(uid > 0 && setuid(uid) < 0)
+        _exit((unsigned char)EXTCMD_SETUID_ERROR);
+#if HAVE_EXECVP
+    (void)cmd;
+    execvp(argv_new[0], argv_new);
+#else
+    (void)argv_new;
+    execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+#endif
+    _exit(127);
+}
+
+/* Read to EOF even after a match or after the destination is full. A
+ * search is only authoritative if the complete stream was examined.
+ * Bound the search line scratch space; oversized lines are errors,
+ * never false absence. A final unterminated line at EOF is complete. */
+static int
+capture_output(int fd, char *out, size_t cap, int cflag,
+        const char *needle, int *match)
+{
+    char chunk[IO_READ_BUF_LEN], line[MAX_ARGS_LINE_LEN];
+    size_t used = 0, last_nl = 0, line_len = 0, i;
+    int status = 0, line_no = 1, line_over = 0;
+    ssize_t n;
+    for(;;)
+    {
+        n = read(fd, chunk, sizeof(chunk));
+        if(n < 0 && errno == EINTR)
+            continue;
+        if(n < 0)
+        {
+            status |= EXTCMD_STDOUT_READ_ERROR;
+            break;
+        }
+        if(n == 0)
+            break;
+        for(i = 0; i < (size_t)n; i++)
+        {
+            char ch = chunk[i];
+            if(ch == '\0')
+            {
+                status |= EXTCMD_STDOUT_READ_ERROR;
+                continue;
+            }
+            if(needle == NULL)
+            {
+                if(out != NULL && used < cap - 1)
+                {
+                    out[used++] = ch;
+                    if(ch == '\n') last_nl = used;
+                }
+                else if(out != NULL)
+                    status |= EXTCMD_SUCCESS_PARTIAL_STDOUT;
+            }
+            else
+            {
+                if(line_len < sizeof(line) - 1)
+                    line[line_len++] = ch;
+                else
+                    line_over = 1;
+                if(ch == '\n')
+                {
+                    if(line_over)
+                        status |= EXTCMD_STDOUT_READ_ERROR;
+                    else
+                    {
+                        line[line_len] = '\0';
+                        if(*match == 0 && !IS_EMPTY_LINE(line[0]) &&
+                                strstr(line, needle) != NULL)
+                        {
+                            *match = line_no;
+                            if(out != NULL)
+                            {
+                                if(line_len >= cap)
+                                    status |= EXTCMD_SUCCESS_PARTIAL_STDOUT;
+                                else
+                                    memcpy(out, line, line_len + 1);
+                            }
+                        }
+                    }
+                    line_len = 0;
+                    line_over = 0;
+                    if(line_no == INT_MAX)
+                        status |= EXTCMD_STDOUT_READ_ERROR;
+                    else
+                        line_no++;
+                }
+            }
+        }
+    }
+    if(needle != NULL)
+    {
+        if(line_over)
+            status |= EXTCMD_STDOUT_READ_ERROR;
+        else if(line_len != 0 && *match == 0)
+        {
+            line[line_len] = '\0';
+            if(!IS_EMPTY_LINE(line[0]) && strstr(line, needle) != NULL)
+            {
+                *match = line_no;
+                if(out != NULL)
+                {
+                    if(line_len >= cap)
+                        status |= EXTCMD_SUCCESS_PARTIAL_STDOUT;
+                    else
+                        memcpy(out, line, line_len + 1);
+                }
+            }
+        }
+    }
+    else if(out != NULL)
+    {
+        if((status & EXTCMD_SUCCESS_PARTIAL_STDOUT) &&
+                !(cflag & ALLOW_PARTIAL_LINES))
+            used = last_nl;
+        out[used] = '\0';
+    }
+    return status;
+}
+
+/* timeout remains an unused compatibility parameter. pid_status holds
+ * raw wait status, or -1 when no child status could be obtained. */
 static int
 _run_extcmd(uid_t uid, gid_t gid, const char *cmd, char *so_buf,
         const size_t so_buf_sz, const int cflag, const int timeout,
         const char *substr_search, int *pid_status,
         const fko_srv_options_t * const opts)
 {
-    char    so_read_buf[IO_READ_BUF_LEN] = {0};
-    pid_t   pid=0;
-    FILE   *output;
-    int     retval = EXTCMD_SUCCESS_ALL_OUTPUT;
-    int     line_ctr = 0, found_str = 0, do_break = 0;
-    int     es = 0;
-
-    char   *argv_new[MAX_CMDLINE_ARGS]; /* for validation and/or execvp() */
-    int     argc_new=0;
-
-#if HAVE_EXECVP
-    int     pipe_fd[2];
-#endif
-
+    char *argv_new[MAX_CMDLINE_ARGS] = {0};
+    int argc_new = 0, fd[2], capture, retval = 0, match = 0;
+    pid_t pid;
+    (void)timeout;
+    if(pid_status == NULL)
+        return EXTCMD_ARGV_ERROR;
+    *pid_status = -1;
+    if(so_buf != NULL && so_buf_sz == 0)
+        return EXTCMD_ARGV_ERROR;
+    if(so_buf != NULL) so_buf[0] = '\0';
 #if AFL_FUZZING
-    /* Don't allow command execution in AFL fuzzing mode
-    */
+    /* Preserve the fuzzing profile's deliberate no-execution contract. */
+    *pid_status = 0;
     return 0;
 #endif
-
-    *pid_status = 0;
-
-    /* Even without execvp() we examine the command for basic validity
-     * in term of number of args
-    */
-    memset(argv_new, 0x0, sizeof(argv_new));
-
-    if(strtoargv(cmd, argv_new, &argc_new) != 1)
-    {
-        log_msg(LOG_ERR,
-                "run_extcmd(): Error converting cmd str to argv via strtoargv()");
+    if(!valid_command(cmd) || !strtoargv(cmd, argv_new, &argc_new))
         return EXTCMD_ARGV_ERROR;
-    }
-
-#if !HAVE_EXECVP
-    /* if we are not using execvp() then free up argv_new unconditionally
-     * since was used only for validation
-    */
-    free_argv(argv_new, &argc_new);
-#endif
-
-#if HAVE_EXECVP
-    if(opts->verbose > 1)
-        log_msg(LOG_INFO, "run_extcmd() (with execvp()): running CMD: %s", cmd);
-
-    if(so_buf != NULL || substr_search != NULL)
+    capture = (so_buf != NULL || substr_search != NULL);
+    if(capture && make_pipe(fd) < 0)
     {
-        if(pipe(pipe_fd) < 0)
-        {
-            log_msg(LOG_ERR, "run_extcmd(): pipe() failed: %s", strerror(errno));
-            free_argv(argv_new, &argc_new);
-            return EXTCMD_PIPE_ERROR;
-        }
-    }
-
-    pid = fork();
-    if (pid == 0)
-    {
-        if(chdir("/") != 0)
-            exit(EXTCMD_CHDIR_ERROR);
-
-        if(so_buf != NULL || substr_search != NULL)
-        {
-            close(pipe_fd[0]);
-            dup2(pipe_fd[1], STDOUT_FILENO);
-            if(cflag & WANT_STDERR)
-                dup2(pipe_fd[1], STDERR_FILENO);
-            else
-                close(STDERR_FILENO);
-        }
-
-        /* Take care of gid/uid settings before running the command.
-        */
-        if(gid > 0)
-            if(setgid(gid) < 0)
-                exit(EXTCMD_SETGID_ERROR);
-
-        if(uid > 0)
-            if(setuid(uid) < 0)
-                exit(EXTCMD_SETUID_ERROR);
-
-        /* don't use env
-        */
-        es = execvp(argv_new[0], argv_new);
-
-        if(es == -1)
-            log_msg(LOG_ERR, "run_extcmd(): execvp() failed: %s", strerror(errno));
-
-        /* We only make it here if there was a problem with execvp(),
-         * so exit() here either way to not leave another fwknopd process
-         * running after fork().
-        */
-        exit(es);
-    }
-    else if(pid == -1)
-    {
-        log_msg(LOG_ERR, "run_extcmd(): fork() failed: %s", strerror(errno));
         free_argv(argv_new, &argc_new);
+        return EXTCMD_PIPE_ERROR;
+    }
+    pid = fork();
+    if(pid == 0)
+    {
+        if(capture)
+        {
+            close(fd[0]);
+            if(dup2(fd[1], STDOUT_FILENO) < 0 ||
+                    ((cflag & WANT_STDERR) && dup2(fd[1], STDERR_FILENO) < 0))
+                _exit(126);
+            if(!(cflag & WANT_STDERR)) close(STDERR_FILENO);
+            close(fd[1]);
+        }
+        exec_command(uid, gid, cmd, argv_new);
+        _exit(127);
+    }
+    free_argv(argv_new, &argc_new);
+    if(pid < 0)
+    {
+        if(capture) { close(fd[0]); close(fd[1]); }
         return EXTCMD_FORK_ERROR;
     }
-
-    /* Only the parent process makes it here
-    */
-    if(so_buf != NULL || substr_search != NULL)
+    if(capture)
     {
-        close(pipe_fd[1]);
-        if ((output = fdopen(pipe_fd[0], "r")) != NULL)
-        {
-            if(so_buf != NULL)
-                memset(so_buf, 0x0, so_buf_sz);
-
-            while((fgets(so_read_buf, IO_READ_BUF_LEN, output)) != NULL)
-            {
-                line_ctr++;
-
-                copy_or_search(so_read_buf, so_buf, so_buf_sz,
-                        substr_search, cflag, &found_str, &do_break);
-
-                if(do_break)
-                    break;
-            }
-            fclose(output);
-
-            /* Make sure we only have complete lines
-            */
-            if(!(cflag & ALLOW_PARTIAL_LINES))
-                truncate_partial_line(so_buf);
-        }
-        else
-        {
-            log_msg(LOG_ERR,
-                    "run_extcmd(): could not fdopen() pipe output file descriptor.");
-            free_argv(argv_new, &argc_new);
-            return EXTCMD_OPEN_ERROR;
-        }
+        close(fd[1]);
+        retval = capture_output(fd[0], so_buf, so_buf_sz, cflag,
+                substr_search, &match);
+        close(fd[0]);
     }
-
-    free_argv(argv_new, &argc_new);
-
-    waitpid(pid, pid_status, 0);
-
-#else
-
-    if(opts->verbose > 1)
-        log_msg(LOG_INFO, "run_extcmd() (without execvp()): running CMD: %s", cmd);
-
-    if(so_buf == NULL && substr_search == NULL)
-    {
-        /* Since we do not have to capture output, we will fork here (which we
-         * * would have to do anyway if we are running as another user as well).
-         * */
-        pid = fork();
-        if(pid == -1)
-        {
-            log_msg(LOG_ERR, "run_extcmd: fork failed: %s", strerror(errno));
-            return(EXTCMD_FORK_ERROR);
-        }
-        else if (pid == 0)
-        {
-            /* We are the child */
-
-            if(chdir("/") != 0)
-                exit(EXTCMD_CHDIR_ERROR);
-
-            /* Take care of gid/uid settings before running the command.
-            */
-            if(gid > 0)
-                if(setgid(gid) < 0)
-                    exit(EXTCMD_SETGID_ERROR);
-
-            if(uid > 0)
-                if(setuid(uid) < 0)
-                    exit(EXTCMD_SETUID_ERROR);
-
-            *pid_status = system(cmd);
-            exit(*pid_status);
-        }
-        /* Retval is forced to 0 as we don't care about the exit status of
-         * the child (for now)
-        */
-        retval = EXTCMD_SUCCESS_ALL_OUTPUT;
-    }
-    else
-    {
-        /* Looking for output use popen and fill the buffer to its limit.
-         */
-        output = popen(cmd, "r");
-        if(output == NULL)
-        {
-            log_msg(LOG_ERR, "Got popen error %i: %s", errno, strerror(errno));
-            retval = EXTCMD_OPEN_ERROR;
-        }
-        else
-        {
-            if(so_buf != NULL)
-                memset(so_buf, 0x0, so_buf_sz);
-
-            while((fgets(so_read_buf, IO_READ_BUF_LEN, output)) != NULL)
-            {
-                line_ctr++;
-
-                copy_or_search(so_read_buf, so_buf, so_buf_sz,
-                        substr_search, cflag, &found_str, &do_break);
-
-                if(do_break)
-                    break;
-            }
-            pclose(output);
-
-            /* Make sure we only have complete lines
-            */
-            if(!(cflag & ALLOW_PARTIAL_LINES))
-                truncate_partial_line(so_buf);
-        }
-    }
-
-#endif
-
+    retval |= wait_command(pid, pid_status);
+    if(opts != NULL && opts->verbose > 1)
+        log_msg(LOG_INFO, "run_extcmd(): returning %d, raw pid_status: %d",
+                retval, *pid_status);
     if(substr_search != NULL)
     {
-        /* The semantics of the return value changes in search mode to the line
-         * number where the substring match was found, or zero if it wasn't found
-        */
-        if(found_str)
-            retval = line_ctr;
-        else
-            retval = 0;
-    }
-    else
-    {
-        if(WIFEXITED(*pid_status))
+        if(retval != 0)
         {
-            /* Even if the child exited with an error condition, if we make it here
-             * then the child exited normally as far as the OS is concerned (i.e. didn't
-             * crash or get hit with a signal)
-            */
-            retval = EXTCMD_SUCCESS_ALL_OUTPUT;
+            if(so_buf != NULL) so_buf[0] = '\0';
+            return EXTCMD_SEARCH_ERROR;
         }
-        else
-            retval = EXTCMD_EXECUTION_ERROR;
+        return match;
     }
-
-    if(opts->verbose > 1)
-        log_msg(LOG_INFO,
-            "run_extcmd(): returning %d, pid_status: %d",
-            retval, WIFEXITED(*pid_status) ? WEXITSTATUS(*pid_status) : *pid_status);
-
-    return(retval);
+    return retval;
 }
 
 
@@ -582,107 +556,89 @@ _run_extcmd(uid_t uid, gid_t gid, const char *cmd, char *so_buf,
 }
 #endif
 
+/* Block SIGPIPE only around the parent's writes. Consume a newly generated
+ * pending SIGPIPE before restoring the mask; do not consume a pre-existing
+ * pending signal. The daemon is single-threaded in this execution path. */
+static int
+write_complete(int fd, const char *text)
+{
+    sigset_t blocked, old, pending;
+    struct timespec zero = {0, 0};
+    size_t remaining = strlen(text);
+    ssize_t n;
+    int status = 0, had_pending;
+    sigemptyset(&blocked);
+    sigaddset(&blocked, SIGPIPE);
+    if(sigprocmask(SIG_BLOCK, &blocked, &old) < 0)
+        return EXTCMD_WRITE_ERROR;
+    if(sigpending(&pending) < 0)
+    {
+        sigprocmask(SIG_SETMASK, &old, NULL);
+        return EXTCMD_WRITE_ERROR;
+    }
+    had_pending = sigismember(&pending, SIGPIPE);
+    while(remaining > 0)
+    {
+        n = write(fd, text, remaining > 16384 ? 16384 : remaining);
+        if(n < 0 && errno == EINTR) continue;
+        if(n <= 0)
+        {
+            if(n < 0 && errno == EPIPE && had_pending == 0)
+                while(sigtimedwait(&blocked, NULL, &zero) < 0 && errno == EINTR) {}
+            status = EXTCMD_WRITE_ERROR;
+            break;
+        }
+        text += n;
+        remaining -= (size_t)n;
+    }
+    if(sigprocmask(SIG_SETMASK, &old, NULL) < 0)
+        status = EXTCMD_WRITE_ERROR;
+    return status;
+}
+
 int _run_extcmd_write(const char *cmd, const char *cmd_write, int *pid_status,
         const fko_srv_options_t * const opts)
 {
-    int     retval = EXTCMD_SUCCESS_ALL_OUTPUT;
-    char   *argv_new[MAX_CMDLINE_ARGS]; /* for validation and/or execvp() */
-    int     argc_new=0;
-
-#if HAVE_EXECVP
-    int     pipe_fd[2];
-    pid_t   pid=0;
-#else
-    FILE       *fd = NULL;
-#endif
-
+    char *argv_new[MAX_CMDLINE_ARGS] = {0};
+    int argc_new = 0, fd[2], retval, wait_result;
+    pid_t pid;
+    if(pid_status == NULL) return EXTCMD_ARGV_ERROR;
+    *pid_status = -1;
 #if AFL_FUZZING
+    *pid_status = 0;
     return 0;
 #endif
-
-    *pid_status = 0;
-
-    /* Even without execvp() we examine the command for basic validity
-     * in term of number of args
-    */
-    memset(argv_new, 0x0, sizeof(argv_new));
-
-    if(strtoargv(cmd, argv_new, &argc_new) != 1)
-    {
-        log_msg(LOG_ERR,
-                "run_extcmd_write(): Error converting cmd str to argv via strtoargv()");
+    if(cmd_write == NULL || !valid_command(cmd) ||
+            !strtoargv(cmd, argv_new, &argc_new))
         return EXTCMD_ARGV_ERROR;
-    }
-
-#if !HAVE_EXECVP
-    /* if we are not using execvp() then free up argv_new unconditionally
-     * since was used only for validation
-    */
-    free_argv(argv_new, &argc_new);
-#endif
-
-#if HAVE_EXECVP
-    if(opts->verbose > 1)
-        log_msg(LOG_INFO, "run_extcmd_write() (with execvp()): running CMD: %s | %s",
-                cmd_write, cmd);
-
-    if(pipe(pipe_fd) < 0)
+    if(make_pipe(fd) < 0)
     {
-        log_msg(LOG_ERR, "run_extcmd_write(): pipe() failed: %s", strerror(errno));
         free_argv(argv_new, &argc_new);
         return EXTCMD_PIPE_ERROR;
     }
-
     pid = fork();
-    if (pid == 0)
+    if(pid == 0)
     {
-        if(chdir("/") != 0)
-            exit(EXTCMD_CHDIR_ERROR);
-
-        close(pipe_fd[1]);
-        dup2(pipe_fd[0], STDIN_FILENO);
-
-        /* don't use env
-        */
-        execvp(argv_new[0], argv_new);
+        close(fd[1]);
+        if(dup2(fd[0], STDIN_FILENO) < 0) _exit(126);
+        close(fd[0]);
+        exec_command(ROOT_UID, ROOT_GID, cmd, argv_new);
+        _exit(127);
     }
-    else if(pid == -1)
+    free_argv(argv_new, &argc_new);
+    if(pid < 0)
     {
-        log_msg(LOG_ERR, "run_extcmd_write(): fork() failed: %s", strerror(errno));
-        free_argv(argv_new, &argc_new);
+        close(fd[0]); close(fd[1]);
         return EXTCMD_FORK_ERROR;
     }
-
-    close(pipe_fd[0]);
-    if(write(pipe_fd[1], cmd_write, strlen(cmd_write)) < 0)
-        retval = EXTCMD_WRITE_ERROR;
-    close(pipe_fd[1]);
-
-    free_argv(argv_new, &argc_new);
-
-    waitpid(pid, pid_status, 0);
-
-#else
-    if(opts->verbose > 1)
-        log_msg(LOG_INFO, "run_extcmd_write() (without execvp()): running CMD: %s | %s",
-                cmd_write, cmd);
-
-    if ((fd = popen(cmd, "w")) == NULL)
-    {
-        log_msg(LOG_ERR, "Got popen error %i: %s", errno, strerror(errno));
-        retval = EXTCMD_OPEN_ERROR;
-    }
-    else
-    {
-        if (fwrite(cmd_write, strlen(cmd_write), 1, fd) != 1)
-        {
-            log_msg(LOG_ERR, "Could not write to cmd stdin");
-            retval = -1;
-        }
-        pclose(fd);
-    }
-
-#endif
+    close(fd[0]);
+    retval = write_complete(fd[1], cmd_write);
+    close(fd[1]);
+    wait_result = wait_command(pid, pid_status);
+    if(retval == 0) retval = wait_result;
+    if(opts != NULL && opts->verbose > 1)
+        log_msg(LOG_INFO, "run_extcmd_write(): returning %d, raw pid_status: %d",
+                retval, *pid_status);
     return retval;
 }
 
@@ -715,8 +671,15 @@ search_extcmd(const char *cmd, const int want_stderr, const int timeout,
         const char *substr_search, int *pid_status,
         const fko_srv_options_t * const opts)
 {
-    return _run_extcmd(ROOT_UID, ROOT_GID, cmd, NULL, 0, want_stderr,
+    int result;
+    if(substr_search == NULL || *substr_search == '\0')
+    {
+        if(pid_status != NULL) *pid_status = -1;
+        return EXTCMD_SEARCH_ERROR;
+    }
+    result = _run_extcmd(ROOT_UID, ROOT_GID, cmd, NULL, 0, want_stderr,
             timeout, substr_search, pid_status, opts);
+    return result < 0 ? EXTCMD_SEARCH_ERROR : result;
 }
 
 /* _run_extcmd() wrapper, search command output for a substring and return
@@ -727,9 +690,19 @@ search_extcmd_getline(const char *cmd, char *so_buf, const size_t so_buf_sz,
         const int timeout, const char *substr_search, int *pid_status,
         const fko_srv_options_t * const opts)
 {
-    return _run_extcmd(ROOT_UID, ROOT_GID, cmd, so_buf, so_buf_sz,
+    int result;
+    if(substr_search == NULL || *substr_search == '\0' ||
+            so_buf == NULL || so_buf_sz == 0)
+    {
+        if(pid_status != NULL) *pid_status = -1;
+        if(so_buf != NULL && so_buf_sz != 0) so_buf[0] = '\0';
+        return EXTCMD_SEARCH_ERROR;
+    }
+    so_buf[0] = '\0';
+    result = _run_extcmd(ROOT_UID, ROOT_GID, cmd, so_buf, so_buf_sz,
             WANT_STDERR | WANT_STDOUT_GETLINE, timeout, substr_search,
             pid_status, opts);
+    return result < 0 ? EXTCMD_SEARCH_ERROR : result;
 }
 
 /* _run_extcmd_write() wrapper, run a command which is expecting input via stdin

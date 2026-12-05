@@ -38,6 +38,10 @@
 #include "extcmd.h"
 #include "access.h"
 
+#if HAVE_SYS_WAIT_H
+#include <sys/wait.h>
+#endif
+
 static struct fw_config fwc;
 static char   cmd_buf[CMD_BUFSIZE];
 static char   err_buf[CMD_BUFSIZE];
@@ -69,7 +73,7 @@ rule_exists_no_chk_support(const fko_srv_options_t * const opts,
         const unsigned int nat_port,
         const unsigned int exp_ts)
 {
-    int     rule_exists=0;
+    int     rule_exists=0, search_result;
     char    ipt_line_buf[CMD_BUFSIZE]    = {0};
     char    target_search[CMD_BUFSIZE]   = {0};
     char    proto_search[CMD_BUFSIZE]    = {0};
@@ -124,8 +128,14 @@ rule_exists_no_chk_support(const fko_srv_options_t * const opts,
     /* search for each of the substrings - the rule expiration time is the
      * primary search method
     */
-    if(search_extcmd_getline(cmd_buf, ipt_line_buf,
-                CMD_BUFSIZE, NO_TIMEOUT, exp_ts_search, &pid_status, opts))
+    search_result = search_extcmd_getline(cmd_buf, ipt_line_buf,
+                CMD_BUFSIZE, NO_TIMEOUT, exp_ts_search, &pid_status, opts);
+    if(search_result < 0)
+    {
+        log_msg(LOG_ERR, "Rule existence search failed");
+        return EXTCMD_SEARCH_ERROR;
+    }
+    if(search_result > 0)
     {
         chop_newline(ipt_line_buf);
         /* we have an iptables policy rule that matches the
@@ -184,41 +194,64 @@ rule_exists_no_chk_support(const fko_srv_options_t * const opts,
    return(rule_exists);
 }
 
+/* Legacy iptables diagnostic classification. Exact output and exit status
+ * are necessary; the missing-rule diagnostic alone can also mean a missing
+ * chain. Recheck chain existence before treating it as absence. This is not
+ * an atomic check/add transaction. */
 static int
-rule_exists_chk_support(const fko_srv_options_t * const opts,
-        const char * const chain, const char * const rule)
+ipt_expected_failure(int result, int status, const char *output,
+        const char *expected)
 {
-    int     rule_exists = 0;
-    int     res = 0;
+    return result == EXTCMD_EXECUTION_ERROR && status >= 0 &&
+        WIFEXITED(status) && WEXITSTATUS(status) == 1 &&
+        strcmp(output, expected) == 0;
+}
 
+/* The listing's contents are not consumed here. A capacity-only truncation
+ * does not invalidate a successful chain-existence query. All other errors
+ * remain unknown. */
+static int
+ipt_chain_status(const fko_srv_options_t * const opts,
+        const char * const table, const char * const chain)
+{
+    int n, res;
     zero_cmd_buffers();
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHK_RULE_ARGS,
-            opts->fw_config->fw_command, chain, rule);
-
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHAIN_EXISTS_ARGS,
+            opts->fw_config->fw_command, table, chain);
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return EXTCMD_SEARCH_ERROR;
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
             WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
+    if(pid_status == 0 && (res == EXTCMD_SUCCESS_ALL_OUTPUT ||
+            res == EXTCMD_SUCCESS_PARTIAL_STDOUT))
+        return 1;
+    if(ipt_expected_failure(res, pid_status, err_buf,
+            "iptables: No chain/target/match by that name.\n"))
+        return 0;
+    return EXTCMD_SEARCH_ERROR;
+}
 
-    log_msg(LOG_DEBUG,
-            "rule_exists_chk_support() CMD: '%s' (res: %d, err: %s)",
-            cmd_buf, res, err_buf);
-
-    if(EXTCMD_IS_SUCCESS(res) && strlen(err_buf))
-    {
-        log_msg(LOG_DEBUG,
-                "rule_exists_chk_support() Rule : '%s' in %s does not exist",
-                rule, chain);
-    }
-    else
-    {
-        rule_exists = 1;
-        log_msg(LOG_DEBUG,
-                "rule_exists_chk_support() Rule : '%s' in %s already exists",
-                rule, chain);
-    }
-
-    return(rule_exists);
+static int
+rule_exists_chk_support(const fko_srv_options_t * const opts,
+        const char * const table, const char * const chain,
+        const char * const rule)
+{
+    int n, res;
+    zero_cmd_buffers();
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHK_RULE_ARGS,
+            opts->fw_config->fw_command, chain, rule);
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return EXTCMD_SEARCH_ERROR;
+    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
+            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+    if(EXTCMD_IS_SUCCESS(res) && pid_status == 0 && err_buf[0] == '\0')
+        return 1;
+    if(ipt_expected_failure(res, pid_status, err_buf,
+            "iptables: Bad rule (does a matching rule exist in that chain?).\n") &&
+            ipt_chain_status(opts, table, chain) == 1)
+        return 0;
+    log_msg(LOG_ERR, "Rule check outcome is not confirmed");
+    return EXTCMD_SEARCH_ERROR;
 }
 
 static int
@@ -236,12 +269,14 @@ rule_exists(const fko_srv_options_t * const opts,
     int rule_exists = 0;
 
     if(have_ipt_chk_support == 1)
-        rule_exists = rule_exists_chk_support(opts, fwc->to_chain, rule);
+        rule_exists = rule_exists_chk_support(opts, fwc->table, fwc->to_chain, rule);
     else
         rule_exists = rule_exists_no_chk_support(opts, fwc, proto, srcip,
                 (opts->fw_config->use_destination ? dstip : NULL), port,
                 nat_ip, nat_port, exp_ts);
 
+    if(rule_exists < 0)
+        return rule_exists;
     if(rule_exists == 1)
         log_msg(LOG_DEBUG, "rule_exists() Rule : '%s' in %s already exists",
                 rule, fwc->to_chain);
@@ -252,10 +287,10 @@ rule_exists(const fko_srv_options_t * const opts,
     return(rule_exists);
 }
 
-static void
+static int
 ipt_chk_support(const fko_srv_options_t * const opts)
 {
-    int               res = 1;
+    int               res = 1, n;
     struct fw_chain  *in_chain = &(opts->fw_config->chain[IPT_INPUT_ACCESS]);
 
     zero_cmd_buffers();
@@ -264,7 +299,7 @@ ipt_chk_support(const fko_srv_options_t * const opts)
      * supports '-C' to check for it.  Set "have_ipt_chk_support" accordingly,
      * delete the rule, and return.
     */
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_CHK_RULE_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_CHK_RULE_ARGS,
         opts->fw_config->fw_command,
         in_chain->table,
         in_chain->from_chain,
@@ -272,6 +307,8 @@ ipt_chk_support(const fko_srv_options_t * const opts)
         in_chain->target
     );
 
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return 0;
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
             WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
     chop_newline(err_buf);
@@ -279,17 +316,25 @@ ipt_chk_support(const fko_srv_options_t * const opts)
     log_msg(LOG_DEBUG, "ipt_chk_support() CMD: '%s' (res: %d, err: %s)",
         cmd_buf, res, err_buf);
 
+    if(!EXTCMD_IS_SUCCESS(res))
+    {
+        log_msg(LOG_ERR, "Check probe insertion not confirmed; no cleanup attempted");
+        return 0;
+    }
+
     zero_cmd_buffers();
 
     /* Now see if '-C' works - any output indicates failure
     */
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_VERIFY_CHK_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_VERIFY_CHK_ARGS,
         opts->fw_config->fw_command,
         in_chain->table,
         in_chain->from_chain,
         in_chain->target
     );
 
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return 0;
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
             WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
     chop_newline(err_buf);
@@ -297,9 +342,9 @@ ipt_chk_support(const fko_srv_options_t * const opts)
     log_msg(LOG_DEBUG, "ipt_chk_support() CMD: '%s' (res: %d, err: %s)",
         cmd_buf, res, err_buf);
 
-    if(EXTCMD_IS_SUCCESS(res) && strlen(err_buf))
+    if(!EXTCMD_IS_SUCCESS(res) || strlen(err_buf) != 0)
     {
-        log_msg(LOG_DEBUG, "ipt_chk_support() -C not supported");
+        log_msg(LOG_DEBUG, "ipt_chk_support() -C not confirmed");
         have_ipt_chk_support = 0;
     }
     else
@@ -312,22 +357,28 @@ ipt_chk_support(const fko_srv_options_t * const opts)
     */
     zero_cmd_buffers();
 
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
         opts->fw_config->fw_command,
         in_chain->table,
         in_chain->from_chain,
         1
     );
-    run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return 0;
+    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
             WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-
-    return;
+    if(!EXTCMD_IS_SUCCESS(res))
+    {
+        log_msg(LOG_ERR, "Check probe cleanup not confirmed");
+        return 0;
+    }
+    return 1;
 }
 
 static int
 comment_match_exists(const fko_srv_options_t * const opts)
 {
-    int               res = 1;
+    int               res = 1, n;
     char             *ndx = NULL;
     struct fw_chain  *in_chain  = &(opts->fw_config->chain[IPT_INPUT_ACCESS]);
 
@@ -337,7 +388,7 @@ comment_match_exists(const fko_srv_options_t * const opts)
      * match and make sure it exists.  If not, return zero.  Otherwise, delete
      * the rule and return true.
     */
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_COMMENT_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_COMMENT_ARGS,
         opts->fw_config->fw_command,
         in_chain->table,
         in_chain->from_chain,
@@ -345,6 +396,8 @@ comment_match_exists(const fko_srv_options_t * const opts)
         in_chain->target
     );
 
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return 0;
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
             WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
     chop_newline(err_buf);
@@ -352,21 +405,32 @@ comment_match_exists(const fko_srv_options_t * const opts)
     log_msg(LOG_DEBUG, "comment_match_exists() CMD: '%s' (res: %d, err: %s)",
             cmd_buf, res, err_buf);
 
+    if(!EXTCMD_IS_SUCCESS(res))
+    {
+        log_msg(LOG_ERR, "Comment probe insertion not confirmed; no cleanup attempted");
+        return 0;
+    }
+
     zero_cmd_buffers();
 
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
         opts->fw_config->fw_command,
         in_chain->table,
         in_chain->from_chain
     );
 
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return 0;
     res = run_extcmd(cmd_buf, cmd_out, STANDARD_CMD_OUT_BUFSIZE,
             WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
     chop_newline(cmd_out);
 
     if(!EXTCMD_IS_SUCCESS(res))
+    {
         log_msg(LOG_ERR, "comment_match_exists() Error %i from cmd:'%s': %s",
                 res, cmd_buf, cmd_out);
+        return 0;
+    }
 
     ndx = strstr(cmd_out, TMP_COMMENT);
     if(ndx == NULL)
@@ -380,14 +444,19 @@ comment_match_exists(const fko_srv_options_t * const opts)
         */
         zero_cmd_buffers();
 
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
+        n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
             opts->fw_config->fw_command,
             in_chain->table,
             in_chain->from_chain,
             1
         );
-        run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
+        if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+            return 0;
+        res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
                 WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+        if(!EXTCMD_IS_SUCCESS(res))
+            return 0;
+        res = 1;
     }
 
     return res;
@@ -396,11 +465,11 @@ comment_match_exists(const fko_srv_options_t * const opts)
 static int
 add_jump_rule(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int res = 0, rv = 0;
+    int res = 0, rv = 0, n;
 
     zero_cmd_buffers();
 
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_ADD_JUMP_RULE_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_ADD_JUMP_RULE_ARGS,
         fwc.fw_command,
         fwc.chain[chain_num].table,
         fwc.chain[chain_num].from_chain,
@@ -408,6 +477,11 @@ add_jump_rule(const fko_srv_options_t * const opts, const int chain_num)
         fwc.chain[chain_num].to_chain
     );
 
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+    {
+        log_msg(LOG_ERR, "Incomplete firewall command");
+        return 0;
+    }
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
             WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
 
@@ -431,46 +505,46 @@ add_jump_rule(const fko_srv_options_t * const opts, const int chain_num)
 static int
 chain_exists(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int res = 0;
-
-    zero_cmd_buffers();
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHAIN_EXISTS_ARGS,
-        fwc.fw_command,
-        fwc.chain[chain_num].table,
-        fwc.chain[chain_num].to_chain
-    );
-
-    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
-
-    log_msg(LOG_DEBUG, "chain_exists() CMD: '%s' (res: %d, err: %s)",
-        cmd_buf, res, err_buf);
-
-    if(EXTCMD_IS_SUCCESS(res))
-        log_msg(LOG_DEBUG, "'%s' table '%s' chain exists",
-            fwc.chain[chain_num].table,
+    return ipt_chain_status(opts, fwc.chain[chain_num].table,
             fwc.chain[chain_num].to_chain);
-    else
-        log_msg(LOG_ERR, "chain_exists() Error %i from cmd:'%s': %s",
-                res, cmd_buf, err_buf);
-
-    return res;
 }
 
 static int
 jump_rule_exists_chk_support(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int    exists = 0;
-    char   rule_buf[CMD_BUFSIZE] = {0};
+    int exists, n, res;
+    const struct fw_chain * const chain = &fwc.chain[chain_num];
+    char rule_buf[CMD_BUFSIZE] = {0};
 
-    snprintf(rule_buf, CMD_BUFSIZE-1, IPT_CHK_JUMP_RULE_ARGS,
-        fwc.chain[chain_num].table,
-        fwc.chain[chain_num].to_chain
-    );
+    n = snprintf(rule_buf, CMD_BUFSIZE-1, IPT_CHK_JUMP_RULE_ARGS,
+            chain->table, chain->to_chain);
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return EXTCMD_SEARCH_ERROR;
 
-    if(rule_exists_chk_support(opts, fwc.chain[chain_num].from_chain, rule_buf) == 1)
+    zero_cmd_buffers();
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHK_RULE_ARGS,
+            opts->fw_config->fw_command, chain->from_chain, rule_buf);
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return EXTCMD_SEARCH_ERROR;
+    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
+            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+    if(EXTCMD_IS_SUCCESS(res) && pid_status == 0 && err_buf[0] == '\0')
+        exists = 1;
+    /* Legacy libiptc may report a missing jump using the generic ENOENT
+     * diagnostic. Only accept either exact diagnostic for this fixed
+     * jump query, after confirming both endpoint chains. Not atomic. */
+    else if((ipt_expected_failure(res, pid_status, err_buf,
+            "iptables: No chain/target/match by that name.\n") ||
+            ipt_expected_failure(res, pid_status, err_buf,
+            "iptables: Bad rule (does a matching rule exist in that chain?).\n")) &&
+            ipt_chain_status(opts, chain->table, chain->from_chain) == 1 &&
+            ipt_chain_status(opts, chain->table, chain->to_chain) == 1)
+        exists = 0;
+    else
+        exists = EXTCMD_SEARCH_ERROR;
+    if(exists < 0)
+        return exists;
+    if(exists == 1)
     {
         log_msg(LOG_DEBUG, "jump_rule_exists_chk_support() jump rule found");
         exists = 1;
@@ -499,9 +573,14 @@ jump_rule_exists_no_chk_support(const fko_srv_options_t * const opts,
     snprintf(chain_search, CMD_BUFSIZE-1, " %s ",
         fwc.chain[chain_num].to_chain);
 
-    if(search_extcmd(cmd_buf, WANT_STDERR,
-                NO_TIMEOUT, chain_search, &pid_status, opts) > 0)
-        exists = 1;
+    exists = search_extcmd(cmd_buf, WANT_STDERR,
+                NO_TIMEOUT, chain_search, &pid_status, opts);
+    if(exists < 0)
+    {
+        log_msg(LOG_ERR, "Jump rule existence search failed");
+        return EXTCMD_SEARCH_ERROR;
+    }
+    exists = (exists > 0);
 
     if(exists)
         log_msg(LOG_DEBUG, "jump_rule_exists_no_chk_support() jump rule found");
@@ -766,18 +845,23 @@ delete_all_chains(const fko_srv_options_t * const opts)
 static int
 create_chain(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int res = 0, rv = 0;
+    int res = 0, rv = 0, n;
 
     zero_cmd_buffers();
 
     /* Create the custom chain.
     */
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_NEW_CHAIN_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_NEW_CHAIN_ARGS,
         fwc.fw_command,
         fwc.chain[chain_num].table,
         fwc.chain[chain_num].to_chain
     );
 
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+    {
+        log_msg(LOG_ERR, "Incomplete firewall command");
+        return 0;
+    }
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE, WANT_STDERR,
                 NO_TIMEOUT, &pid_status, opts);
     chop_newline(err_buf);
@@ -798,19 +882,19 @@ create_chain(const fko_srv_options_t * const opts, const int chain_num)
 static int
 mk_chain(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int err = 0;
+    int chain_result = chain_exists(opts, chain_num);
+    int jump_result;
 
-    /* Make sure the required chain and jump rule exist
-    */
-    if(! chain_exists(opts, chain_num))
-        if(! create_chain(opts, chain_num))
-            err++;
-
-    if (! jump_rule_exists(opts, chain_num))
-        if(! add_jump_rule(opts, chain_num))
-            err++;
-
-    return err;
+    if(chain_result < 0)
+        return 1;
+    if(chain_result == 0 && !create_chain(opts, chain_num))
+        return 1;
+    jump_result = jump_rule_exists(opts, chain_num);
+    if(jump_result < 0)
+        return 1;
+    if(jump_result == 0 && !add_jump_rule(opts, chain_num))
+        return 1;
+    return 0;
 }
 
 /* Create the fwknop custom chains (at least those that are configured).
@@ -1120,8 +1204,8 @@ fw_initialize(const fko_srv_options_t * const opts)
     */
     if(opts->ipt_disable_check_support)
         have_ipt_chk_support = 0;
-    else
-        ipt_chk_support(opts);
+    else if(!ipt_chk_support(opts))
+        return 0;
 
     /* Flush the chains (just in case) so we can start fresh.
     */
@@ -1170,16 +1254,21 @@ static int
 create_rule(const fko_srv_options_t * const opts,
         const char * const fw_chain, const char * const fw_rule)
 {
-    int res = 0;
+    int res = 0, n;
 
     zero_cmd_buffers();
 
     if (strncasecmp(opts->config[CONF_ENABLE_RULE_PREPEND], "Y", 1) == 0) {
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -I %s %s",
+        n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -I %s %s",
                 opts->fw_config->fw_command, fw_chain, fw_rule);
     } else {
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -A %s %s",
+        n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -A %s %s",
                 opts->fw_config->fw_command, fw_chain, fw_rule);
+    }
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+    {
+        log_msg(LOG_ERR, "Incomplete firewall command");
+        return 0;
     }
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE, WANT_STDERR,
                 NO_TIMEOUT, &pid_status, opts);
@@ -1192,13 +1281,13 @@ create_rule(const fko_srv_options_t * const opts,
     {
         log_msg(LOG_DEBUG, "create_rule() Rule: '%s' added to %s",
                 fw_rule, fw_chain);
-        res = 1;
+        return 1;
     }
     else
         log_msg(LOG_ERR, "create_rule() Error %i from cmd:'%s': %s",
                 res, cmd_buf, err_buf);
 
-    return res;
+    return 0;
 }
 
 static void
@@ -1218,16 +1307,18 @@ ipt_rule(const fko_srv_options_t * const opts,
         const char * const access_msg)
 {
     char rule_buf[CMD_BUFSIZE] = {0};
+    int n;
 
     if(complete_rule_buf != NULL && complete_rule_buf[0] != 0x0)
     {
-        strlcpy(rule_buf, complete_rule_buf, CMD_BUFSIZE-1);
+        if(strlcpy(rule_buf, complete_rule_buf, CMD_BUFSIZE-1) >= CMD_BUFSIZE-1)
+            return;
     }
     else
     {
         memset(rule_buf, 0, CMD_BUFSIZE);
 
-        snprintf(rule_buf, CMD_BUFSIZE-1, fw_rule_macro,
+        n = snprintf(rule_buf, CMD_BUFSIZE-1, fw_rule_macro,
             chain->table,
             proto,
             srcip,
@@ -1236,11 +1327,17 @@ ipt_rule(const fko_srv_options_t * const opts,
             exp_ts,
             chain->target
         );
+        if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+            return;
     }
 
     /* Check to make sure that the chain and jump rule exist
     */
-    mk_chain(opts, chain->type);
+    if(mk_chain(opts, chain->type) != 0)
+    {
+        log_msg(LOG_ERR, "Firewall chain readiness not confirmed");
+        return;
+    }
 
     if(rule_exists(opts, chain, rule_buf, proto, srcip,
                 dstip, port, nat_ip, nat_port, exp_ts) == 0)
