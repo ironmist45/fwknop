@@ -2,14 +2,16 @@
 
 ## Status
 
-Production deployment is not authorized.
+The specific bionic3 two-package deployment completed technical
+acceptance on 2026-12-05. See [ACCEPTANCE.md](ACCEPTANCE.md).
 
-This document defines acceptance requirements.
-It is not an executable installation procedure.
+This policy is not a universal executable installation procedure.
+Other targets require their own configuration review, authorization,
+backups and independent access.
 
 ## Preconditions
 
-- Authenticated source provenance.
+- Source provenance review and explicit disposition of authentication limitations.
 - Successful Bionic build.
 - Approved binary package audit.
 - Successful clean installation and upgrade tests.
@@ -70,5 +72,17 @@ Service status alone is not sufficient to establish readiness.
 - Correct firewall rule expiration.
 - No unintended access to protected services.
 
-The final executable deployment runbook will be prepared
-only after successful isolated testing.
+The isolated two-package upgrade/downgrade and controlled target
+upgrade have been completed. The deployment retained local
+conffiles, with one intentional MAX_FW_TIMEOUT migration.
+The old package lifecycle restart request was blocked during
+isolated rollback testing using temporary policy-rc.d.
+
+The target upgrade was administrator-controlled: verified backups,
+independent SSH access, controlled dependent service stop/start,
+temporary service-start suppression, package and configuration
+verification, SPA checks, and cold boot verification. The temporary
+policy-rc.d was removed. Local firewall initialization scripts
+required a separate compatibility correction (RISK-067).
+Do not copy target-specific firewall settings or secrets into
+generic deployment instructions.

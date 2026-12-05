@@ -2,7 +2,10 @@
 
 ## Status
 
-Development candidate. Build verification is pending.
+The original bionic3 artifacts passed build and scoped qualification.
+The accepted source and artifact identities are recorded in
+[ACCEPTANCE.md](ACCEPTANCE.md). Subsequent documentation commits
+do not change the identity of those artifacts.
 
 ## Target environment
 
@@ -48,12 +51,14 @@ This patch uses an unsigned accumulator in b64_decode()
 to eliminate the confirmed signed-shift UB (RISK-065).
 Isolated regression passed with 529 independent vectors.
 
-Full bionic3 CI qualification and binary package acceptance
-remain pending.
+The bionic3 six-job qualification matrix passed (run 47429758984).
+The production build passed (run 47432281735); the artifact was
+subsequently subjected to a binary static audit. See ACCEPTANCE.md
+and KNOWN-ISSUES.md.
 
 ## Build architecture
 
-The planned GitHub Actions workflow uses a modern Linux runner
+The GitHub Actions workflow uses a modern Linux runner
 to build packages inside an Ubuntu 18.04 amd64 container.
 
 The Bionic container supplies the target compiler, libraries,

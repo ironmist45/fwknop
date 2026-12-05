@@ -2,10 +2,10 @@
 
 ## Status
 
-Rollback testing is pending.
-
-This document defines the required rollback strategy.
-No downgrade procedure has been approved for production.
+The isolated Bionic two-package upgrade and downgrade passed
+(runtime CI run 47454414031). A production downgrade was not
+required or executed. This document states the rollback policy,
+not an unconditional approval for any target.
 
 ## Original package versions
 
@@ -70,5 +70,10 @@ An isolated Bionic environment must demonstrate:
     Functional verification
     Re-upgrade to the backport
 
-The final executable rollback runbook requires successful
-completion of these tests.
+The isolated evidence establishes the original -> backport ->
+original sequence, including conffile restoration and cross-version
+replay checks. A full additional re-upgrade in that same rollback
+scenario is not established by this evidence; the target upgrade
+was separately successful. Retain the original package pair and
+protected configuration backups. Do not automatically restore an
+old cache or an entire saved firewall ruleset.

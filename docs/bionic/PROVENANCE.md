@@ -88,6 +88,19 @@ respective DSC SHA-256 manifests.
 Independent authentication through signed archive metadata
 or trusted source package signatures remains mandatory.
 
+## Accepted bionic3 artifact provenance
+
+See [ACCEPTANCE.md](ACCEPTANCE.md) for the exact source commit,
+CI run identifiers and SHA-256 identities of the production
+package pair. The release tag must identify that source commit,
+not the subsequent documentation commit.
+
+The original Bionic rollback package bytes were matched against
+the reviewed package set. The stock source descriptor signature
+was not independently verified. Hash matching is not equivalent
+to independent source authentication; the original key trust
+limitation documented above also remains.
+
 ## Provenance policy
 
 Local evidence checkpoints must remain immutable.

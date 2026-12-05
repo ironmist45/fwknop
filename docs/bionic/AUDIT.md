@@ -1,8 +1,36 @@
 # Backport audit
 
-Audit date: 2026-12-04.
+Initial audit date: 2026-12-04. Qualification update: 2026-12-05.
 
-## Development status
+## Current decision: bionic3
+
+Technical acceptance passed for the qualified amd64 artifacts and the
+specific Ubuntu 18.04.6 deployment. See [ACCEPTANCE.md](ACCEPTANCE.md)
+for evidence, scope and limitations, and [KNOWN-ISSUES.md](KNOWN-ISSUES.md)
+for unresolved findings. This is not a blanket security certification
+or authorization for unrelated installations.
+
+| Stage | Result |
+|---|---|
+| F-05 through F-08 | Packaging and build completed |
+| F-09 | CI qualification and binary static audit passed |
+| F-10 | Scoped preproduction qualification passed |
+| F-11.1 through F-11.4 | Controlled upgrade and technical production acceptance passed |
+
+| Finding | Disposition |
+|---|---|
+| RISK-064: Rijndael signed left-shift UB | Remediation verified in tested scope |
+| RISK-065: Base64 signed left-shift UB | Remediation verified in tested scope |
+| RISK-066: SPA timeout compatibility | Verified with explicit MAX_FW_TIMEOUT = 1800 on target |
+| RISK-067: Static INPUT baseline assumption | Local firewall scripts corrected; cold boot verified |
+| CI-F09 | CI control remediation verified |
+
+RISK-067 is a local deployment integration issue, not an upstream
+fwknop code defect. The legacy risk register below is a historical
+snapshot; its individual entries have not all been independently
+reconciled or closed. The timeout finding overlaps RISK-002.
+
+## Historical development status (F-05 snapshot)
 
 | Stage | Status |
 |---|---|
@@ -37,7 +65,7 @@ P2 denotes a lower-priority engineering concern.
 
 These classifications do not represent CVSS scores.
 
-## Risk register
+## Historical risk register (F-05 snapshot)
 
 | ID | Finding | Priority | Status |
 |---|---|---|---|
@@ -101,11 +129,12 @@ This does not constitute a Debian package build test.
 
 All failure injection tests must run in an isolated environment.
 
-## Acceptance decision
+## Historical acceptance decision (F-05 snapshot)
 
 Development: GO.
 
-Production deployment: NO-GO.
+Production deployment: NO-GO at that stage, before qualification.
+The current scoped decision is recorded above.
 
 Static review findings must not be reported as resolved
 without appropriate evidence or an explicit risk disposition.
