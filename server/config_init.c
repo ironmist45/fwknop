@@ -67,7 +67,7 @@ range_check(fko_srv_options_t *opts, char *var, char *val, int low, int high)
 static void
 set_config_entry(fko_srv_options_t *opts, const int var_ndx, const char *value)
 {
-    int space_needed;
+    size_t space_needed;
 
     /* Sanity check the index value.
     */
@@ -279,18 +279,30 @@ generate_keys(fko_srv_options_t *options)
 /* Parse the config file...
 */
 static void
-parse_config_file(fko_srv_options_t *opts, const char *config_file)
+parse_config_file(fko_srv_options_t *opts, const char *filename)
 {
     FILE           *cfile_ptr;
+    char           *config_file;
     unsigned int    numLines = 0;
     unsigned int    i, good_ent;
-    int             cndx;
+    int             cndx, line_status;
 
     char            conf_line_buf[MAX_LINE_LEN] = {0};
     char            var[MAX_LINE_LEN]  = {0};
     char            val[MAX_LINE_LEN]  = {0};
     char            tmp1[MAX_LINE_LEN] = {0};
     char            tmp2[MAX_LINE_LEN] = {0};
+    size_t          var_len;
+
+    /* CONFIG_FILE can be reassigned while parsing; keep the diagnostic path
+     * independent of the mutable options table. */
+    config_file = calloc(1, strlen(filename) + 1);
+    if(config_file == NULL)
+    {
+        log_msg(LOG_ERR, "[*] Fatal memory allocation error");
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
+    memcpy(config_file, filename, strlen(filename) + 1);
 
     /* See the comment in the parse_access_file() function regarding security
      * here relative to a TOCTOU bug flagged by Coverity.
@@ -300,6 +312,7 @@ parse_config_file(fko_srv_options_t *opts, const char *config_file)
         log_msg(LOG_ERR, "[*] Could not open config file: %s",
             config_file);
         perror(NULL);
+        free(config_file);
 
         clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
     }
@@ -311,13 +324,14 @@ parse_config_file(fko_srv_options_t *opts, const char *config_file)
 #endif
     {
         fclose(cfile_ptr);
+        free(config_file);
         clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
     }
 
-    while ((fgets(conf_line_buf, MAX_LINE_LEN, cfile_ptr)) != NULL)
+    while ((line_status = read_complete_config_line(cfile_ptr, conf_line_buf,
+                sizeof(conf_line_buf))) > 0)
     {
         numLines++;
-        conf_line_buf[MAX_LINE_LEN-1] = '\0';
 
         /* Get past comments and empty lines (note: we only look at the
          * first character.
@@ -348,12 +362,24 @@ parse_config_file(fko_srv_options_t *opts, const char *config_file)
                 */
                 if(*val == '$')
                 {
-                    if(sscanf((val+1), "%[A-Z_]%s", tmp1, tmp2))
+                    var_len = strspn(val + 1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_");
+                    if(var_len != 0)
                     {
+                        memcpy(tmp1, val + 1, var_len);
+                        tmp1[var_len] = '\0';
+                        /* The whole suffix belongs to the value, not just its
+                         * first whitespace-delimited token. */
+                        memcpy(tmp2, val + 1 + var_len,
+                                strlen(val + 1 + var_len) + 1);
                         if((cndx = config_entry_index(opts, tmp1)) >= 0)
                         {
-                            strlcpy(val, opts->config[cndx], sizeof(val));
-                            strlcat(val, tmp2, sizeof(val));
+                            if(!config_value_join(val, sizeof(val), opts->config[cndx], tmp2))
+                            {
+                                log_msg(LOG_ERR, "[*] Expanded configuration value exceeds capacity");
+                                fclose(cfile_ptr);
+                                free(config_file);
+                                clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+                            }
                         }
                         else
                         {
@@ -381,8 +407,31 @@ parse_config_file(fko_srv_options_t *opts, const char *config_file)
     }
 
     fclose(cfile_ptr);
+    free(config_file);
+    if(line_status < 0)
+    {
+        log_msg(LOG_ERR, "[*] Incomplete or unreadable configuration line");
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
 
     return;
+}
+
+/* Build a default state path without truncating the directory or suffix. */
+static int
+build_state_path(char *dst, size_t capacity, const char *dir, const char *name)
+{
+    size_t len = strlen(dir), suffix = strlen(name), separator;
+    if(len == 0 || len >= capacity)
+        return 0;
+    separator = dir[len-1] != '/';
+    if(separator >= capacity - len || suffix >= capacity - len - separator)
+        return 0;
+    memcpy(dst, dir, len);
+    if(separator)
+        dst[len++] = '/';
+    memcpy(dst + len, name, suffix + 1);
+    return 1;
 }
 
 /* Set defaults, and do sanity and bounds checks for the various options.
@@ -412,12 +461,12 @@ validate_options(fko_srv_options_t *opts)
 
     if(opts->config[CONF_FWKNOP_PID_FILE] == NULL)
     {
-        strlcpy(tmp_path, opts->config[CONF_FWKNOP_RUN_DIR], sizeof(tmp_path));
-
-        if(tmp_path[strlen(tmp_path)-1] != '/')
-            strlcat(tmp_path, "/", sizeof(tmp_path));
-
-        strlcat(tmp_path, DEF_PID_FILENAME, sizeof(tmp_path));
+        if(!build_state_path(tmp_path, sizeof(tmp_path),
+                opts->config[CONF_FWKNOP_RUN_DIR], DEF_PID_FILENAME))
+        {
+            log_msg(LOG_ERR, "[*] Invalid or oversized default state path");
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
 
         set_config_entry(opts, CONF_FWKNOP_PID_FILE, tmp_path);
     }
@@ -428,16 +477,21 @@ validate_options(fko_srv_options_t *opts)
     if(opts->config[CONF_DIGEST_DB_FILE] == NULL)
 #endif
     {
-        strlcpy(tmp_path, opts->config[CONF_FWKNOP_RUN_DIR], sizeof(tmp_path));
-
-        if(tmp_path[strlen(tmp_path)-1] != '/')
-            strlcat(tmp_path, "/", sizeof(tmp_path));
-
 #if USE_FILE_CACHE
-        strlcat(tmp_path, DEF_DIGEST_CACHE_FILENAME, sizeof(tmp_path));
+        if(!build_state_path(tmp_path, sizeof(tmp_path),
+                opts->config[CONF_FWKNOP_RUN_DIR], DEF_DIGEST_CACHE_FILENAME))
+        {
+            log_msg(LOG_ERR, "[*] Invalid or oversized default state path");
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
         set_config_entry(opts, CONF_DIGEST_FILE, tmp_path);
 #else
-        strlcat(tmp_path, DEF_DIGEST_CACHE_DB_FILENAME, sizeof(tmp_path));
+        if(!build_state_path(tmp_path, sizeof(tmp_path),
+                opts->config[CONF_FWKNOP_RUN_DIR], DEF_DIGEST_CACHE_DB_FILENAME))
+        {
+            log_msg(LOG_ERR, "[*] Invalid or oversized default state path");
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
         set_config_entry(opts, CONF_DIGEST_DB_FILE, tmp_path);
 #endif
     }
@@ -1107,7 +1161,11 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
                 break;
             case KEY_GEN_FILE:
                 opts->key_gen = 1;
-                strlcpy(opts->key_gen_file, optarg, sizeof(opts->key_gen_file));
+                if(!config_value_copy(opts->key_gen_file, sizeof(opts->key_gen_file), optarg))
+                {
+                    log_msg(LOG_ERR, "[*] Key generation path exceeds capacity");
+                    clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+                }
                 break;
             case KEY_LEN:  /* used in --key-gen mode only */
                 opts->key_len = strtol_wrapper(optarg, 1,
@@ -1208,7 +1266,11 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
     {
         /* Make a copy of the override_config string so we can munge it.
         */
-        strlcpy(override_file, opts->config[CONF_OVERRIDE_CONFIG], sizeof(override_file));
+        if(!config_value_copy(override_file, sizeof(override_file), opts->config[CONF_OVERRIDE_CONFIG]))
+        {
+            log_msg(LOG_ERR, "[*] Override configuration list exceeds capacity");
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
 
         ndx  = override_file;
         cmrk = strchr(ndx, ',');

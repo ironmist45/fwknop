@@ -32,6 +32,7 @@
 
 #include "fko.h"
 #include <string.h>
+#include <stdio.h>
 
 #define MAX_CMDLINE_ARGS   30    /*!< should be way more than enough */
 #define MAX_ARGS_LINE_LEN  1024
@@ -72,6 +73,70 @@ strtol_prefix_wrapper(char *str, const int min, const int max,
     *end = saved;
     return val;
 }
+/* Copy/concatenate complete configuration values, or leave dst unchanged.
+ * Sources for the join must not overlap dst. The copy may overlap.
+ */
+static inline int
+config_value_copy(char *dst, size_t capacity, const char *src)
+{
+    size_t len;
+    if(src == NULL)
+        return 0;
+    len = strlen(src);
+    if(len >= capacity)
+        return 0;
+    memmove(dst, src, len + 1);
+    return 1;
+}
+
+static inline int
+config_value_join(char *dst, size_t capacity, const char *prefix,
+        const char *suffix)
+{
+    size_t left, right;
+    if(prefix == NULL || suffix == NULL)
+        return 0;
+    left = strlen(prefix);
+    right = strlen(suffix);
+    if(left >= capacity || right >= capacity - left)
+        return 0;
+    memcpy(dst, prefix, left);
+    memcpy(dst + left, suffix, right + 1);
+    return 1;
+}
+
+/* Return 1 for a complete line, 0 for EOF, -1 for an invalid/partial line.
+ * Keep the existing buffer limit (including LF when present); reject NUL.
+ * On failure callers must stop, not interpret the rest as another line.
+ */
+static inline int
+read_complete_config_line(FILE *fp, char *line, size_t capacity)
+{
+    size_t used = 0;
+    int c;
+    if(capacity == 0)
+        return -1;
+    line[0] = '\0';
+    while((c = fgetc(fp)) != EOF)
+    {
+        if(c == 0 || used == capacity - 1)
+        {
+            line[0] = '\0';
+            return -1;
+        }
+        line[used++] = (char)c;
+        if(c == '\n')
+            break;
+    }
+    if(ferror(fp))
+    {
+        line[0] = '\0';
+        return -1;
+    }
+    line[used] = '\0';
+    return used != 0;
+}
+
 short   digest_strtoint(const char *dt_str);
 short   digest_inttostr(int digest, char* digest_str, size_t digest_size);
 short   hmac_digest_strtoint(const char *dt_str);

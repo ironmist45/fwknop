@@ -931,13 +931,15 @@ create_fw_chains(const fko_srv_options_t * const opts)
 static int
 set_fw_chain_conf(const int type, const char * const conf_str)
 {
-    int i, j, is_err;
+    size_t i;
+    int j, is_err;
     char tbuf[MAX_LINE_LEN]  = {0};
     const char *ndx          = conf_str;
 
     char *chain_fields[FW_NUM_CHAIN_FIELDS];
 
-    struct fw_chain *chain = &(fwc.chain[type]);
+    struct fw_chain candidate = fwc.chain[type];
+    struct fw_chain *chain = &candidate;
 
     if(conf_str == NULL)
     {
@@ -956,8 +958,12 @@ set_fw_chain_conf(const int type, const char * const conf_str)
     {
         if(*ndx != ' ')
         {
+            if(i >= sizeof(tbuf) - 1)
+                goto invalid_capacity;
             if(*ndx == ',')
             {
+                if(j >= FW_NUM_CHAIN_FIELDS)
+                    goto invalid_capacity;
                 tbuf[i] = '\0';
                 chain_fields[j++] = &(tbuf[++i]);
             }
@@ -968,7 +974,7 @@ set_fw_chain_conf(const int type, const char * const conf_str)
                 && *ndx != ' '
                 && *ndx != ','
                 && *ndx != '_'
-                && isalnum(*ndx) == 0)
+                && isalnum((unsigned char)*ndx) == 0)
         {
             log_msg(LOG_ERR, "[*] Custom chain config parse error: "
                 "invalid character '%c' for chain type %i, "
@@ -990,13 +996,16 @@ set_fw_chain_conf(const int type, const char * const conf_str)
     }
 
     /* Pull and set Target */
-    strlcpy(chain->target, chain_fields[0], sizeof(chain->target));
+    if(!config_value_copy(chain->target, sizeof(chain->target), chain_fields[0]))
+        goto invalid_capacity;
 
     /* Pull and set Table */
-    strlcpy(chain->table, chain_fields[1], sizeof(chain->table));
+    if(!config_value_copy(chain->table, sizeof(chain->table), chain_fields[1]))
+        goto invalid_capacity;
 
     /* Pull and set From_chain */
-    strlcpy(chain->from_chain, chain_fields[2], sizeof(chain->from_chain));
+    if(!config_value_copy(chain->from_chain, sizeof(chain->from_chain), chain_fields[2]))
+        goto invalid_capacity;
 
     /* Pull and set Jump_rule_position */
     chain->jump_rule_pos = strtol_wrapper(chain_fields[3],
@@ -1009,7 +1018,8 @@ set_fw_chain_conf(const int type, const char * const conf_str)
     }
 
     /* Pull and set To_chain */
-    strlcpy(chain->to_chain, chain_fields[4], sizeof(chain->to_chain));
+    if(!config_value_copy(chain->to_chain, sizeof(chain->to_chain), chain_fields[4]))
+        goto invalid_capacity;
 
     /* Pull and set to_chain rule position */
     chain->rule_pos = strtol_wrapper(chain_fields[5],
@@ -1020,7 +1030,12 @@ set_fw_chain_conf(const int type, const char * const conf_str)
             conf_str);
         return 0;
     }
+    fwc.chain[type] = candidate;
     return 1;
+
+invalid_capacity:
+    log_msg(LOG_ERR, "[*] Custom chain config exceeds field count or capacity for type %i", type);
+    return 0;
 }
 
 int
@@ -1030,7 +1045,12 @@ fw_config_init(fko_srv_options_t * const opts)
 
     /* Set our firewall exe command path (iptables in most cases).
     */
-    strlcpy(fwc.fw_command, opts->config[CONF_FIREWALL_EXE], sizeof(fwc.fw_command));
+    if(!config_value_copy(fwc.fw_command, sizeof(fwc.fw_command),
+            opts->config[CONF_FIREWALL_EXE]))
+    {
+        log_msg(LOG_ERR, "[*] Firewall executable path exceeds capacity");
+        return 0;
+    }
 
 #if HAVE_LIBFIU
     fiu_return_on("fw_config_init", 0);

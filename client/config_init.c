@@ -489,6 +489,17 @@ is_yes_str(const char *s)
     return valid;
 }
 
+/* Reject oversized inputs before changing their destination. Do not log values. */
+static void
+copy_cli_value(char *dst, const char *src, size_t capacity)
+{
+    if(!config_value_copy(dst, capacity, src))
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Configuration value exceeds capacity");
+        exit(EXIT_FAILURE);
+    }
+}
+
 /**
  * @brief Check if a section is in a line and fetch it.
  *
@@ -555,16 +566,25 @@ is_rc_param(const char *line, rc_file_param_t *param)
     char    var[MAX_LINE_LEN] = {0};
     char    val[MAX_LINE_LEN] = {0};
     char    *ndx;
+    const char *tail;
+    int     consumed = 0;
 
     memset(param, 0, sizeof(*param));
+    if(strlen(line) >= sizeof(var))
+        return 0;
 
     /* Fetch the variable and its value */
-    if(sscanf(line, "%s %[^ ;\t\n\r#]", var, val) != 2)
+    if(sscanf(line, "%s %[^ ;\t\n\r#]%n", var, val, &consumed) != 2)
     {
-        log_msg(LOG_VERBOSITY_WARNING,
-            "*Invalid entry in '%s'", line);
+        log_msg(LOG_VERBOSITY_WARNING, "Invalid RC parameter syntax");
         return 0;
     }
+
+    tail = line + consumed;
+    while(isspace((unsigned char)*tail))
+        tail++;
+    if(*tail != '\0' && *tail != ';' && *tail != '#')
+        return 0;
 
     /* Remove any colon that may be on the end of the var */
     if((ndx = strrchr(var, ':')) != NULL)
@@ -582,8 +602,9 @@ is_rc_param(const char *line, rc_file_param_t *param)
     chop_whitespace(val);
 
     /* Copy back the val and var in the structure */
-    strlcpy(param->name, var, sizeof(param->name));
-    strlcpy(param->val, val, sizeof(param->val));
+    if(!config_value_copy(param->name, sizeof(param->name), var) ||
+            !config_value_copy(param->val, sizeof(param->val), val))
+        return 0;
 
     return 1;
 }
@@ -600,6 +621,7 @@ static int
 dump_configured_stanzas_from_rcfile(const char* rcfile)
 {
     FILE   *rc;
+    int line_status;
     char    line[MAX_LINE_LEN]   = {0};
     char    curr_stanza[MAX_LINE_LEN] = {0};
 
@@ -615,7 +637,7 @@ dump_configured_stanzas_from_rcfile(const char* rcfile)
     log_msg(LOG_VERBOSITY_NORMAL, "The following stanzas are configured in %s :", rcfile);
 
     /* Parse the rcfile line by line to find stanza */
-    while ((fgets(line, MAX_LINE_LEN, rc)) != NULL)
+    while ((line_status = read_complete_config_line(rc, line, sizeof(line))) > 0)
     {
         line[MAX_LINE_LEN-1] = '\0';
 
@@ -638,6 +660,11 @@ dump_configured_stanzas_from_rcfile(const char* rcfile)
     }
 
     fclose(rc);
+    if(line_status < 0)
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Incomplete or unreadable RC line");
+        return EXIT_FAILURE;
+    }
 
     return EXIT_SUCCESS;
 }
@@ -647,7 +674,7 @@ dump_configured_stanzas_from_rcfile(const char* rcfile)
 static void
 set_rc_file(char *rcfile, fko_cli_options_t *options)
 {
-    int     rcf_offset;
+    size_t  rcf_offset;
     char    *homedir;
 
     memset(rcfile, 0x0, MAX_PATH_LEN);
@@ -666,22 +693,21 @@ set_rc_file(char *rcfile, fko_cli_options_t *options)
         homedir = getenv("HOME");
 #endif
 
-        if(homedir == NULL)
+        if(homedir == NULL || homedir[0] == '\0')
         {
             log_msg(LOG_VERBOSITY_ERROR, "Warning: Unable to determine HOME directory.\n"
                 " No .fwknoprc file processed.");
             exit(EXIT_FAILURE);
         }
 
-        strlcpy(rcfile, homedir, MAX_PATH_LEN);
+        copy_cli_value(rcfile, homedir, MAX_PATH_LEN);
 
         rcf_offset = strlen(rcfile);
 
         /* Sanity check the path to .fwknoprc.
-         * The preceding path plus the path separator and '.fwknoprc' = 11
-         * cannot exceed MAX_PATH_LEN.
+         * Reserve space for the separator, '.fwknoprc' and NUL.
          */
-        if(rcf_offset > (MAX_PATH_LEN - 11))
+        if(rcf_offset > MAX_PATH_LEN - sizeof("/.fwknoprc"))
         {
             log_msg(LOG_VERBOSITY_ERROR, "Warning: Path to .fwknoprc file is too long.\n"
                 " No .fwknoprc file processed.");
@@ -689,11 +715,12 @@ set_rc_file(char *rcfile, fko_cli_options_t *options)
         }
 
         rcfile[rcf_offset] = PATH_SEP;
-        strlcat(rcfile, ".fwknoprc", MAX_PATH_LEN);
+        if(strlcat(rcfile, ".fwknoprc", MAX_PATH_LEN) >= MAX_PATH_LEN)
+            exit(EXIT_FAILURE);
     }
     else
     {
-        strlcpy(rcfile, options->rc_file, MAX_PATH_LEN);
+        copy_cli_value(rcfile, options->rc_file, MAX_PATH_LEN);
     }
 
     /* Check rc file permissions - if anything other than user read/write,
@@ -915,6 +942,7 @@ static int
 parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
 {
     int         tmpint, is_err;
+    size_t      input_size;
     int         parse_error = 0;    /* 0 if the variable has been successfully processed, < 0 otherwise */
     fko_var_t  *var;                /* Pointer on an fwknop variable structure */
 
@@ -987,7 +1015,8 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
             options->resolve_ip_http_https = 1;
         else /* Assume IP address and validate */
         {
-            strlcpy(options->allow_ip_str, val, sizeof(options->allow_ip_str));
+            if(!config_value_copy(options->allow_ip_str, sizeof(options->allow_ip_str), val))
+                return -1;
             if(! is_valid_ipv4_addr(options->allow_ip_str, strlen(options->allow_ip_str)))
                 parse_error = -1;
         }
@@ -1042,42 +1071,50 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     /* GPG Recipient */
     else if (var->pos == FWKNOP_CLI_ARG_GPG_RECIPIENT)
     {
-        strlcpy(options->gpg_recipient_key, val, sizeof(options->gpg_recipient_key));
+        if(!config_value_copy(options->gpg_recipient_key, sizeof(options->gpg_recipient_key), val))
+            return -1;
     }
     /* GPG Signer */
     else if (var->pos == FWKNOP_CLI_ARG_GPG_SIGNER)
     {
-        strlcpy(options->gpg_signer_key, val, sizeof(options->gpg_signer_key));
+        if(!config_value_copy(options->gpg_signer_key, sizeof(options->gpg_signer_key), val))
+            return -1;
     }
     /* GPG Homedir */
     else if (var->pos == FWKNOP_CLI_ARG_GPG_HOMEDIR)
     {
-        strlcpy(options->gpg_home_dir, val, sizeof(options->gpg_home_dir));
+        if(!config_value_copy(options->gpg_home_dir, sizeof(options->gpg_home_dir), val))
+            return -1;
     }
     /* GPG path */
     else if (var->pos == FWKNOP_CLI_ARG_GPG_EXE_PATH)
     {
-        strlcpy(options->gpg_exe, val, sizeof(options->gpg_exe));
+        if(!config_value_copy(options->gpg_exe, sizeof(options->gpg_exe), val))
+            return -1;
     }
     /* Spoof User */
     else if (var->pos == FWKNOP_CLI_ARG_SPOOF_USER)
     {
-        strlcpy(options->spoof_user, val, sizeof(options->spoof_user));
+        if(!config_value_copy(options->spoof_user, sizeof(options->spoof_user), val))
+            return -1;
     }
     /* Spoof Source IP */
     else if (var->pos == FWKNOP_CLI_ARG_SPOOF_SOURCE_IP)
     {
-        strlcpy(options->spoof_ip_src_str, val, sizeof(options->spoof_ip_src_str));
+        if(!config_value_copy(options->spoof_ip_src_str, sizeof(options->spoof_ip_src_str), val))
+            return -1;
     }
     /* ACCESS request */
     else if (var->pos == FWKNOP_CLI_ARG_ACCESS)
     {
-        strlcpy(options->access_str, val, sizeof(options->access_str));
+        if(!config_value_copy(options->access_str, sizeof(options->access_str), val))
+            return -1;
     }
     /* SPA Server (destination) */
     else if (var->pos == FWKNOP_CLI_ARG_SPA_SERVER)
     {
-        strlcpy(options->spa_server_str, val, sizeof(options->spa_server_str));
+        if(!config_value_copy(options->spa_server_str, sizeof(options->spa_server_str), val))
+            return -1;
     }
     /* Rand port ? */
     else if (var->pos == FWKNOP_CLI_ARG_RAND_PORT)
@@ -1089,39 +1126,43 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     /* Rijndael key */
     else if (var->pos == FWKNOP_CLI_ARG_KEY_RIJNDAEL)
     {
-        strlcpy(options->key, val, sizeof(options->key));
+        if(!config_value_copy(options->key, sizeof(options->key), val))
+            return -1;
         options->have_key = 1;
     }
     /* Rijndael key (base-64 encoded) */
     else if (var->pos == FWKNOP_CLI_ARG_KEY_RIJNDAEL_BASE64)
     {
-        if (! is_base64((unsigned char *) val, strlen(val)))
+        if(strlen(val) >= sizeof(options->key_base64))
+            return -1;
+        if(!is_base64((unsigned char *)val, strlen(val)))
         {
-            log_msg(LOG_VERBOSITY_WARNING,
-                "KEY_BASE64 argument '%s' doesn't look like base64-encoded data.",
-                val);
-            parse_error = -1;
+            log_msg(LOG_VERBOSITY_WARNING, "KEY_BASE64 is not valid base64 data");
+            return -1;
         }
-        strlcpy(options->key_base64, val, sizeof(options->key_base64));
+        if(!config_value_copy(options->key_base64, sizeof(options->key_base64), val))
+            return -1;
         options->have_base64_key = 1;
     }
     /* GnuPG signing passphrase */
     else if (var->pos == FWKNOP_CLI_ARG_GPG_SIGNING_PW)
     {
-        strlcpy(options->key, val, sizeof(options->key));
+        if(!config_value_copy(options->key, sizeof(options->key), val))
+            return -1;
         options->have_key = 1;
     }
     /* GnuPG signing passphrase (base-64 encoded) */
     else if (var->pos == FWKNOP_CLI_ARG_GPG_SIGNING_PW_BASE64)
     {
-        if (! is_base64((unsigned char *) val, strlen(val)))
+        if(strlen(val) >= sizeof(options->key_base64))
+            return -1;
+        if(!is_base64((unsigned char *)val, strlen(val)))
         {
-            log_msg(LOG_VERBOSITY_WARNING,
-                "GPG_SIGNING_KEY_BASE64 argument '%s' doesn't look like base64-encoded data.",
-                val);
-            parse_error = -1;
+            log_msg(LOG_VERBOSITY_WARNING, "GPG_SIGNING_KEY_BASE64 is not valid base64 data");
+            return -1;
         }
-        strlcpy(options->key_base64, val, sizeof(options->key_base64));
+        if(!config_value_copy(options->key_base64, sizeof(options->key_base64), val))
+            return -1;
         options->have_base64_key = 1;
     }
     /* HMAC digest type */
@@ -1143,14 +1184,15 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     /* HMAC key (base64 encoded) */
     else if (var->pos == FWKNOP_CLI_ARG_KEY_HMAC_BASE64)
     {
-        if (! is_base64((unsigned char *) val, strlen(val)))
+        if(strlen(val) >= sizeof(options->hmac_key_base64))
+            return -1;
+        if(!is_base64((unsigned char *)val, strlen(val)))
         {
-            log_msg(LOG_VERBOSITY_WARNING,
-                "HMAC_KEY_BASE64 argument '%s' doesn't look like base64-encoded data.",
-                val);
-            parse_error = -1;
+            log_msg(LOG_VERBOSITY_WARNING, "HMAC_KEY_BASE64 is not valid base64 data");
+            return -1;
         }
-        strlcpy(options->hmac_key_base64, val, sizeof(options->hmac_key_base64));
+        if(!config_value_copy(options->hmac_key_base64, sizeof(options->hmac_key_base64), val))
+            return -1;
         options->have_hmac_base64_key = 1;
         options->use_hmac = 1;
     }
@@ -1158,7 +1200,8 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     /* HMAC key */
     else if (var->pos == FWKNOP_CLI_ARG_KEY_HMAC)
     {
-        strlcpy(options->hmac_key, val, sizeof(options->hmac_key));
+        if(!config_value_copy(options->hmac_key, sizeof(options->hmac_key), val))
+            return -1;
         options->have_hmac_key = 1;
         options->use_hmac = 1;
     }
@@ -1178,37 +1221,40 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     /* Key file */
     else if (var->pos == FWKNOP_CLI_ARG_KEY_FILE)
     {
-        strlcpy(options->get_key_file, val, sizeof(options->get_key_file));
+        if(!config_value_copy(options->get_key_file, sizeof(options->get_key_file), val))
+            return -1;
     }
     /* HMAC key file */
     else if (var->pos == FWKNOP_CLI_ARG_HMAC_KEY_FILE)
     {
-        strlcpy(options->get_key_file, val,
-            sizeof(options->get_hmac_key_file));
+        if(!config_value_copy(options->get_hmac_key_file, sizeof(options->get_hmac_key_file), val))
+            return -1;
     }
     /* NAT Access Request */
     else if (var->pos == FWKNOP_CLI_ARG_NAT_ACCESS)
     {
-        strlcpy(options->nat_access_str, val, sizeof(options->nat_access_str));
+        if(!config_value_copy(options->nat_access_str, sizeof(options->nat_access_str), val))
+            return -1;
     }
     /* HTTP User Agent */
     else if (var->pos == FWKNOP_CLI_ARG_HTTP_USER_AGENT)
     {
-        strlcpy(options->http_user_agent, val, sizeof(options->http_user_agent));
+        if(!config_value_copy(options->http_user_agent, sizeof(options->http_user_agent), val))
+            return -1;
     }
     /* Resolve URL */
     else if (var->pos == FWKNOP_CLI_ARG_RESOLVE_URL)
     {
         if(options->resolve_url != NULL)
             free(options->resolve_url);
-        tmpint = strlen(val)+1;
-        options->resolve_url = calloc(1, tmpint);
+        input_size = strlen(val)+1;
+        options->resolve_url = calloc(1, input_size);
         if(options->resolve_url == NULL)
         {
             log_msg(LOG_VERBOSITY_ERROR,"Memory allocation error for resolve URL.");
             exit(EXIT_FAILURE);
         }
-        strlcpy(options->resolve_url, val, tmpint);
+        strlcpy(options->resolve_url, val, input_size);
     }
     /* Resolve the SPA server (via DNS) - accept IPv4 addresses only ? */
     else if (var->pos == FWKNOP_CLI_ARG_SERVER_RESOLVE_IPV4)
@@ -1223,14 +1269,14 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     {
         if(options->wget_bin != NULL)
             free(options->wget_bin);
-        tmpint = strlen(val)+1;
-        options->wget_bin = calloc(1, tmpint);
+        input_size = strlen(val)+1;
+        options->wget_bin = calloc(1, input_size);
         if(options->wget_bin == NULL)
         {
             log_msg(LOG_VERBOSITY_ERROR,"Memory allocation error for wget command path.");
             exit(EXIT_FAILURE);
         }
-        strlcpy(options->wget_bin, val, tmpint);
+        strlcpy(options->wget_bin, val, input_size);
     }
     /* NAT Local ? */
     else if (var->pos == FWKNOP_CLI_ARG_NAT_LOCAL)
@@ -1354,7 +1400,7 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             snprintf(val, sizeof(val)-1, "%d", options->fw_timeout);
             break;
         case FWKNOP_CLI_ARG_ALLOW_IP :
-            strlcpy(val, options->allow_ip_str, sizeof(val));
+            copy_cli_value(val, options->allow_ip_str, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_TIME_OFFSET :
             if (options->time_offset_minus != 0)
@@ -1373,52 +1419,52 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             bool_to_yesno(options->use_gpg_agent, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_GPG_RECIPIENT :
-            strlcpy(val, options->gpg_recipient_key, sizeof(val));
+            copy_cli_value(val, options->gpg_recipient_key, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_GPG_SIGNER :
-            strlcpy(val, options->gpg_signer_key, sizeof(val));
+            copy_cli_value(val, options->gpg_signer_key, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_GPG_HOMEDIR :
-            strlcpy(val, options->gpg_home_dir, sizeof(val));
+            copy_cli_value(val, options->gpg_home_dir, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_GPG_EXE_PATH :
-            strlcpy(val, options->gpg_exe, sizeof(val));
+            copy_cli_value(val, options->gpg_exe, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_GPG_NO_SIGNING_PW :
             bool_to_yesno(options->gpg_no_signing_pw, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_SPOOF_USER :
-            strlcpy(val, options->spoof_user, sizeof(val));
+            copy_cli_value(val, options->spoof_user, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_SPOOF_SOURCE_IP :
-            strlcpy(val, options->spoof_ip_src_str, sizeof(val));
+            copy_cli_value(val, options->spoof_ip_src_str, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_ACCESS :
-            strlcpy(val, options->access_str, sizeof(val));
+            copy_cli_value(val, options->access_str, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_SPA_SERVER :
-            strlcpy(val, options->spa_server_str, sizeof(val));
+            copy_cli_value(val, options->spa_server_str, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_RAND_PORT :
             bool_to_yesno(options->rand_port, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_KEY_FILE :
-            strlcpy(val, options->get_key_file, sizeof(val));
+            copy_cli_value(val, options->get_key_file, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_HMAC_KEY_FILE :
-            strlcpy(val, options->get_hmac_key_file, sizeof(val));
+            copy_cli_value(val, options->get_hmac_key_file, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_KEY_RIJNDAEL:
-            strlcpy(val, options->key, sizeof(val));
+            copy_cli_value(val, options->key, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_KEY_RIJNDAEL_BASE64:
-            strlcpy(val, options->key_base64, sizeof(val));
+            copy_cli_value(val, options->key_base64, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_KEY_HMAC_BASE64:
-            strlcpy(val, options->hmac_key_base64, sizeof(val));
+            copy_cli_value(val, options->hmac_key_base64, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_KEY_HMAC:
-            strlcpy(val, options->hmac_key, sizeof(val));
+            copy_cli_value(val, options->hmac_key, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_HMAC_DIGEST_TYPE :
             hmac_digest_inttostr(options->hmac_type, val, sizeof(val));
@@ -1430,14 +1476,14 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             bool_to_yesno(options->use_wget_user_agent, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_NAT_ACCESS :
-            strlcpy(val, options->nat_access_str, sizeof(val));
+            copy_cli_value(val, options->nat_access_str, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_HTTP_USER_AGENT :
-            strlcpy(val, options->http_user_agent, sizeof(val));
+            copy_cli_value(val, options->http_user_agent, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_RESOLVE_URL :
             if (options->resolve_url != NULL)
-                strlcpy(val, options->resolve_url, sizeof(val));
+                copy_cli_value(val, options->resolve_url, sizeof(val));
             else;
             break;
         case FWKNOP_CLI_ARG_SERVER_RESOLVE_IPV4:
@@ -1469,7 +1515,7 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             break;
         case FWKNOP_CLI_ARG_WGET_CMD :
             if (options->wget_bin != NULL)
-                strlcpy(val, options->wget_bin, sizeof(val));
+                copy_cli_value(val, options->wget_bin, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_NO_SAVE_ARGS :
             bool_to_yesno(options->no_save_args, val, sizeof(val));
@@ -1485,6 +1531,19 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             "add_single_var_to_rc() : Updating param (%u) %s to %s",
             var->pos, var->name, val);
 
+    /* Do not serialize a nonempty value as a different token on reload. */
+    if(strcspn(val, " ;\t\n\r#") != strlen(val))
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "RC output value cannot be represented as one token");
+        exit(EXIT_FAILURE);
+    }
+    /* Template adds at least 24 name bytes, four spaces and LF. */
+    if(strlen(val) > MAX_LINE_LEN - 1 - 4 - 1 -
+            (strlen(var->name) > 24 ? strlen(var->name) : 24))
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "RC output line exceeds capacity");
+        exit(EXIT_FAILURE);
+    }
     fprintf(fhandle, RC_PARAM_TEMPLATE, var->name, val);
     return;
 }
@@ -1531,6 +1590,7 @@ process_rc_section(char *section_name, fko_cli_options_t *options)
 {
     FILE           *rc;
     int             line_num = 0, do_exit = 0;
+    int line_status;
     char            line[MAX_LINE_LEN] = {0};
     char            rcfile[MAX_PATH_LEN] = {0};
     char            curr_stanza[MAX_LINE_LEN] = {0};
@@ -1559,7 +1619,7 @@ process_rc_section(char *section_name, fko_cli_options_t *options)
     log_msg(LOG_VERBOSITY_DEBUG, "process_rc_section() : Parsing section '%s' ...",
                 section_name);
 
-    while ((fgets(line, MAX_LINE_LEN, rc)) != NULL)
+    while ((line_status = read_complete_config_line(rc, line, sizeof(line))) > 0)
     {
         line_num++;
         line[MAX_LINE_LEN-1] = '\0';
@@ -1598,14 +1658,19 @@ process_rc_section(char *section_name, fko_cli_options_t *options)
            if(parse_rc_param(options, param.name, param.val) < 0)
             {
                 log_msg(LOG_VERBOSITY_WARNING,
-                    "Parameter error in %s, line %i: var=%s, val=%s",
-                    rcfile, line_num, param.name, param.val);
+                    "Parameter error in %s, line %i: var=%s",
+                    rcfile, line_num, param.name);
                 do_exit = 1;
             }
         }
     }
 
     fclose(rc);
+    if(line_status < 0)
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Incomplete or unreadable RC line");
+        do_exit = 1;
+    }
 
     if (do_exit)
         exit(EXIT_FAILURE);
@@ -1632,6 +1697,7 @@ update_rc(fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
     int             rcfile_fd = -1;
     int             stanza_found = 0;
     int             stanza_updated = 0;
+    int line_status;
     char            line[MAX_LINE_LEN]   = {0};
     char            rcfile[MAX_PATH_LEN] = {0};
     char            rcfile_update[MAX_PATH_LEN] = {0};
@@ -1641,8 +1707,11 @@ update_rc(fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
 
     set_rc_file(rcfile, options);
 
-    strlcpy(rcfile_update, rcfile, sizeof(rcfile_update));
-    strlcat(rcfile_update, ".updated", sizeof(rcfile_update));
+    if(!config_value_join(rcfile_update, sizeof(rcfile_update), rcfile, ".updated"))
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "RC update path exceeds capacity");
+        exit(EXIT_FAILURE);
+    }
 
     /* Create a new temporary rc file */
     rcfile_fd = open(rcfile_update, FWKNOPRC_OFLAGS, FWKNOPRC_MODE);
@@ -1676,7 +1745,7 @@ update_rc(fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
 
     /* Go through the file line by line */
     stanza_found = 0;
-    while ((fgets(line, MAX_LINE_LEN, rc)) != NULL)
+    while ((line_status = read_complete_config_line(rc, line, sizeof(line))) > 0)
     {
         line[MAX_LINE_LEN-1] = '\0';
 
@@ -1752,6 +1821,14 @@ update_rc(fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
         fprintf(rc_update, "%s", line);
     }
 
+    if(line_status < 0)
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Incomplete or unreadable RC line");
+        fclose(rc);
+        fclose(rc_update);
+        exit(EXIT_FAILURE);
+    }
+
     /* The configuration has not been updated yet */
     if (stanza_updated == 0)
     {
@@ -1766,6 +1843,13 @@ update_rc(fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
             fprintf(rc_update, "\n");
             log_msg(LOG_VERBOSITY_DEBUG, "update_rc() : Inserting new %s stanza",
                     options->use_rc_stanza);
+            if(strlen(options->use_rc_stanza) > MAX_LINE_LEN - sizeof("[]\n"))
+            {
+                log_msg(LOG_VERBOSITY_ERROR, "RC stanza header exceeds capacity");
+                fclose(rc);
+                fclose(rc_update);
+                exit(EXIT_FAILURE);
+            }
             fprintf(rc_update, RC_SECTION_TEMPLATE, options->use_rc_stanza);
         }
 
@@ -1821,7 +1905,7 @@ validate_options(fko_cli_options_t *options)
             exit(EXIT_FAILURE);
         }
 
-        strlcpy(options->use_rc_stanza, options->spa_server_str, sizeof(options->use_rc_stanza));
+        copy_cli_value(options->use_rc_stanza, options->spa_server_str, sizeof(options->use_rc_stanza));
     }
 
     /* Must have a destination unless we are just testing or getting the
@@ -1971,7 +2055,8 @@ set_defaults(fko_cli_options_t *options)
 void
 config_init(fko_cli_options_t *options, int argc, char **argv)
 {
-    int                 cmd_arg, index, is_err, rlen=0;
+    int                 cmd_arg, index, is_err;
+    size_t              rlen=0;
     fko_var_bitmask_t   var_bitmask;
     char                rcfile[MAX_PATH_LEN] = {0};
 
@@ -1997,7 +2082,7 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
                 options->no_save_args = 1;
                 break;
             case 'n':
-                strlcpy(options->use_rc_stanza, optarg, sizeof(options->use_rc_stanza));
+                copy_cli_value(options->use_rc_stanza, optarg, sizeof(options->use_rc_stanza));
                 break;
             case NO_HOME_DIR:
                 options->no_home_dir = 1;
@@ -2012,10 +2097,10 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
                 options->stanza_list = 1;
                 break;
             case 'E':
-                strlcpy(options->args_save_file, optarg, sizeof(options->args_save_file));
+                copy_cli_value(options->args_save_file, optarg, sizeof(options->args_save_file));
                 break;
             case RC_FILE_PATH:
-                strlcpy(options->rc_file, optarg, sizeof(options->rc_file));
+                copy_cli_value(options->rc_file, optarg, sizeof(options->rc_file));
                 break;
             case 'v':
                 options->verbose++;
@@ -2075,28 +2160,28 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
 
         switch(cmd_arg) {
             case 'a':
-                strlcpy(options->allow_ip_str, optarg, sizeof(options->allow_ip_str));
+                copy_cli_value(options->allow_ip_str, optarg, sizeof(options->allow_ip_str));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_ALLOW_IP, &var_bitmask);
                 break;
             case 'A':
-                strlcpy(options->access_str, optarg, sizeof(options->access_str));
+                copy_cli_value(options->access_str, optarg, sizeof(options->access_str));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_ACCESS, &var_bitmask);
                 break;
             case 'b':
                 options->save_packet_file_append = 1;
                 break;
             case 'B':
-                strlcpy(options->save_packet_file, optarg, sizeof(options->save_packet_file));
+                copy_cli_value(options->save_packet_file, optarg, sizeof(options->save_packet_file));
                 break;
             case 'C':
-                strlcpy(options->server_command, optarg, sizeof(options->server_command));
+                copy_cli_value(options->server_command, optarg, sizeof(options->server_command));
                 break;
             case 'D':
-                strlcpy(options->spa_server_str, optarg, sizeof(options->spa_server_str));
+                copy_cli_value(options->spa_server_str, optarg, sizeof(options->spa_server_str));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_SPA_SERVER, &var_bitmask);
                 break;
             case 'E':
-                strlcpy(options->args_save_file, optarg, sizeof(options->args_save_file));
+                copy_cli_value(options->args_save_file, optarg, sizeof(options->args_save_file));
                 break;
             case 'f':
                 options->fw_timeout = strtol_wrapper(optarg, 0,
@@ -2111,7 +2196,7 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
                 break;
             case FAULT_INJECTION_TAG:
 #if HAVE_LIBFIU
-                strlcpy(options->fault_injection_tag, optarg, sizeof(options->fault_injection_tag));
+                copy_cli_value(options->fault_injection_tag, optarg, sizeof(options->fault_injection_tag));
 #else
                 log_msg(LOG_VERBOSITY_ERROR,
                     "fwknop not compiled with fault injection support.", optarg);
@@ -2124,59 +2209,64 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
                 add_var_to_bitmask(FWKNOP_CLI_ARG_USE_GPG, &var_bitmask);
                 break;
             case 'G':
-                strlcpy(options->get_key_file, optarg, sizeof(options->get_key_file));
+                copy_cli_value(options->get_key_file, optarg, sizeof(options->get_key_file));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_KEY_FILE, &var_bitmask);
                 break;
             case GET_HMAC_KEY:
-                strlcpy(options->get_hmac_key_file, optarg,
-                    sizeof(options->get_hmac_key_file));
+                copy_cli_value(options->get_hmac_key_file, optarg, sizeof(options->get_hmac_key_file));
                 options->use_hmac = 1;
                 add_var_to_bitmask(FWKNOP_CLI_ARG_HMAC_KEY_FILE, &var_bitmask);
                 break;
             case 'H':
                 options->spa_proto = FKO_PROTO_HTTP;
-                strlcpy(options->http_proxy, optarg, sizeof(options->http_proxy));
+                copy_cli_value(options->http_proxy, optarg, sizeof(options->http_proxy));
                 break;
             case 'k':
                 options->key_gen = 1;
                 break;
             case 'K':
                 options->key_gen = 1;
-                strlcpy(options->key_gen_file, optarg, sizeof(options->key_gen_file));
+                copy_cli_value(options->key_gen_file, optarg, sizeof(options->key_gen_file));
                 break;
             case KEY_RIJNDAEL:
-                strlcpy(options->key, optarg, sizeof(options->key));
+                copy_cli_value(options->key, optarg, sizeof(options->key));
                 options->have_key = 1;
                 add_var_to_bitmask(FWKNOP_CLI_ARG_KEY_RIJNDAEL, &var_bitmask);
                 break;
             case KEY_RIJNDAEL_BASE64:
-                if (! is_base64((unsigned char *) optarg, strlen(optarg)))
+                if(strlen(optarg) >= sizeof(options->key_base64))
                 {
-                    log_msg(LOG_VERBOSITY_ERROR,
-                        "Base64 encoded Rijndael argument '%s' doesn't look like base64-encoded data.",
-                        optarg);
+                    log_msg(LOG_VERBOSITY_ERROR, "Configuration value exceeds capacity");
                     exit(EXIT_FAILURE);
                 }
-                strlcpy(options->key_base64, optarg, sizeof(options->key_base64));
+                if(!is_base64((unsigned char *)optarg, strlen(optarg)))
+                {
+                    log_msg(LOG_VERBOSITY_ERROR, "Base64 encoded Rijndael is not valid base64 data");
+                    exit(EXIT_FAILURE);
+                }
+                copy_cli_value(options->key_base64, optarg, sizeof(options->key_base64));
                 options->have_base64_key = 1;
                 add_var_to_bitmask(FWKNOP_CLI_ARG_KEY_RIJNDAEL_BASE64, &var_bitmask);
                 break;
             case KEY_HMAC_BASE64:
-                if (! is_base64((unsigned char *) optarg, strlen(optarg)))
+                if(strlen(optarg) >= sizeof(options->hmac_key_base64))
                 {
-                    log_msg(LOG_VERBOSITY_ERROR,
-                        "Base64 encoded HMAC argument '%s' doesn't look like base64-encoded data.",
-                        optarg);
+                    log_msg(LOG_VERBOSITY_ERROR, "Configuration value exceeds capacity");
                     exit(EXIT_FAILURE);
                 }
-                strlcpy(options->hmac_key_base64, optarg, sizeof(options->hmac_key_base64));
+                if(!is_base64((unsigned char *)optarg, strlen(optarg)))
+                {
+                    log_msg(LOG_VERBOSITY_ERROR, "Base64 encoded HMAC is not valid base64 data");
+                    exit(EXIT_FAILURE);
+                }
+                copy_cli_value(options->hmac_key_base64, optarg, sizeof(options->hmac_key_base64));
                 options->have_hmac_base64_key = 1;
                 options->use_hmac = 1;
                 add_var_to_bitmask(FWKNOP_CLI_ARG_KEY_HMAC_BASE64, &var_bitmask);
                 add_var_to_bitmask(FWKNOP_CLI_ARG_USE_HMAC, &var_bitmask);
                 break;
             case KEY_HMAC:
-                strlcpy(options->hmac_key, optarg, sizeof(options->hmac_key));
+                copy_cli_value(options->hmac_key, optarg, sizeof(options->hmac_key));
                 options->have_hmac_key = 1;
                 options->use_hmac = 1;
                 add_var_to_bitmask(FWKNOP_CLI_ARG_KEY_HMAC, &var_bitmask);
@@ -2274,7 +2364,7 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
                 */
                 break;
             case 'N':
-                strlcpy(options->nat_access_str, optarg, sizeof(options->nat_access_str));
+                copy_cli_value(options->nat_access_str, optarg, sizeof(options->nat_access_str));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_NAT_ACCESS, &var_bitmask);
                 break;
             case 'p':
@@ -2291,11 +2381,11 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
                 add_var_to_bitmask(FWKNOP_CLI_ARG_SPA_SERVER_PROTO, &var_bitmask);
                 break;
             case 'Q':
-                strlcpy(options->spoof_ip_src_str, optarg, sizeof(options->spoof_ip_src_str));
+                copy_cli_value(options->spoof_ip_src_str, optarg, sizeof(options->spoof_ip_src_str));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_SPOOF_SOURCE_IP, &var_bitmask);
                 break;
             case RC_FILE_PATH:
-                strlcpy(options->rc_file, optarg, sizeof(options->rc_file));
+                copy_cli_value(options->rc_file, optarg, sizeof(options->rc_file));
                 break;
             case 'r':
                 options->rand_port = 1;
@@ -2360,11 +2450,11 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
                 options->test = 1;
                 break;
             case 'u':
-                strlcpy(options->http_user_agent, optarg, sizeof(options->http_user_agent));
+                copy_cli_value(options->http_user_agent, optarg, sizeof(options->http_user_agent));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_HTTP_USER_AGENT, &var_bitmask);
                 break;
             case 'U':
-                strlcpy(options->spoof_user, optarg, sizeof(options->spoof_user));
+                copy_cli_value(options->spoof_user, optarg, sizeof(options->spoof_user));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_SPOOF_USER, &var_bitmask);
                 break;
             case 'v':
@@ -2376,26 +2466,26 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
                 break;
             case GPG_RECIP_KEY:
                 options->use_gpg = 1;
-                strlcpy(options->gpg_recipient_key, optarg, sizeof(options->gpg_recipient_key));
+                copy_cli_value(options->gpg_recipient_key, optarg, sizeof(options->gpg_recipient_key));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_USE_GPG, &var_bitmask);
                 add_var_to_bitmask(FWKNOP_CLI_ARG_GPG_RECIPIENT, &var_bitmask);
                 break;
             case GPG_SIGNER_KEY:
                 options->use_gpg = 1;
-                strlcpy(options->gpg_signer_key, optarg, sizeof(options->gpg_signer_key));
+                copy_cli_value(options->gpg_signer_key, optarg, sizeof(options->gpg_signer_key));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_USE_GPG, &var_bitmask);
                 add_var_to_bitmask(FWKNOP_CLI_ARG_GPG_SIGNER, &var_bitmask);
                 break;
             case GPG_HOME_DIR:
                 options->use_gpg = 1;
-                strlcpy(options->gpg_home_dir, optarg, sizeof(options->gpg_home_dir));
+                copy_cli_value(options->gpg_home_dir, optarg, sizeof(options->gpg_home_dir));
                 chop_char(options->gpg_home_dir, PATH_SEP);
                 add_var_to_bitmask(FWKNOP_CLI_ARG_USE_GPG, &var_bitmask);
                 add_var_to_bitmask(FWKNOP_CLI_ARG_GPG_HOMEDIR, &var_bitmask);
                 break;
             case GPG_EXE_PATH:
                 options->use_gpg = 1;
-                strlcpy(options->gpg_exe, optarg, sizeof(options->gpg_exe));
+                copy_cli_value(options->gpg_exe, optarg, sizeof(options->gpg_exe));
                 add_var_to_bitmask(FWKNOP_CLI_ARG_USE_GPG, &var_bitmask);
                 add_var_to_bitmask(FWKNOP_CLI_ARG_GPG_EXE_PATH, &var_bitmask);
                 break;
