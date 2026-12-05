@@ -34,6 +34,7 @@
 #include "cmd_opts.h"
 #include "utils.h"
 #include "log_msg.h"
+#include <limits.h>
 
 #if FIREWALL_FIREWALLD
   #include "fw_util_firewalld.h"
@@ -1304,7 +1305,7 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
                 break;
             case 'C':
                 opts->packet_ctr_limit = strtol_wrapper(optarg,
-                        0, (2 << 30), NO_EXIT_UPON_ERR, &is_err);
+                        0, INT_MAX, NO_EXIT_UPON_ERR, &is_err);
                 if(is_err != FKO_SUCCESS)
                 {
                     log_msg(LOG_ERR,

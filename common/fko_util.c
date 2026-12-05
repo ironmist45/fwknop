@@ -30,6 +30,8 @@
 #include "fko_common.h"
 #include "fko_util.h"
 #include <errno.h>
+#include <ctype.h>
+#include <limits.h>
 #include <stdarg.h>
 
 #ifndef WIN32
@@ -508,56 +510,58 @@ int
 strtol_wrapper(const char * const str, const int min,
     const int max, const int exit_upon_err, int *err)
 {
-    int val;
+    long parsed;
+    char *end;
+    int val = 0;
 
     errno = 0;
     *err = FKO_SUCCESS;
 
-    val = strtol(str, (char **) NULL, 10);
-
-    if ((errno == ERANGE || (errno != 0 && val == 0)))
-    {
+    parsed = strtol(str, &end, 10);
+    if(errno != 0)
         *err = errno;
-        if(exit_upon_err == EXIT_UPON_ERR)
-        {
-            perror("strtol");
-            fprintf(stderr, "[*] Value %d out of range [(%d)-(%d)]\n",
-                val, min, max);
-            exit(EXIT_FAILURE);
-        }
-    }
-
-    if(val < min)
+    else if(end == str)
+        *err = FKO_ERROR_INVALID_DATA;
+    else
     {
-        *err = FKO_ERROR_INVALID_DATA_UTIL_STRTOL_LT_MIN;
-        if(exit_upon_err == EXIT_UPON_ERR)
+        /* Textual fields may end in whitespace, but not another token. */
+        while(isspace((unsigned char)*end))
+            end++;
+        if(*end != '\0')
+            *err = FKO_ERROR_INVALID_DATA;
+        else if(parsed < INT_MIN || parsed > INT_MAX)
+            *err = ERANGE;
+        else
         {
-            fprintf(stderr, "[*] Value %d out of range [(%d)-(%d)]\n",
-                val, min, max);
-            exit(EXIT_FAILURE);
-        }
-    }
-
-    /* allow max == -1 to be an exception where we don't care about the
-     * maximum - note that the ERANGE check is still in place above
-    */
-    if((max >= 0) && (val > max))
-    {
-        *err = FKO_ERROR_INVALID_DATA_UTIL_STRTOL_GT_MAX;
-        if(exit_upon_err == EXIT_UPON_ERR)
-        {
-            fprintf(stderr, "[*] Value %d out of range [(%d)-(%d)]\n",
-                val, min, max);
-            exit(EXIT_FAILURE);
+            /* Preserve representable results even on application range errors. */
+            val = (int)parsed;
+            if(parsed < min)
+                *err = FKO_ERROR_INVALID_DATA_UTIL_STRTOL_LT_MIN;
+            /* A negative max disables only the application upper bound. */
+            else if(max >= 0 && parsed > max)
+                *err = FKO_ERROR_INVALID_DATA_UTIL_STRTOL_GT_MAX;
         }
     }
 
 #if HAVE_LIBFIU
-    fiu_return_on("strtol_wrapper_lt_min",
-            FKO_ERROR_INVALID_DATA_UTIL_STRTOL_LT_MIN);
-    fiu_return_on("strtol_wrapper_gt_max",
-            FKO_ERROR_INVALID_DATA_UTIL_STRTOL_GT_MAX);
+    /* Inject only after successful conversion; never mask a real error. */
+    if(*err == FKO_SUCCESS)
+    {
+        if(fiu_fail("strtol_wrapper_lt_min"))
+            *err = FKO_ERROR_INVALID_DATA_UTIL_STRTOL_LT_MIN;
+        else if(fiu_fail("strtol_wrapper_gt_max"))
+            *err = FKO_ERROR_INVALID_DATA_UTIL_STRTOL_GT_MAX;
+        if(*err != FKO_SUCCESS)
+            val = 0;
+    }
 #endif
+
+    if(*err != FKO_SUCCESS && exit_upon_err == EXIT_UPON_ERR)
+    {
+        fprintf(stderr, "[*] Invalid numeric value (error %d, range [%d-%d])\n",
+                *err, min, max);
+        exit(EXIT_FAILURE);
+    }
 
     return val;
 }

@@ -35,6 +35,7 @@
 #include "utils.h"
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <limits.h>
 
 #ifdef WIN32
   #define STDIN_FILENO 0
@@ -792,11 +793,12 @@ parse_time_offset(const char *offset_str, int *offset)
     *offset = strtol_wrapper(offset_digits, 0, (2 << 15),
             NO_EXIT_UPON_ERR, &is_err);
 
-    /* Apply the offset_type multiplier
-    */
+    /* Reject conversion errors and overflow before applying the multiplier. */
+    if(is_err != FKO_SUCCESS || *offset > INT_MAX / offset_type)
+        return 0;
     *offset *= offset_type;
 
-    return is_err == 0 ? 1 : 0;
+    return 1;
 }
 
 static int

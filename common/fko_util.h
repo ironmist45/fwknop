@@ -31,6 +31,7 @@
 #define FKO_UTIL_H 1
 
 #include "fko.h"
+#include <string.h>
 
 #define MAX_CMDLINE_ARGS   30    /*!< should be way more than enough */
 #define MAX_ARGS_LINE_LEN  1024
@@ -48,6 +49,29 @@ int     enc_mode_strtoint(const char *enc_mode_str);
 short   enc_mode_inttostr(int enc_mode, char* enc_mode_str, size_t enc_mode_size);
 int     strtol_wrapper(const char * const str, const int min,
             const int max, const int exit_upon_err, int *is_err);
+
+/* Parse a decimal prefix in a writable, NUL-terminated listing/URL buffer.
+ * Only the explicitly permitted delimiter (or NUL) may follow the digits.
+ * Always restore the buffer; use the non-exiting wrapper while it is split.
+ */
+static inline int
+strtol_prefix_wrapper(char *str, const int min, const int max,
+        const char *delimiters, int *err)
+{
+    char *end = str + strspn(str, "0123456789");
+    char saved = *end;
+    int val;
+
+    if(end == str || (saved != '\0' && strchr(delimiters, saved) == NULL))
+    {
+        *err = FKO_ERROR_INVALID_DATA;
+        return 0;
+    }
+    *end = '\0';
+    val = strtol_wrapper(str, min, max, NO_EXIT_UPON_ERR, err);
+    *end = saved;
+    return val;
+}
 short   digest_strtoint(const char *dt_str);
 short   digest_inttostr(int digest, char* digest_str, size_t digest_size);
 short   hmac_digest_strtoint(const char *dt_str);

@@ -387,6 +387,9 @@ parse_msg_type(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 
     strlcpy(tbuf, *ndx, *t_size+1);
 
+    if(strspn(tbuf, "0123456789") != (size_t)*t_size)
+        return(FKO_ERROR_INVALID_DATA_DECODE_MSGTYPE_DECODEFAIL);
+
     ctx->message_type = strtol_wrapper(tbuf, 0,
             FKO_LAST_MSG_TYPE-1, NO_EXIT_UPON_ERR, &is_err);
 
@@ -464,6 +467,9 @@ parse_timestamp(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
         return(FKO_ERROR_INVALID_DATA_DECODE_TIMESTAMP_TOOBIG);
 
     strlcpy(tbuf, *ndx, *t_size+1);
+
+    if(strspn(tbuf, "0123456789") != (size_t)*t_size)
+        return(FKO_ERROR_INVALID_DATA_DECODE_TIMESTAMP_DECODEFAIL);
 
     ctx->timestamp = (unsigned int) strtol_wrapper(tbuf,
             0, -1, NO_EXIT_UPON_ERR, &is_err);
