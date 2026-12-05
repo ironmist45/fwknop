@@ -1,4 +1,4 @@
-name: Qualify fwknop Bionic runtime - Docker functional
+name: Qualify fwknop Bionic runtime - Docker rollback
 
 on:
   push:
@@ -19,10 +19,10 @@ defaults:
 
 jobs:
   preflight:
-    name: Bionic Docker functional
+    name: Bionic Docker rollback
     if: github.repository == 'ironmist45/fwknop' && github.ref == 'refs/heads/runtime/bionic'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       LC_ALL: C
       TZ: UTC
@@ -161,37 +161,66 @@ jobs:
                   uname -a
               ' 2>&1 | tee "$EVIDENCE/bionic-identity.log"
 
-      - name: Prepare disposable functional image
+      - name: Download verified stock rollback packages
         run: |
           set -euo pipefail
-          context=$(mktemp -d "$RUNNER_TEMP/fwknop-functional-build.XXXXXX")
-          cp "$INPUTS/bionic3/"{fwknop-client,fwknop-server,libfko3}_2.6.11-0+local.bionic3_amd64.deb "$context/"
+          mkdir "$INPUTS/stock"
+          cd "$INPUTS/stock"
+          cat > SHA256SUMS <<'HASHES'
+          314a0bdb75563cc818e80edf6daa870047f1332b4d149336bdc49f2d8487875d  fwknop-server_2.6.9-2_amd64.deb
+          1ae7c6fd646ac2e1c071c7362512ccfdddddc4ea3706e118d642385768b7dde9  libfko3_2.6.9-2_amd64.deb
+          HASHES
+          for file in fwknop-server_2.6.9-2_amd64.deb libfko3_2.6.9-2_amd64.deb; do
+              curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+                  --connect-timeout 15 --max-time 120 --retry 2 \
+                  --output "$file" "https://archive.ubuntu.com/ubuntu/pool/universe/f/fwknop/$file"
+          done
+          sha256sum -c SHA256SUMS | tee "$EVIDENCE/stock-package-verification.log"
+          cp SHA256SUMS "$EVIDENCE/stock-SHA256SUMS"
+
+      - name: Prepare disposable rollback image
+        run: |
+          set -euo pipefail
+          context=$(mktemp -d "$RUNNER_TEMP/fwknop-rollback-build.XXXXXX")
+          mkdir -p "$context/input/stock" "$context/input/bionic3"
+          cp "$INPUTS/stock/"*.deb "$INPUTS/stock/SHA256SUMS" "$context/input/stock/"
+          cp "$INPUTS/bionic3/"*.deb "$INPUTS/bionic3/SHA256SUMS" "$context/input/bionic3/"
           cat > "$context/Dockerfile" <<'DOCKER'
           FROM docker.io/library/ubuntu:18.04@sha256:dca176c9663a7ba4c1f0e710986f5a25e672842963d95b960191e2d9f7185ebe
           SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-          COPY *.deb /input/
+          COPY input/ /input/
           RUN set -eu; export LC_ALL=C DEBIAN_FRONTEND=noninteractive; \
-              printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; \
+              printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> /var/log/fwknop-policy.log\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; \
+              (cd /input/stock && sha256sum -c SHA256SUMS); \
+              (cd /input/bionic3 && sha256sum -c SHA256SUMS); \
               apt-get -o Acquire::Retries=2 update > /tmp/apt-update.log 2>&1 || { cat /tmp/apt-update.log; exit 1; }; \
               cat /tmp/apt-update.log; ! grep -Eq '^[WE]:' /tmp/apt-update.log || exit 1; \
-              apt-get -y --no-install-recommends --no-remove install python3 /input/*.deb; \
+              apt-get -y --no-install-recommends --no-remove \
+                  -o 'Dpkg::Options::=--path-include=/usr/share/doc/*' \
+                  -o 'Dpkg::Options::=--path-include=/usr/share/man/*' \
+                  install python3 /input/stock/*.deb; \
               test -z "$(dpkg --audit)"; apt-get check; \
+              mkdir -p /opt/test-client; \
+              dpkg-deb -x /input/bionic3/fwknop-client_2.6.11-0+local.bionic3_amd64.deb /opt/test-client; \
+              dpkg-deb -x /input/bionic3/libfko3_2.6.11-0+local.bionic3_amd64.deb /opt/test-client; \
               rm -rf /var/lib/apt/lists/*
           DOCKER
-          tag="fwknop-functional:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          tag="fwknop-rollback:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           docker build --platform linux/amd64 --network default --pull=false --tag "$tag" "$context" 2>&1 | tee "$EVIDENCE/functional-image-build.log"
           docker image inspect "$tag" > "$EVIDENCE/functional-image-inspect.json"
           image=$(docker image inspect --format '{{.Id}}' "$tag")
           printf 'FUNCTIONAL_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
 
-      - name: Isolated Docker functional qualification
+      - name: Isolated Docker upgrade and rollback qualification
         run: |
           set -euo pipefail
-          name="fwknop-functional-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          name="fwknop-rollback-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
           # No host network/PID namespace, no host mounts, no credentials, no published ports.
           docker create -i --name "$name" --platform linux/amd64 --network none \
               --cap-drop ALL --cap-add NET_ADMIN --cap-add NET_RAW --cap-add NET_BIND_SERVICE \
+              --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add FSETID \
+              --cap-add SETUID --cap-add SETGID --cap-add SYS_CHROOT --cap-add KILL \
               --security-opt no-new-privileges "$FUNCTIONAL_IMAGE" /bin/bash -s
           # Verify isolation contract before executing any iptables operations.
           docker inspect "$name" > "$EVIDENCE/functional-container-before.json"
@@ -205,16 +234,16 @@ jobs:
           assert not h['Binds'] and not c['Mounts'] and not h['Devices']
           assert not h['PortBindings']
           assert set(h['CapDrop']) == {'ALL'}
-          assert {v.removeprefix('CAP_') for v in h['CapAdd']} == {'NET_ADMIN', 'NET_RAW', 'NET_BIND_SERVICE'}
+          assert {v.removeprefix('CAP_') for v in h['CapAdd']} == {'NET_ADMIN', 'NET_RAW', 'NET_BIND_SERVICE', 'CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'FSETID', 'SETUID', 'SETGID', 'SYS_CHROOT', 'KILL'}
           assert h['SecurityOpt'] in (['no-new-privileges'], ['no-new-privileges:true'])
           print('[PASS] Isolated Docker network namespace and restricted capabilities')
           PY
           rc=0
-          timeout --signal=TERM --kill-after=10s 240s docker start -ai "$name" <<'SH' 2>&1 | tee "$EVIDENCE/functional.log" || rc=$?
+          timeout --signal=TERM --kill-after=10s 300s docker start -ai "$name" <<'SH' 2>&1 | tee "$EVIDENCE/functional.log" || rc=$?
           set -euo pipefail
-          export LC_ALL=C TZ=UTC
+          export LC_ALL=C TZ=UTC DEBIAN_FRONTEND=noninteractive
           umask 077
-          work=$(mktemp -d /tmp/fwknop-functional.XXXXXX)
+          work=$(mktemp -d /tmp/fwknop-rollback.XXXXXX)
           pid= listener=
           cleanup() {
               rc=$?
@@ -236,16 +265,120 @@ jobs:
           test "$(ls /sys/class/net)" = lo
           # No remote endpoints are used: all traffic stays on this container's loopback.
           cat /proc/net/route
-          for pkg in fwknop-client fwknop-server libfko3; do
-              test "$(dpkg-query -W -f='${Version}' "$pkg")" = 2.6.11-0+local.bionic3
-              test "$(dpkg-query -W -f='${Status}' "$pkg")" = 'install ok installed'
-              dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' "$pkg"
-          done
-          sha256sum -c <<'HASHES'
-          6092d1e0e635342ae9d218fe237f4ca406bc61305f8d7809e6dc86df143531f5  /usr/bin/fwknop
-          05cb893f8d3a57ea99ed9aaff7859aa7d2cc43f0efd31721107a0cdb4dd9edfe  /usr/sbin/fwknopd
-          03857cc7cf152b832f06ddad1f48c9906db805e90feb5bdfe49e505d4a2dfa9f  /usr/lib/x86_64-linux-gnu/libfko.so.3.0.0
+          stock=2.6.9-2
+          target=2.6.11-0+local.bionic3
+          libdir=/usr/lib/x86_64-linux-gnu
+          client_root=/opt/test-client
+          client_lib="$client_root$libdir"
+          client="$client_root/usr/bin/fwknop"
+          cache=/var/lib/fwknop/digest.cache
+          conf=/etc/fwknop/fwknopd.conf
+          access=/etc/fwknop/access.conf
+          configs=(/etc/default/fwknop-server "$access" "$conf" /etc/init.d/fwknop-server)
+          policy=/usr/sbin/policy-rc.d
+          policy_log=/var/log/fwknop-policy.log
+          (cd /input/stock && sha256sum -c SHA256SUMS)
+          (cd /input/bionic3 && sha256sum -c SHA256SUMS)
+          sha256sum -c <<HASHES
+          6092d1e0e635342ae9d218fe237f4ca406bc61305f8d7809e6dc86df143531f5  $client
+          03857cc7cf152b832f06ddad1f48c9906db805e90feb5bdfe49e505d4a2dfa9f  $client_lib/libfko.so.3.0.0
           HASHES
+          client_ldd=$(LD_LIBRARY_PATH="$client_lib" ldd "$client")
+          printf '%s\n' "$client_ldd"
+          ! grep -Fq 'not found' <<< "$client_ldd" || exit 1
+          grep -Fq "libfko.so.3 => $client_lib/libfko.so.3 " <<< "$client_ldd"
+          echo '[PASS] Independent test client and library identity'
+          test -x "$policy"
+          sha256sum "$policy" > "$work/policy.sha256"
+          rc=0
+          "$policy" fwknop-server start || rc=$?
+          test "$rc" -eq 101
+          no_daemon() {
+              local entry name
+              for entry in /proc/[0-9]*/comm; do
+                  if IFS= read -r name < "$entry" 2>/dev/null; then
+                      test "$name" != fwknopd || { echo '[FAIL] Unexpected daemon'; return 1; }
+                  fi
+              done
+              echo '[PASS] No fwknopd process at checkpoint'
+          }
+          check_packages() {
+              local version=$1 package hash_server hash_lib
+              for package in fwknop-server libfko3; do
+                  test "$(dpkg-query -W -f='${Version}' "$package")" = "$version"
+                  test "$(dpkg-query -W -f='${Architecture}' "$package")" = amd64
+                  test "$(dpkg-query -W -f='${Status}' "$package")" = 'install ok installed'
+                  dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' "$package"
+              done
+              for package in fwknop-client libfko3-dev libfko-doc; do
+                  if dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -Fxq 'install ok installed'; then
+                      echo "[FAIL] Unexpected installed package: $package"; return 1
+                  fi
+              done
+              test -z "$(dpkg --audit)"
+              apt-get check
+              if [[ "$version" = "$stock" ]]; then
+                  hash_server=8b4c45f92d69185fc63192b69c3fdccd0ce521deaeef15724850a52ca8e93d9d
+                  hash_lib=874e89659ed6bff134f2e987c03240e4633d1ed2af9fcb8e26b0ae878115f1bd
+              else
+                  test "$version" = "$target"
+                  hash_server=05cb893f8d3a57ea99ed9aaff7859aa7d2cc43f0efd31721107a0cdb4dd9edfe
+                  hash_lib=03857cc7cf152b832f06ddad1f48c9906db805e90feb5bdfe49e505d4a2dfa9f
+              fi
+              printf '%s  %s\n' "$hash_server" /usr/sbin/fwknopd "$hash_lib" "$libdir/libfko.so.3.0.0" | sha256sum -c -
+              test "$(readlink -f "$libdir/libfko.so.3")" = "$libdir/libfko.so.3.0.0"
+              ldd /usr/sbin/fwknopd > "$work/server.ldd"
+              cat "$work/server.ldd"
+              ! grep -Fq 'not found' "$work/server.ldd" || return 1
+              grep -Fq "libfko.so.3 => $libdir/libfko.so.3 " "$work/server.ldd"
+              /usr/sbin/fwknopd -V
+              echo "[PASS] Exactly two server packages and expected ELF: $version"
+          }
+          inventory() {
+              dpkg-query -W -f='${Package}\t${Architecture}\t${Version}\t${Status}\n' |
+                  awk -F '\t' '$1 != "fwknop-server" && $1 != "libfko3"' | sort
+          }
+          check_files() {
+              local rev=$1 control package path access_md5 count=0
+              local files=(/input/"$rev"/fwknop-server_*.deb /input/"$rev"/libfko3_*.deb)
+              for package in "${files[@]}"; do
+                  control=$(mktemp -d "$work/control.XXXXXX")
+                  dpkg-deb -e "$package" "$control"
+                  (cd / && md5sum --strict -c "$control/md5sums")
+                  count=$((count+$(wc -l < "$control/md5sums")))
+                  rm -rf "$control"
+              done
+              if [[ "$rev" = stock ]]; then
+                  test "$count" -eq 9
+                  access_md5=f29f2f1528ae2ecba6b3ce1667ad23cd
+              else
+                  test "$rev" = bionic3
+                  test "$count" -eq 8
+                  access_md5=b36c9b2403bb0653e3c0706a1eb066b2
+              fi
+              echo "[PASS] Original package MD5 manifests: $rev ($count records)"
+              dpkg-query -W -f='${Conffiles}\n' fwknop-server > "$work/conffiles.current"
+              cat "$work/conffiles.current"
+              printf '%s %s\n' /etc/default/fwknop-server dce9773b70fb636a599dc62f9f43b68d \
+                  "$access" "$access_md5" "$conf" 5eb608cd8fdec5fcb72c2f234c79cb07 \
+                  /etc/init.d/fwknop-server c21dcdc41a8c43423cc83ef3fd8c15b4 | sort > "$work/conffiles.expected"
+              awk 'NF {if (NF != 2) exit 1; print $1, $2}' "$work/conffiles.current" | sort | cmp - "$work/conffiles.expected"
+              echo '[PASS] Registered conffile metadata: 4/4'
+              for path in "${configs[@]}"; do
+                  test -f "$path"
+                  test ! -L "$path"
+                  test "$(stat -c '%u:%g' "$path")" = 0:0
+                  stat -c '%a %u:%g %n' "$path"
+              done
+              test "$(stat -c %a "$access")" = 600
+              test "$(stat -c %a "$conf")" = 600
+              test "$(stat -c %a /etc/default/fwknop-server)" = 644
+              test "$(stat -c %a /etc/init.d/fwknop-server)" = 755
+          }
+          no_daemon
+          check_packages "$stock"
+          check_files stock
+          inventory > "$work/external.before"
           iptables --version
           iptables -S
           # New container network namespace only; no flush of unrelated chains.
@@ -268,38 +401,42 @@ jobs:
           # Synthetic credentials are unique to this disposable run. Never read VPS secrets.
           key=$(head -c 32 /dev/urandom | base64 -w0)
           hmac=$(head -c 32 /dev/urandom | base64 -w0)
-          bad_hmac=$(head -c 32 /dev/urandom | base64 -w0)
-          mkdir -m 0700 "$work/run" "$work/state"
+          install -d -m 0700 /var/run/fwknop /var/lib/fwknop
+          test ! -e "$cache"
           cat > "$work/keys.conf" <<EOF
           KEY_BASE64 $key;
           HMAC_KEY_BASE64 $hmac;
           EOF
-          cat > "$work/fwknopd.conf" <<EOF
+          cat > "$conf" <<EOF
           PCAP_INTF lo;
           PCAP_FILTER udp port 62201;
           ENABLE_PCAP_PROMISC N;
           ENABLE_SPA_PACKET_AGING Y;
           MAX_SPA_PACKET_AGE 120;
           ENABLE_DIGEST_PERSISTENCE Y;
-          FWKNOP_RUN_DIR $work/run;
-          DIGEST_FILE $work/state/digest.cache;
+          FWKNOP_RUN_DIR /var/run/fwknop;
+          DIGEST_FILE $cache;
           FLUSH_IPT_AT_EXIT N;
           FLUSH_IPT_AT_INIT Y;
           IPT_INPUT_ACCESS ACCEPT, filter, XRAY_GATE, 2, FWKNOP_INPUT, 1;
           EOF
-          write_access() {
-              cat > "$work/access.conf" <<EOF
+          cat > "$access" <<EOF
           SOURCE ANY;
-          %include_keys $work/keys.conf;
           OPEN_PORTS tcp/443;
           ENABLE_CMD_EXEC N;
           REQUIRE_SOURCE_ADDRESS Y;
           FW_ACCESS_TIMEOUT 1800;
+          %include_keys $work/keys.conf;
           EOF
-              if [[ "$1" != default ]]; then
-                  printf 'MAX_FW_TIMEOUT %s;\n' "$1" >> "$work/access.conf"
-              fi
-          }
+          chmod 600 "$access" "$conf"
+          mkdir -p "$work/original"
+          for path in "${configs[@]}"; do
+              cp -p "$path" "$work/original/${path##*/}"
+          done
+          sha256sum "${configs[@]}" > "$work/configs.before"
+          cat "$work/configs.before"
+          sha256sum "$work/keys.conf" > "$work/keyfile.sha256"
+          echo '[PASS] Original synthetic stock configuration saved'
           write_client() {
               cat > "$work/client.rc" <<EOF
           [default]
@@ -307,7 +444,7 @@ jobs:
           SPA_SERVER 127.0.0.1
           SPA_SERVER_PORT 62201
           SPA_SERVER_PROTO udp
-          ALLOW_IP 127.0.0.1
+          ALLOW_IP ${3:-127.0.0.1}
           ACCESS tcp/443
           FW_TIMEOUT $1
           KEY_BASE64 $key
@@ -326,14 +463,22 @@ jobs:
               echo "[FAIL] Expected diagnostic absent: $pattern" >&2
               return 1
           }
+          cache_records() {
+              awk '!/^#/ && NF {if (NF != 7) bad=1; n++} END {if (bad) exit 1; print n+0}' "$cache"
+          }
           start_server() {
               phase=$1
               server_log="$work/server-$phase.log"
-              /usr/sbin/fwknopd -f -v -c "$work/fwknopd.conf" -a "$work/access.conf" > "$server_log" 2>&1 &
+              /usr/sbin/fwknopd -f -v -c "$conf" -a "$access" > "$server_log" 2>&1 &
               pid=$!
               wait_log "$server_log" 'Starting fwknopd main event loop.'
               kill -0 "$pid"
               grep -F 'Using Digest Cache:' "$server_log"
+              test -s "$cache"
+              local records
+              records=$(cache_records)
+              grep -Fq "Using Digest Cache: '$cache' (entry count = $records)" "$server_log"
+              if grep -Fq 'REQUIRE_SOURCE_ADDRESS not enabled' "$server_log"; then return 1; fi
               if grep -Eq 'entry count = -[0-9]|Error opening digest cache file' "$server_log"; then return 1; fi
               check_firewall
               echo "[PASS] Daemon ready: $phase"
@@ -396,8 +541,8 @@ jobs:
           send_spa() {
               local label=$1 requested=$2 auth=$3
               shift 3
-              write_client "$requested" "$auth"
-              /usr/bin/fwknop --rc-file "$work/client.rc" -n xray --no-save-args "$@" > "$work/client-$label.log" 2>&1
+              write_client "$requested" "$auth" "${TEST_ALLOW_IP:-127.0.0.1}"
+              LD_LIBRARY_PATH="$client_lib" "$client" --rc-file "$work/client.rc" -n xray --no-save-args "$@" > "$work/client-$label.log" 2>&1
           }
           expect_duration() {
               local requested=$1 expected=$2 label=$3 start end exp rules i
@@ -423,60 +568,23 @@ jobs:
               probe open
           }
 
-          printf '\n=== DEFAULT TIMEOUT LIMIT ===\n'
-          write_access default
-          start_server default
-          expect_empty
-          probe blocked
-          expect_duration 1800 300 default
-          stop_server
-          test "$(rule_count)" -eq 1
-
-          printf '\n=== EXPLICIT TIMEOUT LIMIT ===\n'
-          write_access 1800
-          start_server explicit
-          expect_empty
-          probe blocked
-          expect_duration 1800 1800 explicit
-          stop_server
-          test "$(rule_count)" -eq 1
-
-          printf '\n=== NEGATIVE CHECKS AND EXPIRY ===\n'
-          start_server short
-          expect_empty
-          probe blocked
-          send_spa wrong-hmac 1800 "$bad_hmac"
-          wait_log "$server_log" 'Non-corresponding HMAC for this stanza'
-          expect_empty
-          probe blocked
-          echo '[PASS] Incorrect HMAC rejected'
-          send_spa stale 1800 "$hmac" --time-offset-minus 300
-          wait_log "$server_log" 'SPA data time difference is too great'
-          expect_empty
-          probe blocked
-          echo '[PASS] Stale SPA rejected'
-          expect_duration 10 10 short -B "$work/short.packet"
-          test -s "$work/short.packet"
-          for ((i=0; i<150; i++)); do
-              kill -0 "$pid"
-              if [[ "$(rule_count)" -eq 0 ]]; then break; fi
-              sleep 0.2
-          done
-          expect_empty
-          probe blocked
-          echo '[PASS] Short permission expired; new TCP connection blocked'
-          cache="$work/state/digest.cache"
-          test -s "$cache"
-          stat -c '%a %u:%g %s bytes' "$cache"
-          # Preserve the exact replay state across the restart, not a production cache.
-          sha256sum "$cache" > "$work/cache.before"
-          stop_server
-          sha256sum -c "$work/cache.before"
-          start_server replay
-          sha256sum -c "$work/cache.before"
-          grep -Eq 'Using Digest Cache: .*\(entry count = [1-9][0-9]*\)' "$server_log"
-          expect_empty
-          python3 - "$work/short.packet" <<'PY'
+          preserve_cache() {
+              local label=$1
+              test -s "$cache"
+              test "$(stat -c '%a %u:%g' "$cache")" = '600 0:0'
+              sha256sum "$cache" > "$work/cache-$label.sha256"
+              cat "$work/cache-$label.sha256"
+              local records
+              records=$(cache_records)
+              test "$records" -gt 0
+              printf 'Cache records: %s\n' "$records"
+          }
+          replay_packet() {
+              local label=$1 sent=$2
+              test "$(( $(date +%s) - sent ))" -lt 100
+              expect_empty
+              sha256sum "$cache" > "$work/cache-before-replay.sha256"
+              python3 - "$work/$label.packet" <<'PY'
           import socket
           import sys
           with open(sys.argv[1], 'rb') as f:
@@ -484,21 +592,126 @@ jobs:
           with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
               assert s.sendto(data, ('127.0.0.1', 62201)) == len(data)
           PY
-          wait_log "$server_log" 'Replay detected from source IP:'
+              wait_log "$server_log" 'Replay detected from source IP:'
+              expect_empty
+              probe blocked
+              sha256sum -c "$work/cache-before-replay.sha256"
+              echo "[PASS] Cross-version replay rejected: $label"
+          }
+          check_config_verify() {
+              local rc=0
+              dpkg -V fwknop-server libfko3 > "$work/dpkg-verify.log" || rc=$?
+              test "$rc" -eq 0
+              cat "$work/dpkg-verify.log"
+              printf '%s\n' '??5?????? c /etc/fwknop/access.conf' '??5?????? c /etc/fwknop/fwknopd.conf' | sort > "$work/dpkg-expected"
+              sort "$work/dpkg-verify.log" | cmp - "$work/dpkg-expected"
+              echo '[PASS] Exactly two intentionally modified conffiles'
+          }
+          check_external() {
+              inventory > "$work/external.after"
+              cmp "$work/external.before" "$work/external.after"
+              echo '[PASS] External package inventory unchanged'
+          }
+          transaction() {
+              local rev=$1
+              local debs=(/input/"$rev"/libfko3_*.deb /input/"$rev"/fwknop-server_*.deb)
+              test "${#debs[@]}" -eq 2
+              no_daemon
+              sha256sum -c "$work/policy.sha256"
+              # Reapply doc/man inclusion overrides to the actual dpkg invocation.
+              # No dependency resolution or network access inside the test container.
+              : > "$policy_log"
+              local options=(--force-confold)
+              if [[ "$rev" = stock ]]; then options+=(--force-downgrade); fi
+              dpkg "${options[@]}" \
+                  '--path-include=/usr/share/doc/*' '--path-include=/usr/share/man/*' -i "${debs[@]}"
+              printf '\n--- Service policy during %s transaction ---\n' "$rev"
+              cat "$policy_log"
+              sha256sum -c "$work/policy.sha256"
+              no_daemon
+              check_external
+          }
+
+          printf '\n=== STOCK BASELINE ===\n'
+          check_config_verify
+          start_server stock
           expect_empty
           probe blocked
-          echo '[PASS] Previously accepted SPA rejected after daemon restart'
+          stock_sent=$(date +%s)
+          expect_duration 1800 1800 stock -B "$work/stock.packet"
+          test -s "$work/stock.packet"
           stop_server
+          test "$(rule_count)" -eq 1
+          preserve_cache stock
+          echo '[PASS] STOCK_BASELINE_FUNCTIONAL'
+
+          printf '\n=== UPGRADE TWO PACKAGES ===\n'
+          transaction bionic3
+          check_packages "$target"
+          check_files bionic3
+          sha256sum -c "$work/configs.before"
+          sha256sum -c "$work/keyfile.sha256"
+          sha256sum -c "$work/cache-stock.sha256"
+          check_config_verify
+          echo '[PASS] UPGRADE_PRESERVED_STOCK_CONFIG_AND_CACHE'
+          # Apply the only configuration migration, before loading the new server.
+          sed '/^%include_keys /i MAX_FW_TIMEOUT 1800;' "$work/original/access.conf" > "$access"
+          test "$(grep -cFx 'MAX_FW_TIMEOUT 1800;' "$access")" -eq 1
+          grep -vFx 'MAX_FW_TIMEOUT 1800;' "$access" | cmp - "$work/original/access.conf"
+          test "$(stat -c '%a %u:%g' "$access")" = '600 0:0'
+          sha256sum "$access" > "$work/migrated-access.sha256"
+          start_server upgraded
+          sha256sum -c "$work/cache-stock.sha256"
           expect_empty
+          probe blocked
+          replay_packet stock "$stock_sent"
+          TEST_ALLOW_IP=source send_spa missing-source 1800 "$hmac"
+          wait_log "$server_log" 'Got 0.0.0.0 when valid source IP was required.'
+          expect_empty
+          probe blocked
+          echo '[PASS] REQUIRE_SOURCE_ADDRESS enforced'
+          new_sent=$(date +%s)
+          expect_duration 1800 1800 upgraded -B "$work/upgraded.packet"
+          test -s "$work/upgraded.packet"
+          stop_server
+          test "$(rule_count)" -eq 1
+          preserve_cache upgraded
+          echo '[PASS] BIONIC3_UPGRADE_FUNCTIONAL'
+
+          printf '\n=== ROLLBACK TWO PACKAGES ===\n'
+          transaction stock
+          grep -Eq '^fwknop-server[[:space:]]+\(?restart\)?([[:space:]]|$)' "$policy_log"
+          echo '[PASS] Stock postinst restart request blocked by policy-rc.d'
+          check_packages "$stock"
+          check_files stock
+          sha256sum -c "$work/migrated-access.sha256"
+          sha256sum -c "$work/cache-upgraded.sha256"
+          # Restore original config; do not restore an older replay cache.
+          cp -p "$work/original/access.conf" "$access"
+          sha256sum -c "$work/configs.before"
+          sha256sum -c "$work/keyfile.sha256"
+          check_config_verify
+          start_server rollback
+          sha256sum -c "$work/cache-upgraded.sha256"
+          expect_empty
+          probe blocked
+          replay_packet upgraded "$new_sent"
+          expect_duration 1800 1800 rollback
+          stop_server
+          preserve_cache rollback
+          no_daemon
+          check_external
+          sha256sum -c "$work/configs.before"
           check_firewall
-          echo '[PASS] BIONIC3_DOCKER_FUNCTIONAL'
+          echo '[PASS] STOCK_ROLLBACK_FUNCTIONAL'
+          echo '[PASS] BIONIC3_DOCKER_UPGRADE_ROLLBACK'
           SH
           docker inspect "$name" > "$EVIDENCE/functional-container-after.json"
           printf '%s\n' "$rc" > "$EVIDENCE/FUNCTIONAL_EXIT_CODE"
           test "$rc" -eq 0
           test "$(docker inspect --format '{{.State.ExitCode}} {{.State.Running}} {{.State.OOMKilled}}' "$name")" = '0 false false'
-          grep -Fxq '[PASS] BIONIC3_DOCKER_FUNCTIONAL' "$EVIDENCE/functional.log"
-          printf '%s\n' BIONIC3_DOCKER_FUNCTIONAL_PASS > "$EVIDENCE/STATUS"
+          grep -Fxq '[PASS] BIONIC3_DOCKER_UPGRADE_ROLLBACK' "$EVIDENCE/functional.log"
+          printf '%s\n' BIONIC3_DOCKER_UPGRADE_ROLLBACK_PASS > "$EVIDENCE/STATUS"
 
       - name: Finalize runtime evidence
         if: always()
@@ -506,7 +719,7 @@ jobs:
           set -euo pipefail
           test -d "$EVIDENCE"
           cd "$EVIDENCE"
-          if [[ ! -f STATUS ]]; then printf '%s\n' BIONIC3_DOCKER_FUNCTIONAL_NON_PASS > STATUS; fi
+          if [[ ! -f STATUS ]]; then printf '%s\n' BIONIC3_DOCKER_UPGRADE_ROLLBACK_NON_PASS > STATUS; fi
           printf '%s\n' 'production_authorized=false' 'runtime_qualified=false' 'legacy_kernel_tested=false' 'systemd_237_tested=false' > DISPOSITION
           manifest=$(mktemp "$RUNNER_TEMP/fwknop-runtime-manifest.XXXXXX")
           find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > "$manifest"
@@ -518,7 +731,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fwknop-bionic-runtime-docker-functional-${{ github.run_id }}-${{ github.run_attempt }}
+          name: fwknop-bionic-runtime-docker-rollback-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/fwknop-runtime-evidence/
           if-no-files-found: error
           retention-days: 14
