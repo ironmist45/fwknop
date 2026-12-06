@@ -37,6 +37,9 @@
 #include "log_msg.h"
 #include "extcmd.h"
 #include "access.h"
+#include <arpa/inet.h>
+#include <stdarg.h>
+#include <stdint.h>
 
 #if HAVE_SYS_WAIT_H
 #include <sys/wait.h>
@@ -47,9 +50,8 @@ static char   cmd_buf[CMD_BUFSIZE];
 static char   err_buf[CMD_BUFSIZE];
 static char   cmd_out[STANDARD_CMD_OUT_BUFSIZE];
 
-/* assume 'iptables -C' is offered since only older versions
- * don't have this (see ipt_chk_support()).
-*/
+/* Preserve the pre-initialization default for explicit command modes.
+ * Reset on every initialization; publish only a verified capability. */
 static int have_ipt_chk_support = 1;
 
 static void
@@ -62,136 +64,294 @@ zero_cmd_buffers(void)
 
 static int pid_status = 0;
 
+/* M06: parse only the side-effect-free grammar emitted for our rules.
+ * Unknown extensions, escaping, inversion, duplicates and incomplete output
+ * are not evidence of absence. Never interpret listing text as a command. */
+struct m06_rule {
+    char src[32], dst[32], proto[8], sport[8], dport[8];
+    char target[CMD_BUFSIZE], comment[CMD_BUFSIZE];
+    char nat[CMD_BUFSIZE], nat_kind[24];
+    int transport, has_comment;
+};
+
+static int m06_format(char *, size_t, const char *, ...)
+    __attribute__((format(printf, 3, 4)));
+
 static int
-rule_exists_no_chk_support(const fko_srv_options_t * const opts,
-        const struct fw_chain * const fwc,
-        const unsigned int proto,
-        const char * const srcip,
-        const char * const dstip,
-        const unsigned int port,
-        const char * const natip,
-        const unsigned int nat_port,
-        const unsigned int exp_ts)
+m06_format(char *buf, size_t cap, const char *fmt, ...)
 {
-    int     rule_exists=0, search_result;
-    char    ipt_line_buf[CMD_BUFSIZE]    = {0};
-    char    target_search[CMD_BUFSIZE]   = {0};
-    char    proto_search[CMD_BUFSIZE]    = {0};
-    char    srcip_search[CMD_BUFSIZE]    = {0};
-    char    dstip_search[CMD_BUFSIZE]    = {0};
-    char    natip_search[CMD_BUFSIZE]    = {0};
-    char    port_search[CMD_BUFSIZE]     = {0};
-    char    nat_port_search[CMD_BUFSIZE] = {0};
-    char    exp_ts_search[CMD_BUFSIZE]   = {0};
-    char    *ndx = NULL;
+    int n;
+    va_list ap;
+    va_start(ap, fmt);
+    n = vsnprintf(buf, cap, fmt, ap);
+    va_end(ap);
+    return n >= 0 && (size_t)n < cap;
+}
 
-#if CODE_COVERAGE
-    /* If we're maximizing code coverage, then exercise the run_extcmd_write()
-     * function which is normally only used for the PF firewall. This is to
-     * maximize code coverage in conjunction with the test suite, and is never
-     * compiled in for a production release of fwknop.
-    */
-    if(run_extcmd_write("/bin/grep -v test", "/bin/echo test", &pid_status, opts) == 0)
-        log_msg(LOG_WARNING, "[ignore] Code coverage: Executed command");
-#endif
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
-        opts->fw_config->fw_command,
-        fwc->table,
-        fwc->to_chain
-    );
-
-    if(proto == IPPROTO_TCP)
-        snprintf(proto_search, CMD_BUFSIZE-1, " tcp ");
-    else if(proto == IPPROTO_UDP)
-        snprintf(proto_search, CMD_BUFSIZE-1, " udp ");
-    else if(proto == IPPROTO_ICMP)
-        snprintf(proto_search, CMD_BUFSIZE-1, " icmp ");
-    else
-        snprintf(proto_search, CMD_BUFSIZE-1, " %u ", proto);
-
-    snprintf(port_search, CMD_BUFSIZE-1, "dpt:%u ", port);
-    snprintf(nat_port_search, CMD_BUFSIZE-1, ":%u", nat_port);
-    snprintf(target_search, CMD_BUFSIZE-1, " %s ", fwc->target);
-
-    if (srcip != NULL)
-        snprintf(srcip_search, CMD_BUFSIZE-1, " %s ", srcip);
-
-    if (dstip != NULL)
-        snprintf(dstip_search, CMD_BUFSIZE-1, " %s ", dstip);
-
-    if (natip != NULL)
-        snprintf(dstip_search, CMD_BUFSIZE-1, " to:%s", natip);
-
-    snprintf(exp_ts_search, CMD_BUFSIZE-1, "%u ", exp_ts);
-
-    /* search for each of the substrings - the rule expiration time is the
-     * primary search method
-    */
-    search_result = search_extcmd_getline(cmd_buf, ipt_line_buf,
-                CMD_BUFSIZE, NO_TIMEOUT, exp_ts_search, &pid_status, opts);
-    if(search_result < 0)
+/* A restricted tokenizer: quotes are accepted around a whole token only.
+ * Backslash escapes and control characters are deliberately unsupported. */
+static int
+m06_token(char **cursor, char **token)
+{
+    char *p = *cursor, *start;
+    int quoted;
+    while(*p == ' ' || *p == '\t') p++;
+    if(*p == '\0') { *cursor = p; return 0; }
+    quoted = (*p == '"');
+    if(quoted) p++;
+    start = p;
+    while(*p && (quoted ? *p != '"' : (*p != ' ' && *p != '\t')))
     {
-        log_msg(LOG_ERR, "Rule existence search failed");
-        return EXTCMD_SEARCH_ERROR;
+        if(*p == '\\' || *p == '"' || (unsigned char)*p < 32 ||
+                (unsigned char)*p >= 127) return -1;
+        p++;
     }
-    if(search_result > 0)
+    if(quoted)
     {
-        chop_newline(ipt_line_buf);
-        /* we have an iptables policy rule that matches the
-         * expiration time, so make sure this rule matches the
-         * other fields too. If not, then it is for different
-         * access requested by a separate SPA packet.
-        */
-        if(((proto == ANY_PROTO) ? 1 : (strstr(ipt_line_buf, proto_search) != NULL))
-            && ((srcip == NULL) ? 1 : (strstr(ipt_line_buf, srcip_search) != NULL))
-            && ((dstip == NULL) ? 1 : (strstr(ipt_line_buf, dstip_search) != NULL))
-            && ((natip == NULL) ? 1 : (strstr(ipt_line_buf, natip_search) != NULL))
-            && (strstr(ipt_line_buf, target_search) != NULL)
-            && ((port == ANY_PORT) ? 1 : (strstr(ipt_line_buf, port_search) != NULL)))
+        if(*p != '"' || (p[1] && p[1] != ' ' && p[1] != '\t')) return -1;
+        *p++ = '\0';
+    }
+    else if(*p) *p++ = '\0';
+    *cursor = p;
+    *token = start;
+    return 1;
+}
+
+static int
+m06_number(const char *s, unsigned int max, unsigned int *value)
+{
+    unsigned int n = 0, digit;
+    if(!*s) return 0;
+    for(; *s; s++)
+    {
+        if(*s < '0' || *s > '9') return 0;
+        digit = (unsigned int)(*s - '0');
+        if(digit > max || n > (max - digit) / 10) return 0;
+        n = n * 10 + digit;
+    }
+    *value = n;
+    return 1;
+}
+
+static int
+m06_address(char *out, size_t cap, const char *value)
+{
+    char ip[INET_ADDRSTRLEN], canonical[INET_ADDRSTRLEN];
+    const char *slash = strchr(value, '/');
+    size_t len = slash ? (size_t)(slash - value) : strlen(value);
+    unsigned int prefix = 32;
+    struct in_addr addr;
+    uint32_t mask;
+    if(len == 0 || len >= sizeof(ip) ||
+            (slash && !m06_number(slash + 1, 32, &prefix))) return 0;
+    memcpy(ip, value, len); ip[len] = '\0';
+    if(inet_pton(AF_INET, ip, &addr) != 1) return 0;
+    mask = prefix == 0 ? 0 : UINT32_MAX << (32 - prefix);
+    addr.s_addr = htonl(ntohl(addr.s_addr) & mask);
+    return inet_ntop(AF_INET, &addr, canonical, sizeof(canonical)) != NULL &&
+        m06_format(out, cap, "%s/%u", canonical, prefix);
+}
+
+static int
+m06_name(const char *s)
+{
+    if(!*s) return 0;
+    for(; *s; s++)
+        if(!isalnum((unsigned char)*s) && *s != '_' && *s != '-') return 0;
+    return 1;
+}
+
+static int
+m06_nat(char *out, size_t cap, const char *kind, char *value)
+{
+    char ip[32];
+    char *colon;
+    unsigned int port;
+    if(strcmp(kind, "--to-ports") == 0)
+        return m06_number(value, 65535, &port) && m06_format(out, cap, "%u", port);
+    colon = strchr(value, ':');
+    if(colon) *colon++ = '\0';
+    if(strchr(value, '/') || !m06_address(ip, sizeof(ip), value)) return 0;
+    if(colon)
+        return m06_number(colon, 65535, &port) && m06_format(out, cap, "%s:%u", ip, port);
+    return m06_format(out, cap, "%s", ip);
+}
+
+static int
+m06_parse_rule(char *text, const char *table, struct m06_rule *r)
+{
+    char *key, *value;
+    unsigned int n;
+    unsigned int seen = 0, bit;
+    int rc;
+    memset(r, 0, sizeof(*r));
+    strcpy(r->src, "0.0.0.0/0"); strcpy(r->dst, "0.0.0.0/0");
+    strcpy(r->proto, "0");
+    while((rc = m06_token(&text, &key)) == 1)
+    {
+        if(m06_token(&text, &value) != 1) return 0;
+        bit = 0;
+        if(strcmp(key, "-t") == 0 && table != NULL)
         {
-            rule_exists = 1;
+            bit = 1U << 0;
+            if(strcmp(value, table)) return 0;
         }
-    }
-
-    /* If there is a nat port, we have to qualify it as part
-     * of the 'to:<ip>:<port>' portion of the rule (at the end)
-    */
-    if(rule_exists && nat_port != NAT_ANY_PORT)
-    {
-        ndx = strstr(ipt_line_buf, " to:");
-        /* Make sure there isn't a duplicate " to:" string (i.e. if someone
-         * was trying to be tricky with the iptables comment match).
-        */
-        if(ndx != NULL && (strstr((ndx+strlen(" to:")), " to:") == NULL))
+        else if(strcmp(key, "-s") == 0)
         {
-            ndx = strstr((ndx+strlen(" to:")), nat_port_search);
-            if (ndx == NULL)
+            bit = 1U << 1;
+            if(!m06_address(r->src, sizeof(r->src), value)) return 0;
+        }
+        else if(strcmp(key, "-d") == 0)
+        {
+            bit = 1U << 2;
+            if(!m06_address(r->dst, sizeof(r->dst), value)) return 0;
+        }
+        else if(strcmp(key, "-p") == 0)
+        {
+            bit = 1U << 3;
+            if(!strcmp(value, "tcp")) n = 6;
+            else if(!strcmp(value, "udp")) n = 17;
+            else if(!strcmp(value, "icmp")) n = 1;
+            else if(!strcmp(value, "all")) n = 0;
+            else if(!m06_number(value, 255, &n)) return 0;
+            if(!m06_format(r->proto, sizeof(r->proto), "%u", n)) return 0;
+        }
+        else if(strcmp(key, "-m") == 0)
+        {
+            if(!strcmp(value, "tcp") || !strcmp(value, "udp"))
             {
-                rule_exists = 0;
+                bit = 1U << 4;
+                r->transport = !strcmp(value, "tcp") ? 6 : 17;
             }
-            else if((*(ndx+strlen(nat_port_search)) != '\0')
-                    && (*(ndx+strlen(nat_port_search)) != ' '))
+            else if(!strcmp(value, "comment"))
+            { bit = 1U << 5; r->has_comment = 1; }
+            else return 0;
+        }
+        else if(!strcmp(key, "--sport") || !strcmp(key, "--dport"))
+        {
+            int source = !strcmp(key, "--sport");
+            bit = 1U << (source ? 6 : 7);
+            if(!m06_number(value, 65535, &n) ||
+                    !m06_format(source ? r->sport : r->dport, sizeof(r->sport), "%u", n)) return 0;
+        }
+        else if(!strcmp(key, "--comment"))
+        {
+            bit = 1U << 8;
+            if(!m06_format(r->comment, sizeof(r->comment), "%s", value)) return 0;
+        }
+        else if(!strcmp(key, "-j"))
+        {
+            bit = 1U << 9;
+            if(!m06_name(value) || !m06_format(r->target, sizeof(r->target), "%s", value)) return 0;
+        }
+        else if(!strcmp(key, "--to-source") || !strcmp(key, "--to-destination") || !strcmp(key, "--to-ports"))
+        {
+            bit = 1U << 10;
+            if(!m06_format(r->nat_kind, sizeof(r->nat_kind), "%s", key) ||
+                    !m06_nat(r->nat, sizeof(r->nat), key, value)) return 0;
+        }
+        else return 0;
+        if(seen & bit) return 0;
+        seen |= bit;
+    }
+    if(rc < 0 || !r->target[0] || (table != NULL && !(seen & 1U)) ||
+            r->has_comment != !!(seen & (1U << 8))) return 0;
+    if(r->sport[0] || r->dport[0])
+    {
+        n = !strcmp(r->proto, "6") ? 6 : (!strcmp(r->proto, "17") ? 17 : 0);
+        if(n == 0 || (r->transport && (unsigned int)r->transport != n) ||
+                (table == NULL && !r->transport)) return 0;
+        r->transport = (int)n;
+    }
+    if(r->transport && ((r->transport == 6 && strcmp(r->proto, "6")) ||
+                (r->transport == 17 && strcmp(r->proto, "17")))) return 0;
+    if((!strcmp(r->target, "SNAT") || !strcmp(r->target, "DNAT")) && !r->nat_kind[0]) return 0;
+    if(r->nat_kind[0] &&
+            ((!strcmp(r->nat_kind, "--to-source") && strcmp(r->target, "SNAT")) ||
+             (!strcmp(r->nat_kind, "--to-destination") && strcmp(r->target, "DNAT")) ||
+             (!strcmp(r->nat_kind, "--to-ports") && strcmp(r->target, "MASQUERADE")))) return 0;
+    return 1;
+}
+
+static int
+m06_same_rule(const struct m06_rule *a, const struct m06_rule *b)
+{
+    return !strcmp(a->src,b->src) && !strcmp(a->dst,b->dst) &&
+        !strcmp(a->proto,b->proto) && !strcmp(a->sport,b->sport) &&
+        !strcmp(a->dport,b->dport) && !strcmp(a->target,b->target) &&
+        !strcmp(a->comment,b->comment) && !strcmp(a->nat,b->nat) &&
+        !strcmp(a->nat_kind,b->nat_kind) && a->transport == b->transport &&
+        a->has_comment == b->has_comment;
+}
+
+/* A successful -S <chain> must contain one matching declaration, then
+ * complete records for that chain. Merged stderr is parsed too; unexpected
+ * text makes the result unknown. A known exact match is not inferred from
+ * a prefix. A full listing that contains unknown records is conservative. */
+static int
+m06_listing(char *listing, const char *chain, const struct m06_rule *expected,
+        int user_only, int *count)
+{
+    char *line = listing, *end, *op, *name, *policy, *extra;
+    struct m06_rule actual;
+    int found = 0, header = 0, unknown = 0;
+    *count = 0;
+    while(*line)
+    {
+        end = strchr(line, '\n');
+        if(!end) return -1;
+        *end = '\0';
+        if(m06_token(&line, &op) != 1 || m06_token(&line, &name) != 1 || strcmp(name, chain)) return -1;
+        if(!header)
+        {
+            if(!strcmp(op, "-N")) { if(m06_token(&line, &extra) != 0) return -1; }
+            else if(!user_only && !strcmp(op, "-P"))
             {
-                rule_exists = 0;
+                if(m06_token(&line, &policy) != 1 ||
+                        (strcmp(policy,"ACCEPT") && strcmp(policy,"DROP")) ||
+                        m06_token(&line, &extra) != 0) return -1;
             }
+            else return -1;
+            header = 1;
         }
         else
         {
-            rule_exists = 0;
+            if(strcmp(op, "-A")) return -1;
+            ++*count;
+            if(expected == NULL)
+            {
+                /* Identity-only validation for explicitly configured pre-init
+                 * flush: check record framing, not rule equivalence. */
+                if(m06_token(&line, &extra) != 1) return -1;
+            }
+            else if(!m06_parse_rule(line, NULL, &actual)) unknown = 1;
+            else if(m06_same_rule(&actual, expected)) found = 1;
         }
+        line = end + 1;
     }
+    if(!header || unknown) return -1;
+    return found;
+}
 
-    if(rule_exists)
-        log_msg(LOG_DEBUG,
-                "rule_exists_no_chk_support() %s %u -> %s expires: %u rule already exists",
-                proto_search, port, srcip, exp_ts);
-    else
-        log_msg(LOG_DEBUG,
-                "rule_exists_no_chk_support() %s %u -> %s expires: %u rule does not exist",
-                proto_search, port, srcip, exp_ts);
-
-   return(rule_exists);
+static int
+m06_list_search(const fko_srv_options_t *opts, const char *table,
+        const char *chain, const char *rule, int user_only, int *count)
+{
+    struct m06_rule expected;
+    char copy[CMD_BUFSIZE];
+    int res;
+    if(rule && (!m06_format(copy, sizeof(copy), "%s", rule) ||
+                !m06_parse_rule(copy, table, &expected))) goto unknown;
+    zero_cmd_buffers();
+    if(!m06_format(cmd_buf, CMD_BUFSIZE-1, "%s -t %s -S %s",
+                opts->fw_config->fw_command, table, chain)) goto unknown;
+    res = run_extcmd(cmd_buf, cmd_out, sizeof(cmd_out), WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+    if(!EXTCMD_NOERROR(res,pid_status)) goto unknown;
+    res = m06_listing(cmd_out, chain, rule ? &expected : NULL, user_only, count);
+    if(res >= 0) return res;
+unknown:
+    log_msg(LOG_ERR, "M06 rule search unconfirmed in %s/%s", table, chain);
+    return EXTCMD_SEARCH_ERROR;
 }
 
 /* Legacy iptables diagnostic classification. Exact output and exit status
@@ -266,14 +426,22 @@ rule_exists(const fko_srv_options_t * const opts,
         const unsigned int nat_port,
         const unsigned int exp_ts)
 {
-    int rule_exists = 0;
+    int rule_exists = 0, count;
+    /* The complete generated rule is authoritative, including SNAT fields. */
+    (void)proto; (void)srcip; (void)dstip; (void)port;
+    (void)nat_ip; (void)nat_port; (void)exp_ts;
 
     if(have_ipt_chk_support == 1)
         rule_exists = rule_exists_chk_support(opts, fwc->table, fwc->to_chain, rule);
     else
-        rule_exists = rule_exists_no_chk_support(opts, fwc, proto, srcip,
-                (opts->fw_config->use_destination ? dstip : NULL), port,
-                nat_ip, nat_port, exp_ts);
+    {
+#if CODE_COVERAGE
+        /* Preserve the historical coverage-only external write exercise. */
+        if(run_extcmd_write("/bin/grep -v test", "/bin/echo test", &pid_status, opts) == 0)
+            log_msg(LOG_WARNING, "[ignore] Code coverage: Executed command");
+#endif
+        rule_exists = m06_list_search(opts, fwc->table, fwc->to_chain, rule, 1, &count);
+    }
 
     if(rule_exists < 0)
         return rule_exists;
@@ -287,179 +455,85 @@ rule_exists(const fko_srv_options_t * const opts,
     return(rule_exists);
 }
 
+enum m06_capability { M06_UNKNOWN, M06_SUPPORTED, M06_UNSUPPORTED, M06_FAILED };
+
 static int
-ipt_chk_support(const fko_srv_options_t * const opts)
+m06_quiet_command(const fko_srv_options_t *opts, const char *command)
 {
-    int               res = 1, n;
-    struct fw_chain  *in_chain = &(opts->fw_config->chain[IPT_INPUT_ACCESS]);
-
-    zero_cmd_buffers();
-
-    /* Add a harmless rule to the iptables INPUT chain and see if iptables
-     * supports '-C' to check for it.  Set "have_ipt_chk_support" accordingly,
-     * delete the rule, and return.
-    */
-    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_CHK_RULE_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain,
-        1,   /* first rule */
-        in_chain->target
-    );
-
-    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
-        return 0;
-    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
-
-    log_msg(LOG_DEBUG, "ipt_chk_support() CMD: '%s' (res: %d, err: %s)",
-        cmd_buf, res, err_buf);
-
-    if(!EXTCMD_IS_SUCCESS(res))
-    {
-        log_msg(LOG_ERR, "Check probe insertion not confirmed; no cleanup attempted");
-        return 0;
-    }
-
-    zero_cmd_buffers();
-
-    /* Now see if '-C' works - any output indicates failure
-    */
-    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_VERIFY_CHK_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain,
-        in_chain->target
-    );
-
-    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
-        return 0;
-    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
-
-    log_msg(LOG_DEBUG, "ipt_chk_support() CMD: '%s' (res: %d, err: %s)",
-        cmd_buf, res, err_buf);
-
-    if(!EXTCMD_IS_SUCCESS(res) || strlen(err_buf) != 0)
-    {
-        log_msg(LOG_DEBUG, "ipt_chk_support() -C not confirmed");
-        have_ipt_chk_support = 0;
-    }
-    else
-    {
-        log_msg(LOG_DEBUG, "ipt_chk_support() -C supported");
-        have_ipt_chk_support = 1;
-    }
-
-    /* Delete the tmp rule
-    */
-    zero_cmd_buffers();
-
-    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain,
-        1
-    );
-    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
-        return 0;
-    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    if(!EXTCMD_IS_SUCCESS(res))
-    {
-        log_msg(LOG_ERR, "Check probe cleanup not confirmed");
-        return 0;
-    }
-    return 1;
+    int res;
+    memset(err_buf, 0, sizeof(err_buf));
+    res = run_extcmd(command, err_buf, sizeof(err_buf), WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+    if(EXTCMD_NOERROR(res, pid_status) && !err_buf[0]) return 1;
+    log_msg(LOG_ERR, "M06 command outcome unconfirmed: %s (result=%d status=%d): %s",
+            command, res, pid_status, err_buf);
+    return 0;
 }
 
-static int
-comment_match_exists(const fko_srv_options_t * const opts)
+static enum m06_capability
+m06_probe(const fko_srv_options_t *opts, int comment)
 {
-    int               res = 1, n;
-    char             *ndx = NULL;
-    struct fw_chain  *in_chain  = &(opts->fw_config->chain[IPT_INPUT_ACCESS]);
-
-    zero_cmd_buffers();
-
-    /* Add a harmless rule to the iptables INPUT chain that uses the comment
-     * match and make sure it exists.  If not, return zero.  Otherwise, delete
-     * the rule and return true.
-    */
-    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_COMMENT_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain,
-        1,   /* first rule */
-        in_chain->target
-    );
-
-    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
-        return 0;
-    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
-
-    log_msg(LOG_DEBUG, "comment_match_exists() CMD: '%s' (res: %d, err: %s)",
-            cmd_buf, res, err_buf);
-
-    if(!EXTCMD_IS_SUCCESS(res))
+    unsigned char random[8];
+    FILE *fp;
+    char chain[24], rule[CMD_BUFSIZE];
+    char create[CMD_BUFSIZE], add[CMD_BUFSIZE], check[CMD_BUFSIZE];
+    char del[CMD_BUFSIZE], remove[CMD_BUFSIZE], list[CMD_BUFSIZE], absent[CMD_BUFSIZE];
+    const char *spec = comment ? "-m comment --comment __TMPCOMMENT__ -j RETURN" : "-j RETURN";
+    const char *fw = opts->fw_config->fw_command;
+    struct m06_rule expected;
+    char copy[CMD_BUFSIZE];
+    int count, result, verified = 0, rc;
+    fp = fopen("/dev/urandom", "rb");
+    if(!fp)
     {
-        log_msg(LOG_ERR, "Comment probe insertion not confirmed; no cleanup attempted");
-        return 0;
+        log_msg(LOG_ERR, "M06 probe: random source unavailable");
+        return M06_FAILED;
     }
-
-    zero_cmd_buffers();
-
-    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain
-    );
-
-    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
-        return 0;
-    res = run_extcmd(cmd_buf, cmd_out, STANDARD_CMD_OUT_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(cmd_out);
-
-    if(!EXTCMD_IS_SUCCESS(res))
+    count = (fread(random, 1, sizeof(random), fp) == sizeof(random));
+    if(fclose(fp) != 0 || !count)
     {
-        log_msg(LOG_ERR, "comment_match_exists() Error %i from cmd:'%s': %s",
-                res, cmd_buf, cmd_out);
-        return 0;
+        log_msg(LOG_ERR, "M06 probe: random source read/close failed");
+        return M06_FAILED;
     }
-
-    ndx = strstr(cmd_out, TMP_COMMENT);
-    if(ndx == NULL)
-        res = 0;  /* did not find the tmp comment */
-    else
-        res = 1;
-
-    if(res == 1)
+    if(!m06_format(chain,sizeof(chain),"FKP_%02x%02x%02x%02x%02x%02x%02x%02x",
+                (unsigned int)random[0],(unsigned int)random[1],(unsigned int)random[2],(unsigned int)random[3],
+                (unsigned int)random[4],(unsigned int)random[5],(unsigned int)random[6],(unsigned int)random[7]) ||
+       !m06_format(rule,sizeof(rule),"-t filter %s",spec) ||
+       !m06_format(copy,sizeof(copy),"%s",rule) || !m06_parse_rule(copy,"filter",&expected) ||
+       !m06_format(create,CMD_BUFSIZE-1,"%s -t filter -N %s",fw,chain) ||
+       !m06_format(add,CMD_BUFSIZE-1,"%s -t filter -A %s %s",fw,chain,spec) ||
+       !m06_format(check,CMD_BUFSIZE-1,"%s -t filter -C %s %s",fw,chain,spec) ||
+       !m06_format(del,CMD_BUFSIZE-1,"%s -t filter -D %s %s",fw,chain,spec) ||
+       !m06_format(remove,CMD_BUFSIZE-1,"%s -t filter -X %s",fw,chain) ||
+       !m06_format(list,CMD_BUFSIZE-1,"%s -t filter -S %s",fw,chain) ||
+       !m06_format(absent,CMD_BUFSIZE-1,"%s -t filter -L %s -n",fw,chain)) return M06_FAILED;
+    /* No adoption on collision or uncertain create; no positional deletion,
+     * flush or jump. A successful create only establishes limited ownership. */
+    if(!m06_quiet_command(opts,create))
     {
-        /* Delete the tmp comment rule
-        */
-        zero_cmd_buffers();
-
-        n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
-            opts->fw_config->fw_command,
-            in_chain->table,
-            in_chain->from_chain,
-            1
-        );
-        if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
-            return 0;
-        res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-                WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-        if(!EXTCMD_IS_SUCCESS(res))
-            return 0;
-        res = 1;
+        log_msg(LOG_ERR,"M06 probe: ownership not established for filter/%s; no cleanup attempted",chain);
+        return M06_UNKNOWN;
     }
-
-    return res;
+    if(!m06_quiet_command(opts,add)) goto unresolved;
+    /* -C is the capability under test, not a prerequisite for comment.
+     * Use -S to independently confirm the exact owned rule for both probes. */
+    if(!comment) verified = m06_quiet_command(opts,check);
+    else verified = 1;
+    memset(cmd_out,0,sizeof(cmd_out));
+    rc = run_extcmd(list,cmd_out,sizeof(cmd_out),WANT_STDERR,NO_TIMEOUT,&pid_status,opts);
+    if(!EXTCMD_NOERROR(rc,pid_status)) goto unresolved;
+    result = m06_listing(cmd_out,chain,&expected,1,&count);
+    if(result != 1 || count != 1) goto unresolved;
+    if(!m06_quiet_command(opts,del)) goto unresolved;
+    /* -X cannot remove a nonempty or referenced chain. Never flush it. */
+    if(!m06_quiet_command(opts,remove)) goto unresolved;
+    memset(err_buf,0,sizeof(err_buf));
+    rc = run_extcmd(absent,err_buf,sizeof(err_buf),WANT_STDERR,NO_TIMEOUT,&pid_status,opts);
+    if(!ipt_expected_failure(rc,pid_status,err_buf,
+                "iptables: No chain/target/match by that name.\n")) goto unresolved;
+    return verified ? M06_SUPPORTED : M06_UNKNOWN;
+unresolved:
+    log_msg(LOG_ERR,"M06 probe: unresolved scratch chain filter/%s; no broad cleanup",chain);
+    return M06_FAILED;
 }
 
 static int
@@ -488,7 +562,7 @@ add_jump_rule(const fko_srv_options_t * const opts, const int chain_num)
     log_msg(LOG_DEBUG, "add_jump_rule() CMD: '%s' (res: %d, err: %s)",
         cmd_buf, res, err_buf);
 
-    if(EXTCMD_IS_SUCCESS(res))
+    if(EXTCMD_NOERROR(res,pid_status) && !err_buf[0])
     {
         log_msg(LOG_INFO, "Added jump rule from chain: %s to chain: %s",
             fwc.chain[chain_num].from_chain,
@@ -559,35 +633,11 @@ static int
 jump_rule_exists_no_chk_support(const fko_srv_options_t * const opts,
         const int chain_num)
 {
-    int     exists = 0;
-    char    chain_search[CMD_BUFSIZE] = {0};
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
-        fwc.fw_command,
-        fwc.chain[chain_num].table,
-        fwc.chain[chain_num].from_chain
-    );
-
-    /* include spaces on either side as produced by 'iptables -L' output
-    */
-    snprintf(chain_search, CMD_BUFSIZE-1, " %s ",
-        fwc.chain[chain_num].to_chain);
-
-    exists = search_extcmd(cmd_buf, WANT_STDERR,
-                NO_TIMEOUT, chain_search, &pid_status, opts);
-    if(exists < 0)
-    {
-        log_msg(LOG_ERR, "Jump rule existence search failed");
-        return EXTCMD_SEARCH_ERROR;
-    }
-    exists = (exists > 0);
-
-    if(exists)
-        log_msg(LOG_DEBUG, "jump_rule_exists_no_chk_support() jump rule found");
-    else
-        log_msg(LOG_DEBUG, "jump_rule_exists_no_chk_support() jump rule not found");
-
-   return(exists);
+    const struct fw_chain *chain = &fwc.chain[chain_num];
+    char rule[CMD_BUFSIZE];
+    int count;
+    if(!m06_format(rule,CMD_BUFSIZE-1,"-t %s -j %s",chain->table,chain->to_chain)) return -1;
+    return m06_list_search(opts,chain->table,chain->from_chain,rule,0,&count);
 }
 
 static int
@@ -842,6 +892,45 @@ delete_all_chains(const fko_srv_options_t * const opts)
     return;
 }
 
+/* Configured pre-init cleanup only; shutdown cleanup remains M07. */
+static int
+m06_preinit_cleanup(const fko_srv_options_t *opts)
+{
+    int i, target, jump, tries;
+    char del[CMD_BUFSIZE], flush[CMD_BUFSIZE], remove[CMD_BUFSIZE];
+    for(i=0; i<NUM_FWKNOP_ACCESS_TYPES; i++)
+    {
+        const struct fw_chain *c = &fwc.chain[i];
+        if(!c->target[0]) continue;
+        if(!m06_format(del,CMD_BUFSIZE-1,"%s " IPT_DEL_JUMP_RULE_ARGS,fwc.fw_command,c->table,c->from_chain,c->to_chain) ||
+           !m06_format(flush,CMD_BUFSIZE-1,"%s " IPT_FLUSH_CHAIN_ARGS,fwc.fw_command,c->table,c->to_chain) ||
+           !m06_format(remove,CMD_BUFSIZE-1,"%s " IPT_DEL_CHAIN_ARGS,fwc.fw_command,c->table,c->to_chain)) return 0;
+        if(ipt_chain_status(opts,c->table,c->from_chain) != 1) return 0;
+        target = chain_exists(opts,i);
+        if(target < 0) return 0;
+        if(target == 0) continue;
+        /* Confirm a user-defined destination and complete listing framing
+         * before any destructive step. Rule equivalence is irrelevant to an
+         * explicitly requested flush of this configured chain. */
+        {
+            int count;
+            if(!strcmp(c->from_chain,c->to_chain) ||
+                    m06_list_search(opts,c->table,c->to_chain,NULL,1,&count) != 0) return 0;
+        }
+        for(tries=0; tries<CMD_LOOP_TRIES; tries++)
+        {
+            jump = jump_rule_exists(opts,i);
+            if(jump < 0) return 0;
+            if(jump == 0) break;
+            if(!m06_quiet_command(opts,del)) return 0;
+        }
+        if(jump_rule_exists(opts,i) != 0) return 0;
+        if(!m06_quiet_command(opts,flush) || !m06_quiet_command(opts,remove) ||
+                chain_exists(opts,i) != 0) return 0;
+    }
+    return 1;
+}
+
 static int
 create_chain(const fko_srv_options_t * const opts, const int chain_num)
 {
@@ -864,13 +953,12 @@ create_chain(const fko_srv_options_t * const opts, const int chain_num)
     }
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE, WANT_STDERR,
                 NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
 
     log_msg(LOG_DEBUG, "create_chain() CMD: '%s' (res: %d, err: %s)",
         cmd_buf, res, err_buf);
 
     /* Expect full success on this */
-    if(EXTCMD_IS_SUCCESS(res))
+    if(EXTCMD_NOERROR(res,pid_status) && !err_buf[0])
         rv = 1;
     else
         log_msg(LOG_ERR, "create_chain() Error %i from cmd:'%s': %s",
@@ -882,8 +970,11 @@ create_chain(const fko_srv_options_t * const opts, const int chain_num)
 static int
 mk_chain(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int chain_result = chain_exists(opts, chain_num);
-    int jump_result;
+    int chain_result, jump_result;
+    const struct fw_chain *c = &fwc.chain[chain_num];
+    if(!strcmp(c->from_chain,c->to_chain) ||
+            ipt_chain_status(opts,c->table,c->from_chain) != 1) return 1;
+    chain_result = chain_exists(opts, chain_num);
 
     if(chain_result < 0)
         return 1;
@@ -912,7 +1003,8 @@ create_fw_chains(const fko_srv_options_t * const opts)
         if(fwc.chain[i].target[0] == '\0')
             continue;
 
-        got_err += mk_chain(opts, i);
+        if(mk_chain(opts, i) != 0)
+            return 1;
     }
 
 #if USE_LIBNETFILTER_QUEUE
@@ -1197,46 +1289,37 @@ fw_config_init(fko_srv_options_t * const opts)
 int
 fw_initialize(const fko_srv_options_t * const opts)
 {
-    int res = 1;
-
-    /* See if iptables offers the '-C' argument (older versions don't).  If not,
-     * then switch to parsing iptables -L output to find rules.
-    */
-    if(opts->ipt_disable_check_support)
-        have_ipt_chk_support = 0;
-    else if(!ipt_chk_support(opts))
-        return 0;
-
-    /* Flush the chains (just in case) so we can start fresh.
-    */
-    if(strncasecmp(opts->config[CONF_FLUSH_IPT_AT_INIT], "Y", 1) == 0)
-        delete_all_chains(opts);
-
-    /* Now create any configured chains.
-    */
-    if(create_fw_chains(opts) != 0)
+    int i;
+    have_ipt_chk_support = 0;
+    if(!opts->ipt_disable_check_support)
     {
-        log_msg(LOG_WARNING,
-                "fw_initialize() Warning: Errors detected during fwknop custom chain creation");
-        res = 0;
+        if(m06_probe(opts,0) != M06_SUPPORTED) goto failed;
+        have_ipt_chk_support = 1;
     }
-
-    /* Make sure that the 'comment' match is available
-    */
-    if(strncasecmp(opts->config[CONF_ENABLE_IPT_COMMENT_CHECK], "Y", 1) == 0)
+    if(strncasecmp(opts->config[CONF_ENABLE_IPT_COMMENT_CHECK],"Y",1) == 0 &&
+            m06_probe(opts,1) != M06_SUPPORTED) goto failed;
+    if(strncasecmp(opts->config[CONF_FLUSH_IPT_AT_INIT],"Y",1) == 0)
     {
-        if(comment_match_exists(opts) == 1)
-        {
-            log_msg(LOG_INFO, "iptables 'comment' match is available");
-        }
+#if USE_LIBNETFILTER_QUEUE
+        if(opts->enable_nfq_capture ||
+                strncasecmp(opts->config[CONF_ENABLE_NFQ_CAPTURE],"Y",1) == 0)
+            delete_all_chains(opts); /* deferred profile */
         else
-        {
-            log_msg(LOG_WARNING, "Warning: Could not use the 'comment' match");
-            res = 0;
-        }
+#endif
+        if(!m06_preinit_cleanup(opts)) goto failed;
     }
-
-    return(res);
+    if(create_fw_chains(opts) != 0) goto failed;
+    for(i=0; i<NUM_FWKNOP_ACCESS_TYPES; i++)
+    {
+        if(!fwc.chain[i].target[0]) continue;
+        if(ipt_chain_status(opts,fwc.chain[i].table,fwc.chain[i].from_chain) != 1 ||
+                chain_exists(opts,i) != 1 || jump_rule_exists(opts,i) != 1) goto failed;
+    }
+    return 1;
+failed:
+    have_ipt_chk_support = 0;
+    log_msg(LOG_ERR,"M06 firewall initialization not confirmed; state may be partially changed; inspect before retry");
+    return 0;
 }
 
 int

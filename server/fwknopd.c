@@ -73,6 +73,25 @@ static void enable_fault_injections(fko_srv_options_t * const opts);
 #define AFL_DUMP_CTX_SIZE 4096
 #endif
 
+static void
+initialize_firewall_or_exit(fko_srv_options_t *opts)
+{
+    if(!opts->test && opts->enable_fw && (fw_initialize(opts) != 1))
+    {
+#if FIREWALL_IPTABLES
+#if USE_LIBNETFILTER_QUEUE
+        if(opts->enable_nfq_capture ||
+                strncasecmp(opts->config[CONF_ENABLE_NFQ_CAPTURE], "Y", 1) == 0)
+            clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+        else
+#endif
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+#else
+        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+#endif
+    }
+}
+
 int
 main(int argc, char **argv)
 {
@@ -241,8 +260,7 @@ main(int argc, char **argv)
         /* Prepare the firewall - i.e. flush any old rules and (for iptables)
          * create fwknop chains.
         */
-        if(!opts.test && opts.enable_fw && (fw_initialize(&opts) != 1))
-            clean_exit(&opts, FW_CLEANUP, EXIT_FAILURE);
+        initialize_firewall_or_exit(&opts);
 
 #if USE_LIBNETFILTER_QUEUE
         /* If we are to acquire SPA data via a libnetfilter_queue, start it up here.
