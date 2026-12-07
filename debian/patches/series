@@ -1,3 +1,4 @@
 0001-fix-autoconf-2.69-empty-as-if.patch
 0002-fix-rijndael-signed-left-shift.patch
 0003-fix-base64-signed-left-shift.patch
+0004-fix-cunit-library-build-dependency.patch

@@ -7,6 +7,11 @@ The accepted source and artifact identities are recorded in
 [ACCEPTANCE.md](ACCEPTANCE.md). Subsequent documentation commits
 do not change the identity of those artifacts.
 
+For the subsequent M07 development branch, see
+[M07-P02.2-K13.md](M07-P02.2-K13.md) for the scoped numeric
+foundation qualification and four-patch source reconciliation.
+That record does not change bionic3 acceptance or authorize a new release.
+
 ## Target environment
 
 - Ubuntu 18.04.6 LTS (Bionic).
