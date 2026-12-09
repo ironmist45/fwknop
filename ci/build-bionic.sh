@@ -236,6 +236,9 @@ build_main() {
     done
 
     if [[ ${FWKNOP_QUALIFY_AUDIT:-0} == 1 ]]; then
+        printf '\n--- BIONIC BINARY PACKAGE CHECKS ---\n'
+        bash ci/check-bionic-packages.sh "$OUT" "$PACKAGE_VERSION" "$OUT"
+
         printf '\n--- BIONIC AUDIT REGRESSIONS ---\n'
         CSTD=c99 bash lab/check-models.sh
         CSTD=c11 bash lab/check-models.sh
@@ -270,7 +273,9 @@ build_main() {
     fi
 
     printf '\n[PASS] Binary package build completed.\n'
-    printf '[PENDING] Binary package security audit.\n'
+    if [[ ${FWKNOP_QUALIFY_AUDIT:-0} != 1 ]]; then
+        printf '[PENDING] Binary package security audit.\n'
+    fi
     printf '[PENDING] Installation and runtime tests.\n'
 }
 

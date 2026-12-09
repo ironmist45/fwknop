@@ -1,0 +1,140 @@
+[fwknop-client payload]
+-rw-r--r-- 0/0 ./usr/share/doc/fwknop-client/changelog.Debian.gz
+-rw-r--r-- 0/0 ./usr/share/doc/fwknop-client/copyright
+-rw-r--r-- 0/0 ./usr/share/man/man8/fwknop.8.gz
+-rwxr-xr-x 0/0 ./usr/bin/fwknop
+drwxr-xr-x 0/0 ./
+drwxr-xr-x 0/0 ./usr/
+drwxr-xr-x 0/0 ./usr/bin/
+drwxr-xr-x 0/0 ./usr/share/
+drwxr-xr-x 0/0 ./usr/share/doc/
+drwxr-xr-x 0/0 ./usr/share/doc/fwknop-client/
+drwxr-xr-x 0/0 ./usr/share/man/
+drwxr-xr-x 0/0 ./usr/share/man/man8/
+[fwknop-client control]
+-rw-r--r-- 0/0 ./control
+-rw-r--r-- 0/0 ./md5sums
+drwxr-xr-x 0/0 ./
+[libc.so.6]
+[libfko.so.3]
+[fwknop-server payload]
+-rw------- 0/0 ./etc/fwknop/access.conf
+-rw------- 0/0 ./etc/fwknop/fwknopd.conf
+-rw-r--r-- 0/0 ./etc/default/fwknop-server
+-rw-r--r-- 0/0 ./usr/share/doc/fwknop-server/changelog.Debian.gz
+-rw-r--r-- 0/0 ./usr/share/doc/fwknop-server/copyright
+-rw-r--r-- 0/0 ./usr/share/lintian/overrides/fwknop-server
+-rw-r--r-- 0/0 ./usr/share/man/man8/fwknopd.8.gz
+-rwxr-xr-x 0/0 ./etc/init.d/fwknop-server
+-rwxr-xr-x 0/0 ./usr/sbin/fwknopd
+drwxr-xr-x 0/0 ./
+drwxr-xr-x 0/0 ./etc/
+drwxr-xr-x 0/0 ./etc/default/
+drwxr-xr-x 0/0 ./etc/fwknop/
+drwxr-xr-x 0/0 ./etc/init.d/
+drwxr-xr-x 0/0 ./usr/
+drwxr-xr-x 0/0 ./usr/sbin/
+drwxr-xr-x 0/0 ./usr/share/
+drwxr-xr-x 0/0 ./usr/share/doc/
+drwxr-xr-x 0/0 ./usr/share/doc/fwknop-server/
+drwxr-xr-x 0/0 ./usr/share/lintian/
+drwxr-xr-x 0/0 ./usr/share/lintian/overrides/
+drwxr-xr-x 0/0 ./usr/share/man/
+drwxr-xr-x 0/0 ./usr/share/man/man8/
+lrwxrwxrwx 0/0 ./usr/share/doc/fwknop-server/README -> README.md
+[fwknop-server control]
+-rw-r--r-- 0/0 ./conffiles
+-rw-r--r-- 0/0 ./control
+-rw-r--r-- 0/0 ./md5sums
+drwxr-xr-x 0/0 ./
+[fwknop-server conffiles]
+/etc/default/fwknop-server
+/etc/fwknop/access.conf
+/etc/fwknop/fwknopd.conf
+/etc/init.d/fwknop-server
+[libc.so.6]
+[libfko.so.3]
+[libpcap.so.0.8]
+[libfko-doc payload]
+-rw-r--r-- 0/0 ./usr/share/doc-base/libfko
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/changelog.Debian.gz
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/copyright
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Compiling-with-libfko.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Concept-Index.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Creating-Contexts.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Creating-a-SPA-Message.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Destroying-Contexts.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Digests.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Encryption-Algorithms.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Error-Handling.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Features.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Function-and-Data-Index.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Getting-Started.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/HMAC-Digests.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Introduction.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Library-Copying.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Overview.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Preparation.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Retrieving-SPA-Data.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/SPA-Data-Format.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/SPA-Messages.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/SPA-Parameter-Types.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Setting-SPA-Data.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Using-libfko.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/Utility-Functions.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/index.html
+-rw-r--r-- 0/0 ./usr/share/doc/libfko-doc/libfko.html/libfko-Header.html
+drwxr-xr-x 0/0 ./
+drwxr-xr-x 0/0 ./usr/
+drwxr-xr-x 0/0 ./usr/share/
+drwxr-xr-x 0/0 ./usr/share/doc-base/
+drwxr-xr-x 0/0 ./usr/share/doc/
+drwxr-xr-x 0/0 ./usr/share/doc/libfko-doc/
+drwxr-xr-x 0/0 ./usr/share/doc/libfko-doc/libfko.html/
+[libfko-doc control]
+-rw-r--r-- 0/0 ./control
+-rw-r--r-- 0/0 ./md5sums
+drwxr-xr-x 0/0 ./
+[libfko3 payload]
+-rw-r--r-- 0/0 ./usr/lib/x86_64-linux-gnu/libfko.so.3.0.0
+-rw-r--r-- 0/0 ./usr/share/doc/libfko3/changelog.Debian.gz
+-rw-r--r-- 0/0 ./usr/share/doc/libfko3/copyright
+drwxr-xr-x 0/0 ./
+drwxr-xr-x 0/0 ./usr/
+drwxr-xr-x 0/0 ./usr/lib/
+drwxr-xr-x 0/0 ./usr/lib/x86_64-linux-gnu/
+drwxr-xr-x 0/0 ./usr/share/
+drwxr-xr-x 0/0 ./usr/share/doc/
+drwxr-xr-x 0/0 ./usr/share/doc/libfko3/
+lrwxrwxrwx 0/0 ./usr/lib/x86_64-linux-gnu/libfko.so.3 -> libfko.so.3.0.0
+[libfko3 control]
+-rw-r--r-- 0/0 ./control
+-rw-r--r-- 0/0 ./md5sums
+-rw-r--r-- 0/0 ./shlibs
+-rw-r--r-- 0/0 ./symbols
+-rw-r--r-- 0/0 ./triggers
+drwxr-xr-x 0/0 ./
+triggers 1319168bd8e1daa56a05e3fe84c036336395487926a5e60478d6348e9bc70136
+[libc.so.6]
+[libgpgme.so.11]
+[libfko3-dev payload]
+-rw-r--r-- 0/0 ./usr/include/fko.h
+-rw-r--r-- 0/0 ./usr/lib/x86_64-linux-gnu/libfko.a
+-rw-r--r-- 0/0 ./usr/share/doc/libfko3-dev/README.Debian
+-rw-r--r-- 0/0 ./usr/share/doc/libfko3-dev/changelog.Debian.gz
+-rw-r--r-- 0/0 ./usr/share/doc/libfko3-dev/copyright
+-rw-r--r-- 0/0 ./usr/share/info/libfko.info.gz
+drwxr-xr-x 0/0 ./
+drwxr-xr-x 0/0 ./usr/
+drwxr-xr-x 0/0 ./usr/include/
+drwxr-xr-x 0/0 ./usr/lib/
+drwxr-xr-x 0/0 ./usr/lib/x86_64-linux-gnu/
+drwxr-xr-x 0/0 ./usr/share/
+drwxr-xr-x 0/0 ./usr/share/doc/
+drwxr-xr-x 0/0 ./usr/share/doc/libfko3-dev/
+drwxr-xr-x 0/0 ./usr/share/info/
+lrwxrwxrwx 0/0 ./usr/lib/x86_64-linux-gnu/libfko.so -> libfko.so.3.0.0
+[libfko3-dev control]
+-rw-r--r-- 0/0 ./control
+-rw-r--r-- 0/0 ./md5sums
+drwxr-xr-x 0/0 ./
