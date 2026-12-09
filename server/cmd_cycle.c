@@ -39,17 +39,19 @@
 static char err_buf[CMD_CYCLE_BUFSIZE];
 static int pid_status;
 
-static int
+enum build_status { BUILD_FAILED, BUILD_OK, BUILD_TOO_LONG };
+
+static enum build_status
 build_cmd(char out[CMD_CYCLE_BUFSIZE], spa_data_t *spadat,
         const char *template, unsigned int timeout)
 {
     char port[32], proto[32], timestamp[32], duration[32];
     acc_port_list_t *ports = NULL;
     size_t used = 0;
-    int ok = 0;
+    enum build_status status = BUILD_FAILED;
 
 #if HAVE_LIBFIU
-    fiu_return_on("cmd_cycle_build_err", 0);
+    fiu_return_on("cmd_cycle_build_err", BUILD_FAILED);
 #endif
     if(expand_acc_port_list(&ports, spadat->spa_message_remain) != 1 || !ports)
         goto done;
@@ -88,15 +90,32 @@ build_cmd(char out[CMD_CYCLE_BUFSIZE], spa_data_t *spadat,
                 }
             }
         }
-        if (len >= CMD_CYCLE_BUFSIZE - used) goto done;
+        if (len >= CMD_CYCLE_BUFSIZE - used) {
+            status = BUILD_TOO_LONG;
+            goto done;
+        }
         memcpy(out + used, part, len);
         used += len;
     }
     out[used] = '\0';
-    ok = 1;
+    status = BUILD_OK;
 done:
     free_acc_port_list(ports);
-    return ok;
+    return status;
+}
+
+static int
+build_cycle_command(char out[CMD_CYCLE_BUFSIZE], spa_data_t *spa,
+        const char *template, unsigned int timeout, const char *name, int stanza)
+{
+    enum build_status status = build_cmd(out, spa, template, timeout);
+    if (status == BUILD_TOO_LONG)
+        log_msg(LOG_ERR, "[%s] (stanza #%d) Expanded %s exceeds %u bytes; OPEN not run",
+                spa->pkt_source_ip, stanza, name, (unsigned int)(CMD_CYCLE_BUFSIZE - 1));
+    else if (status == BUILD_FAILED)
+        log_msg(LOG_ERR, "[%s] (stanza #%d) Could not build %s command; OPEN not run",
+                spa->pkt_source_ip, stanza, name);
+    return status == BUILD_OK;
 }
 
 static void
@@ -135,14 +154,14 @@ cmd_cycle_open(fko_srv_options_t *opts, acc_stanza_t *acc,
     cmd_cycle_list_t *pending = NULL;
     (void)res;
 
-    if (!build_cmd(open_cmd, spadat, acc->cmd_cycle_open, timeout)) {
-        log_msg(LOG_ERR, "[%s] (stanza #%d) Could not build CMD_CYCLE_OPEN command.",
-                spadat->pkt_source_ip, stanza_num);
+    if (!build_cycle_command(open_cmd, spadat, acc->cmd_cycle_open, timeout,
+                "CMD_CYCLE_OPEN", stanza_num))
         return 0;
-    }
     if (acc->cmd_cycle_do_close) {
-        if (!build_cmd(close_cmd, spadat, acc->cmd_cycle_close, timeout) ||
-                !(pending = calloc(1, sizeof(*pending))) ||
+        if (!build_cycle_command(close_cmd, spadat, acc->cmd_cycle_close, timeout,
+                    "CMD_CYCLE_CLOSE", stanza_num))
+            return 0;
+        if (!(pending = calloc(1, sizeof(*pending))) ||
                 !(pending->close_cmd = strdup(close_cmd)) ||
                 !close_deadline(timeout, &pending->expire)) {
             free_cycle_list_node(pending);

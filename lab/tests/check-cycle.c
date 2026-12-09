@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdarg.h>
 #include "../../server/cmd_cycle.c"
 
 static int calls, open_result, fail_node, fail_copy;
@@ -34,7 +35,17 @@ int expand_acc_port_list(acc_port_list_t **ports, char *message)
 }
 
 void free_acc_port_list(acc_port_list_t *ports) { assert(ports == &first); }
-void log_msg(int level, char *message, ...) { (void)level; (void)message; }
+static unsigned int errors;
+static char last_error[256];
+void log_msg(int level, char *message, ...)
+{
+    if (level != LOG_ERR) return;
+    va_list ap;
+    va_start(ap, message);
+    vsnprintf(last_error, sizeof(last_error), message, ap);
+    va_end(ap);
+    ++errors;
+}
 
 int run_extcmd(const char *cmd, char *output, size_t size, int flags,
         int timeout, int *status, const fko_srv_options_t *opts)
@@ -56,6 +67,7 @@ int main(void)
     char boundary[CMD_CYCLE_BUFSIZE];
     int result = 0;
     spa.use_src_ip = "192.0.2.1";
+    strcpy(spa.pkt_source_ip, "192.0.2.1");
     spa.timestamp = 90;
     acc.cmd_cycle_timer = 10;
     acc.cmd_cycle_open = boundary;
@@ -67,9 +79,11 @@ int main(void)
     assert(calls == 1 && strlen(executed) == sizeof(boundary)-1);
     assert(!strcmp(executed + literal, spa.use_src_ip) && !opts.cmd_cycle_list);
 
+    assert(errors == 0);
     strcat(boundary, "x");
     assert(cmd_cycle_open(&opts, &acc, &spa, 1, &result) == 0);
-    assert(calls == 1);
+    assert(calls == 1 && errors == 1);
+    assert(!strcmp(last_error, "[192.0.2.1] (stanza #1) Expanded CMD_CYCLE_OPEN exceeds 255 bytes; OPEN not run"));
     calls = 0;
     /* A final substitution can itself exceed capacity. */
     ++literal;
@@ -81,9 +95,12 @@ int main(void)
     acc.cmd_cycle_open = "open $IP $PROTO $PORT $CLIENT_TIMEOUT $TIMEOUT";
     acc.cmd_cycle_close = boundary;
     assert(cmd_cycle_open(&opts, &acc, &spa, 1, &result) == 0);
+    assert(errors == 3 && calls == 0);
+    assert(!strcmp(last_error, "[192.0.2.1] (stanza #1) Expanded CMD_CYCLE_CLOSE exceeds 255 bytes; OPEN not run"));
     acc.cmd_cycle_close = "close $SRC";
     fail_node = 1;
     assert(cmd_cycle_open(&opts, &acc, &spa, 1, &result) == 0);
+    assert(!strstr(last_error, "exceeds"));
     fail_node = 0;
     fail_copy = 1;
     assert(cmd_cycle_open(&opts, &acc, &spa, 1, &result) == 0);
