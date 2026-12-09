@@ -11,9 +11,10 @@ flags=(-std=gnu11 -O1 -g -DHAVE_CONFIG_H "-I$config_dir" -Icommon -Ilib
 if [[ ${SANITIZE:-0} == 1 ]]; then
     flags+=(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie)
 fi
-for component in client server expiry executor; do
+for component in client server cycle expiry executor; do
     wrap=()
     if [[ $component == client ]]; then wrap=(-Wl,--wrap=send); fi
+    if [[ $component == cycle ]]; then wrap=(-Wl,--wrap=calloc,--wrap=strdup,--wrap=time); fi
     "${CC:-gcc}" "${flags[@]}" "lab/tests/check-$component.c" common/fko_util.c \
         common/strlcpy.c common/strlcat.c "${wrap[@]}" -o "$out/check"
     "$out/check"
