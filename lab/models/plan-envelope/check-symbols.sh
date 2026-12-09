@@ -10,10 +10,16 @@ for cc in "$@"; do
     defs=$(nm -g --defined-only "$build/model.o" | awk '{print $NF}')
     [[ $defs == plan_envelope_check_shape ]]
     nm -u "$build/model.o" > "$build/undefined.txt"
-    if awk '$NF != "memcmp" && $NF != "memset" && $NF != "" {bad=1} END {exit bad}' "$build/undefined.txt"; then
-        printf 'PASS %s defined=%s undefined-only-memcmp-memset-or-empty\n' "$cc" "$defs"
-    else
-        cat "$build/undefined.txt" >&2
+    # Bionic GCC may emit GOT and stack-canary references even when the
+    # model itself only calls memcmp or memset. Match whole symbol names.
+    if ! awk '
+        NF && $NF !~ /^(memcmp|memset|_GLOBAL_OFFSET_TABLE_|__stack_chk_fail)$/ {
+            print "Unexpected undefined symbol: " $NF
+            bad = 1
+        }
+        END { exit bad }
+    ' "$build/undefined.txt" >&2; then
         exit 1
     fi
+    printf 'PASS %s defined=%s undefined-symbol allowlist verified\n' "$cc" "$defs"
 done
