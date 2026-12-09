@@ -1,4 +1,32 @@
-# fwknop - Single Packet Authorization
+# fwknop 2.6.11 for Ubuntu 18.04 Bionic
+
+[English](#english) · [Русский](#русский) · [Upstream fwknop documentation](#introduction)
+
+## English
+
+**Branch status.** `audit/bionic4-warning-remediation` is the development branch for the proposed **bionic4** update on Ubuntu 18.04 amd64. The Debian packages built here still carry version `2.6.11-0+local.bionic3`. Use the source commit recorded in the Actions artifact to identify the build. The release decision follows testing in a Bionic VM.
+
+**What changes for operators.** When a temporary SPA access rule expires, the iptables backend reads the chain and deletes the rule by its full specification. An insertion by another firewall manager can move the rule to a different position without changing which rule fwknopd selects. After a successful delete and a fresh listing confirming absence, the daemon logs `Removed expired rule` with the table, chain and rule. If the outcome is uncertain, it schedules another check. The branch also checks command sizes before applying a firewall request and handles client-side NAT formatting, HTTP proxy destinations and short TCP writes.
+
+**What CI covers.** A push to this branch builds Debian packages in an Ubuntu 18.04 container, checks the artifacts and runs model and product regression tests. The concurrent-writer regression uses a simulated firewall. The build configuration also addresses the archive-tool warning about the redundant `u` modifier by setting both libtool and Automake archive flags to `cr`. [Build workflow](.github/workflows/build-bionic.yml) · [Debian changelog](debian/changelog)
+
+**Run the kernel-backed test.** In a clean checkout in an Ubuntu 18.04 amd64 QEMU/KVM guest, install the dependencies listed in the lab guide, then run the command below. The runner uses a separate build directory and runs real iptables in a new network namespace. The guest account needs sudo for that step. Results appear in `~/fwknop-runs/bionic.*/status.tsv` and the accompanying logs. [Lab guide](lab/README.md) · [Rule expiry report](lab/M07-expiry-report.md)
+
+```bash
+FWKNOP_TEST_NETNS=1 bash lab/run-bionic.sh
+```
+
+## Русский
+
+**Статус ветки.** В `audit/bionic4-warning-remediation` готовится обновление **bionic4** для fwknop 2.6.11 на Ubuntu 18.04 amd64. У собираемых Debian-пакетов пока остаётся версия `2.6.11-0+local.bionic3`. Конкретную сборку можно определить по SHA исходного коммита в артефакте Actions. Решение о выпуске принимается после испытаний в Bionic VM.
+
+**Что изменилось на сервере и клиенте.** Когда срок доступа по SPA истекает, fwknopd читает цепочку iptables и удаляет правило по полной спецификации. Если другой процесс успел вставить строку выше, демон по-прежнему выбирает нужное правило. После успешного удаления и повторного чтения цепочки в журнале появляется `Removed expired rule` с таблицей, цепочкой и самим правилом. Если результат неясен, демон планирует повторную проверку. Добавлены также проверки длины команд до применения запроса и обработка ошибок на клиенте при формировании NAT-запросов, передаче через HTTP-прокси и неполной записи TCP.
+
+**Как проверить.** При push GitHub Actions собирает Debian-пакеты в контейнере Ubuntu 18.04, проверяет артефакты и запускает регрессионные тесты. В CI сценарий параллельной вставки правила проверяется на имитаторе. Для статических библиотек в сборке заданы флаги `cr` для libtool и Automake, чтобы убрать предупреждение архиватора о лишнем модификаторе `u`. [Сценарий CI](.github/workflows/build-bionic.yml) · [Версия пакетов](debian/changelog)
+
+Для проверки с настоящим iptables выполни в чистой рабочей копии внутри Bionic VM команду `FWKNOP_TEST_NETNS=1 bash lab/run-bionic.sh`. Нужны зависимости из руководства и sudo для создания сетевого пространства имён. Итоги каждого шага и журналы сохраняются в `~/fwknop-runs/bionic.*/`. [Руководство лаборатории](lab/README.md) · [Отчёт об удалении правил](lab/M07-expiry-report.md)
+
+---
 
 ## Introduction
 fwknop implements an authorization scheme known as Single Packet Authorization
