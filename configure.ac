@@ -129,6 +129,15 @@ AM_PROG_AR
 
 LT_INIT
 
+dnl libtool 2.4.6 hardcodes AR_FLAGS=cru, and automake may reset ARFLAGS
+dnl back to 'cru' after LT_INIT.  Set both explicitly to 'cr' so that
+dnl neither libtool's 'ar cru' nor automake's 'ar cru' triggers:
+dnl   ar: `u' modifier ignored since `D' is the default (see `U')
+AR_FLAGS=cr
+AC_SUBST([AR_FLAGS])
+ARFLAGS=cr
+AC_SUBST([ARFLAGS])
+
 dnl Detect if we are on and Apple platform
 dnl
 AM_CONDITIONAL([APPLE_PLATFORM], [test `uname -s` = Darwin])
