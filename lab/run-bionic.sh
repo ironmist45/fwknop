@@ -51,15 +51,5 @@ fi
 step clean make distclean
 step configure-cunit ./configure "${args[@]}" --enable-c-unit-tests
 step build-cunit make -j2
-step server-check make -C server check
-for binary in lib/fko_utests client/fwknop_utests server/fwknopd_utests; do
-    name=${binary##*/}
-    step "$name" "./$binary"
-    step "$name-summary" awk '
-        $1=="tests" || $1=="asserts" {
-            if ($3+0 > 0 && $3 == $4 && $5 == "0") good[$1]=1
-        }
-        END { exit !(good["tests"] && good["asserts"]) }
-    ' "$run/$name.log"
-done
+step cunit bash lab/check-cunit.sh "$run"
 printf 'PASS. Logs: %s\n' "$run"

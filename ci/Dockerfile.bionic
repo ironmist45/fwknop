@@ -47,6 +47,7 @@ RUN set -eu; \
         fakeroot \
         gnupg \
         iptables \
+        libcunit1-dev \
         libgpgme11-dev \
         libpcap0.8-dev \
         libtool \

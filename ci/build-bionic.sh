@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.0.2"
+readonly SCRIPT_VERSION="1.0.3"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic3"
 
 readonly SOURCE="/input/source.tar"
@@ -242,6 +242,18 @@ build_main() {
         bash lab/check-product.sh
         ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 bash lab/check-product.sh
         bash lab/check-expiry-netns.sh --build-only
+
+        printf '\n--- BIONIC SERVER AND CUNIT TESTS ---\n'
+        mkdir "$BUILD_ROOT/cunit"
+        tar -xf "$SOURCE" -C "$BUILD_ROOT/cunit"
+        (
+            cd "$BUILD_ROOT/cunit"
+            dpkg-source --before-build .
+            dh_autoreconf
+            debian/rules override_dh_auto_configure FWKNOP_TEST_CONFIGURE_FLAGS=--enable-c-unit-tests
+            make -j2
+            bash lab/check-cunit.sh "$OUT"
+        )
     fi
 
     printf '\n[PASS] Binary package build completed.\n'
