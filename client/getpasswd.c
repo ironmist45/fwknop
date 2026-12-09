@@ -93,9 +93,6 @@ read_passwd_from_stream(FILE *stream)
         {
             *ptr++ = c;
         }
-
-        /* Discard char */
-        else;
     }
 
     /* A CTRL-C char has been detected, we discard the password */
@@ -224,6 +221,7 @@ get_key_file(char *key, int *key_len, const char *key_file,
     char            tmp_char_buf[MAX_LINE_LEN]  = {0};
     char           *lptr;
 
+    (void)ctx;
     memset(key, 0x00, MAX_KEY_LEN+1);
 
     if ((pwfile_ptr = fopen(key_file, "r")) == NULL)

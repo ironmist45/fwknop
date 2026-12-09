@@ -1025,8 +1025,9 @@ save_args(int argc, char **argv, const char * const args_save_file)
             strlcat(args_str, " ", sizeof(args_str));
         }
         strlcat(args_str, "\n", sizeof(args_str));
-        if(write(args_file_fd, args_str, strlen(args_str))
-                != strlen(args_str)) {
+        size_t len = strlen(args_str);
+        ssize_t written = write(args_file_fd, args_str, len);
+        if(written < 0 || (size_t)written != len) {
             log_msg(LOG_VERBOSITY_WARNING,
                 "warning, did not write expected number of bytes to args save file");
         }

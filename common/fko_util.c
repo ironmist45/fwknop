@@ -571,13 +571,13 @@ strtol_wrapper(const char * const str, const int min,
 void
 chop_whitespace(char *str)
 {
-    int i;
-    for (i=strlen(str)-1; i > 0; i--)
+    size_t end = strlen(str);
+    for (size_t i = end; i > 1; --i)
     {
-        if (! isspace(str[i]))
+        if (!isspace((unsigned char)str[i-1]))
         {
-            if (i < strlen(str)-1)
-                str[i+1] = 0x0;
+            if (i < end)
+                str[i] = 0x0;
             break;
         }
     }
@@ -694,17 +694,11 @@ append_msg_to_buf(char *buf, size_t buf_size, const char* msg, ...)
         if (bytes_written < 0)
             bytes_written = 0;
 
-        else if (bytes_written >= buf_size)
+        else if ((size_t)bytes_written >= buf_size)
             bytes_written = buf_size;
-
-        /* The messsage has been formatted correctly */
-        else;
 
         va_end(ap);
     }
-
-    /* No valid buffer has been supplied, thus we do not write anything */
-    else;
 
     /* Return the number of bytes written to the buffer */
     return bytes_written;

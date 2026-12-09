@@ -111,7 +111,6 @@ log_msg(int level, char* msg, ...)
 
         va_end(ap);
     }
-    else;
 }
 
 /***EOF***/

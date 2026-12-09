@@ -348,6 +348,7 @@ parse_server_auth(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 static int
 parse_client_timeout(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 {
+    (void)tbuf;
     int         is_err;
 
     if(  ctx->message_type == FKO_CLIENT_TIMEOUT_ACCESS_MSG
@@ -362,7 +363,7 @@ parse_client_timeout(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 
         /* Should be a number only.
         */
-        if(strspn(*ndx, "0123456789") != *t_size)
+        if(strspn(*ndx, "0123456789") != (size_t)*t_size)
             return(FKO_ERROR_INVALID_DATA_DECODE_TIMEOUT_VALIDFAIL);
 
         ctx->client_timeout = (unsigned int) strtol_wrapper(*ndx, 0,
@@ -436,6 +437,7 @@ parse_msg_type(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 static int
 parse_version(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 {
+    (void)tbuf;
     if((*t_size = strcspn(*ndx, ":")) < 1)
         return(FKO_ERROR_INVALID_DATA_DECODE_VERSION_MISSING);
 
@@ -513,6 +515,7 @@ parse_username(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 static int
 parse_rand_val(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 {
+    (void)tbuf;
     if((*t_size = strcspn(*ndx, ":")) < FKO_RAND_VAL_SIZE)
         return(FKO_ERROR_INVALID_DATA_DECODE_RAND_MISSING);
 

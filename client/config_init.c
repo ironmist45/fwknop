@@ -229,13 +229,7 @@ generate_keys(fko_cli_options_t *options)
                 MY_NAME, res, fko_errstr(res));
             exit(EXIT_FAILURE);
         }
-
-        /* Everything is ok - nothing to do */
-        else;
     }
-
-    /* No key generation asked - nothing to do */
-    else;
 }
 
 /**
@@ -251,7 +245,7 @@ generate_keys(fko_cli_options_t *options)
 static int
 var_is_critical(short var_pos)
 {
-    int ndx;            /* Index on the critical_var_array array */
+    size_t ndx;         /* Index on the critical_var_array array */
     int var_found = 0;
 
     /* Go through the array of critical vars */
@@ -404,7 +398,7 @@ ask_overwrite_var(const char *var, const char *stanza)
 static fko_var_t *
 lookup_var_by_name(const char *var_name)
 {
-    short       ndx;            /* Index on the the fko_var_array table */
+    size_t      ndx;            /* Index on the the fko_var_array table */
     fko_var_t  *var = NULL;
 
     /* Check str against each variable available in fko_var_array */
@@ -431,9 +425,9 @@ lookup_var_by_name(const char *var_name)
  * @return A pointer on the variable structure, or NULL if not found
  */
 static fko_var_t *
-lookup_var_by_position(short var_pos)
+lookup_var_by_position(unsigned int var_pos)
 {
-    short       ndx;            /* Index on the the fko_var_array table */
+    size_t      ndx;            /* Index on the the fko_var_array table */
     fko_var_t  *var = NULL;
 
     /* Check str against each variable available in fko_var_array */
@@ -654,9 +648,6 @@ dump_configured_stanzas_from_rcfile(const char* rcfile)
                 log_msg(LOG_VERBOSITY_NORMAL, " - %s", curr_stanza);
             continue;
         }
-
-        /* Nothing we care about */
-        else;
     }
 
     fclose(rc);
@@ -1052,21 +1043,18 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     {
         if (is_yes_str(val))
             options->use_gpg = 1;
-        else;
     }
     /* Use GPG Agent ? */
     else if (var->pos == FWKNOP_CLI_ARG_USE_GPG_AGENT)
     {
         if (is_yes_str(val))
             options->use_gpg_agent = 1;
-        else;
     }
     /* No GPG signing passphrase ? */
     else if (var->pos == FWKNOP_CLI_ARG_GPG_NO_SIGNING_PW)
     {
         if (is_yes_str(val))
             options->gpg_no_signing_pw = 1;
-        else;
     }
     /* GPG Recipient */
     else if (var->pos == FWKNOP_CLI_ARG_GPG_RECIPIENT)
@@ -1121,7 +1109,6 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     {
         if (is_yes_str(val))
             options->rand_port = 1;
-        else;
     }
     /* Rijndael key */
     else if (var->pos == FWKNOP_CLI_ARG_KEY_RIJNDAEL)
@@ -1283,14 +1270,12 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     {
         if (is_yes_str(val))
             options->nat_local = 1;
-        else;
     }
     /* NAT rand port ? */
     else if (var->pos == FWKNOP_CLI_ARG_NAT_RAND_PORT)
     {
         if (is_yes_str(val))
             options->nat_rand_port = 1;
-        else;
     }
     /* NAT port */
     else if (var->pos == FWKNOP_CLI_ARG_NAT_PORT)
@@ -1323,7 +1308,6 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     {
         if (is_yes_str(val))
             options->resolve_ip_http_https = 1;
-        else;
     }
     /* RESOLVE_IP_HTTP ? This actually results in HTTPS resolution by default
      * unless --resolve-http-only is also given
@@ -1332,7 +1316,6 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     {
         if (is_yes_str(val))
             options->resolve_ip_http_https = 1;
-        else;
     }
     /* RESOLVE_HTTP_ONLY ?  Force HTTP instead of HTTPS IP resolution.
     */
@@ -1340,14 +1323,12 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
     {
         if (is_yes_str(val))
             options->resolve_http_only = 1;
-        else;
     }
     /* avoid saving .fwknop.run by default */
     else if (var->pos == FWKNOP_CLI_ARG_NO_SAVE_ARGS)
     {
         if (is_yes_str(val))
             options->no_save_args = 1;
-        else;
     }
     /* The variable is not a configuration variable */
     else
@@ -1407,7 +1388,6 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
                 snprintf(val, sizeof(val)-1, "-%d", options->time_offset_minus);
             else if (options->time_offset_plus != 0)
                 snprintf(val, sizeof(val)-1, "%d", options->time_offset_plus);
-            else;
             break;
         case FWKNOP_CLI_ARG_ENCRYPTION_MODE :
             enc_mode_inttostr(options->encryption_mode, val, sizeof(val));
@@ -1484,7 +1464,6 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
         case FWKNOP_CLI_ARG_RESOLVE_URL :
             if (options->resolve_url != NULL)
                 copy_cli_value(val, options->resolve_url, sizeof(val));
-            else;
             break;
         case FWKNOP_CLI_ARG_SERVER_RESOLVE_IPV4:
             bool_to_yesno(options->spa_server_resolve_ipv4, val, sizeof(val));
@@ -1561,7 +1540,7 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
 static void
 add_multiple_vars_to_rc(FILE* rc, fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
 {
-    short ndx = 0;      /* Index of a configuration variable in fko_var_array table */
+    size_t ndx;         /* Index of a configuration variable in fko_var_array table */
     short position;     /* Position of the configuration variable */
 
     for (ndx=0 ; ndx<ARRAY_SIZE(fko_var_array) ; ndx++)
@@ -1813,10 +1792,6 @@ update_rc(fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
             }
         }
 
-        /* We're not processing any important variables from our stanza and no new
-         * stanza */
-        else;
-
         /* Add the line to the new rcfile */
         fprintf(rc_update, "%s", line);
     }
@@ -1855,9 +1830,6 @@ update_rc(fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
 
         add_multiple_vars_to_rc(rc_update, options, bitmask);
     }
-
-    /* otherwise we have already done everything. Nothing to do. */
-    else;
 
     /* Close file handles */
     fclose(rc);
@@ -2586,11 +2558,9 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
             add_var_to_bitmask(FWKNOP_CLI_ARG_KEY_RIJNDAEL_BASE64, &var_bitmask);
             add_var_to_bitmask(FWKNOP_CLI_ARG_KEY_HMAC_BASE64, &var_bitmask);
         }
-        else;
 
         update_rc(options, &var_bitmask);
     }
-    else;
 
     keys_status(options);
 
