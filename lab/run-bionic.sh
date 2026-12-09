@@ -7,7 +7,6 @@ src=$(cd -- "$(dirname -- "$0")/.." && pwd)
     echo 'Expected Ubuntu 18.04 amd64 guest.' >&2
     exit 1
 }
-(cd "$src" && sha256sum --quiet -c SHA256SUMS)
 mkdir -p "$HOME/fwknop-runs"
 run=$(mktemp -d "$HOME/fwknop-runs/bionic.XXXXXXXX")
 printf 'Results: %s\n' "$run"
@@ -18,11 +17,24 @@ step() {
     printf '%s\t%s\n' "$name" "$rc" | tee -a "$run/status.tsv"
     if (( rc )); then tail -n 25 "$run/$name.log" >&2; exit "$rc"; fi
 }
-step dependencies sh -c 'cd "$1" && dpkg-checkbuilddeps && dpkg-query -W -f="\${db:Status-Status}\n" libcunit1-dev | grep -Fx installed' sh "$src"
-step model-c99 bash "$src/lab/check-models.sh"
-step model-c11 env CSTD=c11 bash "$src/lab/check-models.sh"
-cp -a "$src" "$run/source"
+if [[ -f $src/SHA256SUMS ]]; then
+    (cd "$src" && sha256sum --quiet -c SHA256SUMS)
+    cp -a "$src" "$run/source"
+else
+    [[ $(git -C "$src" rev-parse --show-toplevel) == "$src" ]]
+    [[ -z $(git -C "$src" status --porcelain) ]] || {
+        echo 'Commit changes before testing a Git snapshot.' >&2
+        exit 1
+    }
+    commit=$(git -C "$src" rev-parse HEAD)
+    printf '%s\n' "$commit" > "$run/source-commit"
+    mkdir "$run/source"
+    git -C "$src" archive "$commit" | tar -xf - -C "$run/source"
+fi
 cd "$run/source"
+step dependencies sh -c 'dpkg-checkbuilddeps && dpkg-query -W -f="\${db:Status-Status}\n" libcunit1-dev | grep -Fx installed'
+step model-c99 bash lab/check-models.sh
+step model-c11 env CSTD=c11 bash lab/check-models.sh
 step patches dpkg-source --before-build .
 mkdir -p config
 step autoreconf autoreconf -fi

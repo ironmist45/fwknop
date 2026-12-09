@@ -235,6 +235,15 @@ build_main() {
         printf '[OK] %s\n' "$(basename "$artifact")"
     done
 
+    if [[ ${FWKNOP_QUALIFY_AUDIT:-0} == 1 ]]; then
+        printf '\n--- BIONIC AUDIT REGRESSIONS ---\n'
+        CSTD=c99 bash lab/check-models.sh
+        CSTD=c11 bash lab/check-models.sh
+        bash lab/check-product.sh
+        ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 bash lab/check-product.sh
+        bash lab/check-expiry-netns.sh --build-only
+    fi
+
     printf '\n[PASS] Binary package build completed.\n'
     printf '[PENDING] Binary package security audit.\n'
     printf '[PENDING] Installation and runtime tests.\n'

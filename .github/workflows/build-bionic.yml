@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - backport/bionic
+      - audit/bionic4-warning-remediation
   workflow_dispatch:
 
 permissions:
@@ -20,7 +21,7 @@ defaults:
 jobs:
   build:
     name: Bionic amd64 binary packages
-    if: github.repository == 'ironmist45/fwknop' && github.ref == 'refs/heads/backport/bionic'
+    if: github.repository == 'ironmist45/fwknop' && (github.ref == 'refs/heads/backport/bionic' || github.ref == 'refs/heads/audit/bionic4-warning-remediation')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -159,7 +160,13 @@ jobs:
         run: |
           set -euo pipefail
 
+          qualify=0
+          if [[ $GITHUB_REF == refs/heads/audit/bionic4-warning-remediation ]]; then
+            qualify=1
+          fi
+
           docker create \
+            --env "FWKNOP_QUALIFY_AUDIT=$qualify" \
             --name "$CONTAINER_NAME" \
             --platform linux/amd64 \
             --network none \
