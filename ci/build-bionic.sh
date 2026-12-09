@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.0.3"
+readonly SCRIPT_VERSION="1.0.4"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic3"
 
 readonly SOURCE="/input/source.tar"
@@ -253,6 +253,19 @@ build_main() {
             debian/rules override_dh_auto_configure FWKNOP_TEST_CONFIGURE_FLAGS=--enable-c-unit-tests
             make -j2
             bash lab/check-cunit.sh "$OUT"
+        )
+
+        printf '\n--- BIONIC PACKAGE WARNING AUDIT (-Wextra) ---\n'
+        mkdir -p "$BUILD_ROOT/warnings/source"
+        tar -xf "$SOURCE" -C "$BUILD_ROOT/warnings/source"
+        (
+            cd "$BUILD_ROOT/warnings/source"
+            export DEB_CFLAGS_MAINT_APPEND=-Wextra
+            dpkg-buildpackage -b -us -uc -j2 2>&1 | tee "$OUT/wextra-build.log"
+            awk -f ci/check-wextra.awk "$OUT/wextra-build.log"
+            awk '/:[0-9]+(:[0-9]+)?: warning:/ { print }' "$OUT/wextra-build.log" \
+                > "$OUT/wextra-warnings.txt"
+            printf 'Compiler warning lines: %s\n' "$(wc -l < "$OUT/wextra-warnings.txt")"
         )
     fi
 
