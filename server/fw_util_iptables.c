@@ -1997,7 +1997,7 @@ expire_chain(const fko_srv_options_t *opts, struct fw_chain *chain, time_t now)
 {
     char previous[EXPIRY_SPEC_BYTES] = "";
     char *listing = malloc(EXPIRY_LIST_BYTES);
-    int complete = 0;
+    int complete = 0, delete_succeeded = 0;
     if (!listing) return 0;
     for (unsigned int writes = 0; ; ++writes) {
         struct expiry_snapshot snapshot;
@@ -2005,6 +2005,9 @@ expire_chain(const fko_srv_options_t *opts, struct fw_chain *chain, time_t now)
             "-t", chain->table, "-S", chain->to_chain, NULL};
         if (!run_expiry_command(argv, listing, EXPIRY_LIST_BYTES, EXPIRY_COMMAND_MS) ||
                 !read_expiry_snapshot(listing, chain, now, previous, &snapshot)) break;
+        if (delete_succeeded)
+            log_msg(LOG_INFO, "Removed expired rule from %s/%s: %s",
+                    chain->table, chain->to_chain, previous);
         if (!snapshot.candidate[0] || writes == EXPIRY_BATCH_LIMIT) {
             chain->active_rules = snapshot.count;
             chain->next_expire = snapshot.earliest;
@@ -2022,7 +2025,8 @@ expire_chain(const fko_srv_options_t *opts, struct fw_chain *chain, time_t now)
         }
         if (rc != 0) break;
         argv[argc] = NULL;
-        if (!run_expiry_command(argv, listing, EXPIRY_LIST_BYTES, EXPIRY_COMMAND_MS))
+        delete_succeeded = run_expiry_command(argv, listing, EXPIRY_LIST_BYTES, EXPIRY_COMMAND_MS);
+        if (!delete_succeeded)
             log_msg(LOG_WARNING, "Checking outcome of expired rule removal in %s/%s",
                     chain->table, chain->to_chain);
         /* Re-read after every attempt. A failed write followed by confirmed
