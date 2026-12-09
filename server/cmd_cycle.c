@@ -50,8 +50,7 @@ static int pid_status = 0;
 static int
 is_var(const char * const var, const char * const cmd_str)
 {
-    int i;
-    for(i=0; i < strlen(var); i++)
+    for(size_t i=0; var[i]; i++)
     {
         if(cmd_str[i] != var[i])
             return 0;
@@ -60,14 +59,14 @@ is_var(const char * const var, const char * const cmd_str)
 }
 
 static int
-build_cmd(spa_data_t *spadat, const char * const cmd_cycle_str, int timer)
+build_cmd(spa_data_t *spadat, const char * const cmd_cycle_str, unsigned int timer)
 {
     char             port_str[MAX_PORT_STR_LEN+1]   = {0};
     char             proto_str[MAX_PROTO_STR_LEN+1] = {0};
     char             timestamp_str[20] = {0};
     char             client_timeout_str[10] = {0};
     acc_port_list_t *port_list = NULL;
-    int              i=0, buf_idx=0;
+    size_t           i, buf_idx=0;
 
 #if HAVE_LIBFIU
     fiu_return_on("cmd_cycle_build_err", 0);
@@ -217,6 +216,8 @@ add_cmd_close(fko_srv_options_t *opts, acc_stanza_t *acc,
     cmd_cycle_list_t   *last_clist=NULL, *new_clist=NULL, *tmp_clist=NULL;
     time_t              now;
     int                 cmd_close_len = 0;
+    unsigned int timeout = spadat->client_timeout ? spadat->client_timeout :
+            (unsigned int)acc->cmd_cycle_timer;
 
     /* CMD_CYCLE_CLOSE: Build the close command, but don't execute it until
      * the expiration timer has passed.
@@ -228,10 +229,9 @@ add_cmd_close(fko_srv_options_t *opts, acc_stanza_t *acc,
         */
         cmd_close_len = strnlen(cmd_buf, CMD_CYCLE_BUFSIZE-1)+1;
         log_msg(LOG_INFO,
-                "[%s] (stanza #%d) Running CMD_CYCLE_CLOSE command in %d seconds: %s",
+                "[%s] (stanza #%d) Running CMD_CYCLE_CLOSE command in %u seconds: %s",
                 spadat->pkt_source_ip, stanza_num,
-                (spadat->client_timeout == 0 ? acc->cmd_cycle_timer :
-                spadat->client_timeout), cmd_buf);
+                timeout, cmd_buf);
     }
     else
     {
@@ -276,8 +276,7 @@ add_cmd_close(fko_srv_options_t *opts, acc_stanza_t *acc,
     /* Set the expiration timer
     */
     time(&now);
-    new_clist->expire = now + (spadat->client_timeout == 0 ?
-            acc->cmd_cycle_timer : spadat->client_timeout);
+    new_clist->expire = now + timeout;
 
     /* Set the close command
     */

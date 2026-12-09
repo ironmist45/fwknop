@@ -953,7 +953,8 @@ static int
 write_pid_file(fko_srv_options_t *opts)
 {
     pid_t   old_pid, my_pid;
-    int     op_fd, lck_res, num_bytes;
+    int     op_fd, lck_res;
+    ssize_t num_bytes;
     char    buf[PID_BUFLEN] = {0};
 
     /* Reset errno (just in case)
@@ -1016,7 +1017,7 @@ write_pid_file(fko_srv_options_t *opts)
 
     num_bytes = write(op_fd, buf, strlen(buf));
 
-    if(errno || num_bytes != strlen(buf))
+    if(num_bytes < 0 || (size_t)num_bytes != strlen(buf))
         perror("Lock may not be valid. PID file write error: ");
 
     /* Sync/flush regardless...

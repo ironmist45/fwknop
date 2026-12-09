@@ -1487,7 +1487,6 @@ static int forward_access_rule(const fko_srv_options_t * const opts,
         const char * const nat_ip,
         const unsigned int nat_port,
         const unsigned int fst_proto,
-        const unsigned int fst_port,
         spa_data_t * const spadat,
         const unsigned int exp_ts,
         const time_t now, int validate_only)
@@ -1873,7 +1872,7 @@ process_spa_request(const fko_srv_options_t * const opts,
                 /* FORWARD access rule
                 */
                 if (!forward_access_rule(opts, acc, fwd_chain, nat_ip,
-                        nat_port, fst_proto, fst_port, spadat, exp_ts, now, validate_only))
+                        nat_port, fst_proto, spadat, exp_ts, now, validate_only))
                     goto incomplete;
             }
 
@@ -1974,7 +1973,7 @@ read_expiry_snapshot(char *listing, const struct fw_chain *chain, time_t now,
                 if (!strncmp(rule.comment, EXPIRE_COMMENT_PREFIX, prefix) &&
                         !strcmp(rule.target, chain->target)) {
                     if (!iptables_number(rule.comment + prefix, UINT32_MAX, &seconds) ||
-                            seconds == 0 || (time_t)seconds < 0 ||
+                            seconds == 0 ||
                             (uint64_t)(time_t)seconds != seconds) return EXPIRY_INVALID_RULE;
                     /* Identical rules have no distinguishable instance ID. */
                     if (!strcmp(line, previous)) return EXPIRY_STILL_PRESENT;

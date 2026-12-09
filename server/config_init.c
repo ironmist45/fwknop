@@ -1122,7 +1122,6 @@ void
 config_init(fko_srv_options_t *opts, int argc, char **argv)
 {
     int             cmd_arg, index, is_err;
-    unsigned char   got_conf_file = 0, got_override_config = 0;
 
     char            override_file[MAX_LINE_LEN] = {0};
     char           *ndx, *cmrk;
@@ -1228,23 +1227,10 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
             */
             case 'c':
                 set_config_entry(opts, CONF_CONFIG_FILE, optarg);
-                got_conf_file++;
-
-                /* If we already have the config_override option, we are done.
-                */
-                if(got_override_config > 0)
-                    break;
-
-            /* Look for override configuration file arg.
-            */
+                break;
             case 'O':
                 set_config_entry(opts, CONF_OVERRIDE_CONFIG, optarg);
-                got_override_config++;
-
-                /* If we already have the conf_file option, we are done.
-                */
-                if(got_conf_file > 0)
-                    break;
+                break;
         }
     }
 

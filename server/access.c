@@ -208,7 +208,7 @@ add_acc_bool(unsigned char *var, const char *val)
 /* Add expiration time - convert date to epoch seconds
 */
 static int
-add_acc_expire_time(fko_srv_options_t *opts, time_t *access_expire_time, const char *val)
+add_acc_expire_time(time_t *access_expire_time, const char *val)
 {
     struct tm tm;
 
@@ -1311,7 +1311,8 @@ acc_data_is_valid(fko_srv_options_t *opts,
         }
         else if((acc->gpg_allow_no_pw == 0)
                 && acc->gpg_decrypt_pw != NULL
-                && (strlen(acc->gpg_decrypt_pw) == acc->hmac_key_len))
+                && acc->hmac_key_len > 0
+                && strlen(acc->gpg_decrypt_pw) == (size_t)acc->hmac_key_len)
         {
             if(memcmp(acc->gpg_decrypt_pw, acc->hmac_key, acc->hmac_key_len) == 0)
             {
@@ -1877,7 +1878,7 @@ parse_access_file(fko_srv_options_t *opts, char *access_filename, int *depth)
             add_acc_string(&(curr_acc->gpg_remote_fpr), val, file_ptr, opts);
         else if(CONF_VAR_IS(var, "ACCESS_EXPIRE"))
         {
-            if (add_acc_expire_time(opts, &(curr_acc->access_expire_time), val) != 1)
+            if (add_acc_expire_time(&(curr_acc->access_expire_time), val) != 1)
             {
                 fclose(file_ptr);
                 return EXIT_FAILURE;

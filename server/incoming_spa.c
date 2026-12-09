@@ -580,9 +580,8 @@ check_mode_ctx(spa_data_t *spadat, fko_ctx_t *ctx, int attempted_decrypt,
 
 static void
 handle_rijndael_enc(acc_stanza_t *acc, spa_pkt_info_t *spa_pkt,
-        spa_data_t *spadat, fko_ctx_t *ctx, int *attempted_decrypt,
-        int *cmd_exec_success, const int enc_type, const int stanza_num,
-        int *res)
+        fko_ctx_t *ctx, int *attempted_decrypt,
+        int *cmd_exec_success, const int enc_type, int *res)
 {
     if(enc_type == FKO_ENCRYPTION_RIJNDAEL || acc->enable_cmd_exec)
     {
@@ -819,7 +818,7 @@ check_username(acc_stanza_t *acc, spa_data_t *spadat, const int stanza_num)
 }
 
 static int
-check_nat_access_types(fko_srv_options_t *opts, acc_stanza_t *acc,
+check_nat_access_types(fko_srv_options_t *opts,
         spa_data_t *spadat, const int stanza_num)
 {
     int      not_enabled=0;
@@ -859,7 +858,7 @@ check_nat_access_types(fko_srv_options_t *opts, acc_stanza_t *acc,
 }
 
 static int
-add_replay_cache(fko_srv_options_t *opts, acc_stanza_t *acc,
+add_replay_cache(fko_srv_options_t *opts,
         spa_data_t *spadat, char *raw_digest, int *added_replay_digest,
         const int stanza_num, int *res)
 {
@@ -886,7 +885,7 @@ set_timeout(acc_stanza_t *acc, spa_data_t *spadat)
     spadat->fw_access_timeout = DEF_FW_ACCESS_TIMEOUT;
 
     if(spadat->client_timeout > 0)
-        if(acc->max_fw_timeout < spadat->client_timeout)
+        if((unsigned int)acc->max_fw_timeout < spadat->client_timeout)
         {
             /* don't allow clients to request more time than the max
             */
@@ -1006,9 +1005,8 @@ incoming_spa(fko_srv_options_t *opts)
         enc_type = fko_encryption_type((char *)spa_pkt->packet_data);
 
         if(acc->use_rijndael)
-            handle_rijndael_enc(acc, spa_pkt, &spadat, &ctx,
-                        &attempted_decrypt, &cmd_exec_success, enc_type,
-                        stanza_num, &res);
+            handle_rijndael_enc(acc, spa_pkt, &ctx,
+                        &attempted_decrypt, &cmd_exec_success, enc_type, &res);
 
         if(! handle_gpg_enc(acc, spa_pkt, &spadat, &ctx, &attempted_decrypt,
                     cmd_exec_success, enc_type, stanza_num, &res))
@@ -1026,7 +1024,7 @@ incoming_spa(fko_srv_options_t *opts)
 
         /* Add this SPA packet into the replay detection cache
         */
-        if(! add_replay_cache(opts, acc, &spadat, raw_digest,
+        if(! add_replay_cache(opts, &spadat, raw_digest,
                     &added_replay_digest, stanza_num, &res))
         {
             acc = acc->next;
@@ -1142,7 +1140,7 @@ incoming_spa(fko_srv_options_t *opts)
 
         /* Take action based on SPA message type.
         */
-        if(! check_nat_access_types(opts, acc, &spadat, stanza_num))
+        if(! check_nat_access_types(opts, &spadat, stanza_num))
         {
             acc = acc->next;
             continue;

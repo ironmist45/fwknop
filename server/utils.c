@@ -173,7 +173,8 @@ verify_file_perms_ownership(const char *file, int fd)
 void
 truncate_partial_line(char *str)
 {
-    int i, have_newline=0;
+    size_t i;
+    int have_newline=0;
 
     if(str != NULL && str[0] != 0x0)
     {
@@ -207,7 +208,7 @@ truncate_partial_line(char *str)
 int
 is_digits(const char * const str)
 {
-    int i;
+    size_t i;
     if (str != NULL && str[0] != 0x0)
     {
         for (i=0; i<strlen(str); i++)

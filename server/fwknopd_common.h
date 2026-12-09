@@ -760,6 +760,9 @@ typedef struct fko_srv_options
  * \param exit_status Exit status to return when closing the program
  *
  */
+#if defined(__GNUC__)
+__attribute__((__noreturn__))
+#endif
 void clean_exit(fko_srv_options_t *opts,
         unsigned int fw_cleanup_flag, unsigned int exit_status);
 
