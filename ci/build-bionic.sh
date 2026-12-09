@@ -262,10 +262,10 @@ build_main() {
             cd "$BUILD_ROOT/warnings/source"
             export DEB_CFLAGS_MAINT_APPEND=-Wextra
             dpkg-buildpackage -b -us -uc -j2 2>&1 | tee "$OUT/wextra-build.log"
-            awk -f ci/check-wextra.awk "$OUT/wextra-build.log"
             awk '/:[0-9]+(:[0-9]+)?: warning:/ { print }' "$OUT/wextra-build.log" \
                 > "$OUT/wextra-warnings.txt"
             printf 'Compiler warning lines: %s\n' "$(wc -l < "$OUT/wextra-warnings.txt")"
+            awk -f ci/check-wextra.awk "$OUT/wextra-build.log"
         )
     fi
 
