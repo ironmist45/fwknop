@@ -10,6 +10,7 @@ LIBDIR := usr/lib/$(DEB_HOST_MULTIARCH)
 
 override_dh_auto_configure:
 	dh_auto_configure -- \
+		--enable-maintainer-mode \
 		--enable-client \
 		--enable-server \
 		--enable-digest-cache \
