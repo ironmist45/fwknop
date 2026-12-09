@@ -118,6 +118,15 @@ AC_PROG_GREP
 AC_PROG_INSTALL
 AC_PROG_LN_S
 AC_PROG_MAKE_SET
+
+dnl Use ARFLAGS=cr instead of libtool's default 'cru'.  Newer GNU binutils
+dnl (>= 2.27) default to --enable-deterministic-archives, which turns the
+dnl 'u' modifier into a no-op and triggers a warning on every archive:
+dnl   ar: `u' modifier ignored since `D' is the default (see `U')
+dnl AM_PROG_AR switches automake to ARFLAGS=cr, which is deterministic-safe
+dnl and warning-free on bionic and any distro shipping binutils >= 2.27.
+AM_PROG_AR
+
 LT_INIT
 
 dnl Detect if we are on and Apple platform
