@@ -51,6 +51,7 @@ RUN set -eu; \
         libpcap0.8-dev \
         libtool \
         pkg-config \
+        python3 \
         quilt \
         texinfo \
         wget; \
