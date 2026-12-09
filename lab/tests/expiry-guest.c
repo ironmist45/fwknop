@@ -19,6 +19,6 @@ int main(int argc, char **argv)
     strcpy(chain->target, "ACCEPT");
     strcpy(chain->to_chain, "FWK_EXPIRY_TEST");
     strcpy(chain->table, "filter");
-    return !(expire_chain(&opts, chain, 30) &&
+    return !(expire_chain(&opts, chain, 30) == EXPIRY_COMPLETE &&
             chain->active_rules == 1 && chain->next_expire == 60);
 }

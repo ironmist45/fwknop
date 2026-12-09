@@ -352,7 +352,7 @@ iptables_list_search(const fko_srv_options_t *opts, const char *table,
     res = iptables_listing(cmd_out, chain, rule ? &expected : NULL, user_only, count);
     if(res >= 0) return res;
 unknown:
-    log_msg(LOG_ERR, "M06 rule search unconfirmed in %s/%s", table, chain);
+    log_msg(LOG_ERR, "iptables rule search unconfirmed in %s/%s", table, chain);
     return EXTCMD_SEARCH_ERROR;
 }
 
@@ -460,13 +460,13 @@ rule_exists(const fko_srv_options_t * const opts,
 enum iptables_capability { IPTABLES_CAP_UNKNOWN, IPTABLES_CAP_SUPPORTED, IPTABLES_CAP_UNSUPPORTED, IPTABLES_CAP_FAILED };
 
 static int
-iptables_quiet_command(const fko_srv_options_t *opts, const char *command)
+iptables_quiet_command(const fko_srv_options_t *opts, const char *command, int failure_level)
 {
     int res;
     memset(err_buf, 0, sizeof(err_buf));
     res = run_extcmd(command, err_buf, sizeof(err_buf), WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
     if(EXTCMD_NOERROR(res, pid_status) && !err_buf[0]) return 1;
-    log_msg(LOG_ERR, "M06 command outcome unconfirmed: %s (result=%d status=%d): %s",
+    log_msg(failure_level, "iptables command outcome unconfirmed: %s (result=%d status=%d): %s",
             command, res, pid_status, err_buf);
     return 0;
 }
@@ -487,13 +487,13 @@ iptables_probe(const fko_srv_options_t *opts, int comment)
     fp = fopen("/dev/urandom", "rb");
     if(!fp)
     {
-        log_msg(LOG_ERR, "M06 probe: random source unavailable");
+        log_msg(LOG_ERR, "iptables capability probe: random source unavailable");
         return IPTABLES_CAP_FAILED;
     }
     count = (fread(random, 1, sizeof(random), fp) == sizeof(random));
     if(fclose(fp) != 0 || !count)
     {
-        log_msg(LOG_ERR, "M06 probe: random source read/close failed");
+        log_msg(LOG_ERR, "iptables capability probe: random source read/close failed");
         return IPTABLES_CAP_FAILED;
     }
     if(!iptables_format(chain,sizeof(chain),"FKP_%02x%02x%02x%02x%02x%02x%02x%02x",
@@ -510,31 +510,31 @@ iptables_probe(const fko_srv_options_t *opts, int comment)
        !iptables_format(absent,CMD_BUFSIZE-1,"%s -t filter -L %s -n",fw,chain)) return IPTABLES_CAP_FAILED;
     /* No adoption on collision or uncertain create; no positional deletion,
      * flush or jump. A successful create only establishes limited ownership. */
-    if(!iptables_quiet_command(opts,create))
+    if(!iptables_quiet_command(opts, create, LOG_DEBUG))
     {
-        log_msg(LOG_ERR,"M06 probe: ownership not established for filter/%s; no cleanup attempted",chain);
+        log_msg(LOG_ERR,"iptables capability probe: ownership not established for filter/%s; no cleanup attempted",chain);
         return IPTABLES_CAP_UNKNOWN;
     }
-    if(!iptables_quiet_command(opts,add)) goto unresolved;
+    if(!iptables_quiet_command(opts, add, LOG_DEBUG)) goto unresolved;
     /* -C is the capability under test, not a prerequisite for comment.
      * Use -S to independently confirm the exact owned rule for both probes. */
-    if(!comment) verified = iptables_quiet_command(opts,check);
+    if(!comment) verified = iptables_quiet_command(opts, check, LOG_DEBUG);
     else verified = 1;
     memset(cmd_out,0,sizeof(cmd_out));
     rc = run_extcmd(list,cmd_out,sizeof(cmd_out),WANT_STDERR,NO_TIMEOUT,&pid_status,opts);
     if(!EXTCMD_NOERROR(rc,pid_status)) goto unresolved;
     result = iptables_listing(cmd_out,chain,&expected,1,&count);
     if(result != 1 || count != 1) goto unresolved;
-    if(!iptables_quiet_command(opts,del)) goto unresolved;
+    if(!iptables_quiet_command(opts, del, LOG_DEBUG)) goto unresolved;
     /* -X cannot remove a nonempty or referenced chain. Never flush it. */
-    if(!iptables_quiet_command(opts,remove)) goto unresolved;
+    if(!iptables_quiet_command(opts, remove, LOG_DEBUG)) goto unresolved;
     memset(err_buf,0,sizeof(err_buf));
     rc = run_extcmd(absent,err_buf,sizeof(err_buf),WANT_STDERR,NO_TIMEOUT,&pid_status,opts);
     if(!ipt_expected_failure(rc,pid_status,err_buf,
                 "iptables: No chain/target/match by that name.\n")) goto unresolved;
     return verified ? IPTABLES_CAP_SUPPORTED : IPTABLES_CAP_UNKNOWN;
 unresolved:
-    log_msg(LOG_ERR,"M06 probe: unresolved scratch chain filter/%s; no broad cleanup",chain);
+    log_msg(LOG_ERR,"iptables capability probe: unresolved scratch chain filter/%s; no broad cleanup",chain);
     return IPTABLES_CAP_FAILED;
 }
 
@@ -937,10 +937,10 @@ iptables_cleanup_configured_chains(const fko_srv_options_t *opts)
             jump = jump_rule_exists(opts,i);
             if(jump < 0) return 0;
             if(jump == 0) break;
-            if(!iptables_quiet_command(opts,del)) return 0;
+            if(!iptables_quiet_command(opts, del, LOG_ERR)) return 0;
         }
         if(jump_rule_exists(opts,i) != 0) return 0;
-        if(!iptables_quiet_command(opts,flush) || !iptables_quiet_command(opts,remove) ||
+        if(!iptables_quiet_command(opts, flush, LOG_ERR) || !iptables_quiet_command(opts, remove, LOG_ERR) ||
                 chain_exists(opts,i) != 0) return 0;
     }
     return 1;
@@ -1140,8 +1140,7 @@ set_fw_chain_conf(const int type, const char * const conf_str)
 
     chain->type = type;
 
-    if(ndx != NULL)
-        chain_fields[0] = tbuf;
+    chain_fields[0] = tbuf;
 
     i = 0;
     j = 1;
@@ -1333,7 +1332,7 @@ fw_initialize(const fko_srv_options_t * const opts)
     return 1;
 failed:
     have_ipt_chk_support = 0;
-    log_msg(LOG_ERR,"M06 firewall initialization not confirmed; state may be partially changed; inspect before retry");
+    log_msg(LOG_ERR,"iptables firewall initialization not confirmed; state may be partially changed; inspect before retry");
     return 0;
 }
 
@@ -1946,7 +1945,7 @@ struct expiry_snapshot {
     time_t earliest;
 };
 
-static int
+static enum expiry_status
 read_expiry_snapshot(char *listing, const struct fw_chain *chain, time_t now,
         const char *previous, struct expiry_snapshot *snapshot)
 {
@@ -1955,30 +1954,31 @@ read_expiry_snapshot(char *listing, const struct fw_chain *chain, time_t now,
     memset(snapshot, 0, sizeof(*snapshot));
     while (*line) {
         char *end = strchr(line, '\n'), *op, *name, *extra;
-        if (!end) return 0;
+        if (!end) return EXPIRY_INVALID_LIST;
         *end = '\0';
         if (iptables_token(&line, &op) != 1 || iptables_token(&line, &name) != 1 ||
-                strcmp(name, chain->to_chain)) return 0;
+                strcmp(name, chain->to_chain)) return EXPIRY_INVALID_LIST;
         if (!header) {
-            if (strcmp(op, "-N") || iptables_token(&line, &extra) != 0) return 0;
+            if (strcmp(op, "-N") || iptables_token(&line, &extra) != 0) return EXPIRY_INVALID_LIST;
             header = 1;
         } else {
-            if (strcmp(op, "-A") || !*line) return 0;
+            if (strcmp(op, "-A") || !*line) return EXPIRY_INVALID_LIST;
             if (strstr(line, EXPIRE_COMMENT_PREFIX)) {
                 struct iptables_rule rule;
                 char copy[EXPIRY_SPEC_BYTES];
                 unsigned int seconds;
                 size_t prefix = strlen(EXPIRE_COMMENT_PREFIX);
-                if (!iptables_format(copy, sizeof(copy), "%s", line) ||
-                        !iptables_parse_rule(copy, NULL, &rule)) return 0;
+                if (!iptables_format(copy, sizeof(copy), "%s", line))
+                    return EXPIRY_SPEC_TOO_LONG;
+                if (!iptables_parse_rule(copy, NULL, &rule)) return EXPIRY_INVALID_RULE;
                 if (!strncmp(rule.comment, EXPIRE_COMMENT_PREFIX, prefix) &&
                         !strcmp(rule.target, chain->target)) {
                     if (!iptables_number(rule.comment + prefix, UINT32_MAX, &seconds) ||
                             seconds == 0 || (time_t)seconds < 0 ||
-                            (uint64_t)(time_t)seconds != seconds) return 0;
+                            (uint64_t)(time_t)seconds != seconds) return EXPIRY_INVALID_RULE;
                     /* Identical rules have no distinguishable instance ID. */
-                    if (!strcmp(line, previous) || !strcmp(line, snapshot->candidate))
-                        return 0;
+                    if (!strcmp(line, previous)) return EXPIRY_STILL_PRESENT;
+                    if (!strcmp(line, snapshot->candidate)) return EXPIRY_DUPLICATE;
                     ++snapshot->count;
                     if ((time_t)seconds <= now && !snapshot->candidate[0])
                         strcpy(snapshot->candidate, line);
@@ -1989,29 +1989,34 @@ read_expiry_snapshot(char *listing, const struct fw_chain *chain, time_t now,
         }
         line = end + 1;
     }
-    return header;
+    return header ? EXPIRY_COMPLETE : EXPIRY_INVALID_LIST;
 }
 
-static int
+static enum expiry_status
 expire_chain(const fko_srv_options_t *opts, struct fw_chain *chain, time_t now)
 {
     char previous[EXPIRY_SPEC_BYTES] = "";
     char *listing = malloc(EXPIRY_LIST_BYTES);
-    int complete = 0, delete_succeeded = 0;
-    if (!listing) return 0;
+    enum expiry_status status;
+    int delete_succeeded = 0;
+    if (!listing) return EXPIRY_NO_MEMORY;
     for (unsigned int writes = 0; ; ++writes) {
         struct expiry_snapshot snapshot;
         char *argv[64] = {opts->fw_config->fw_command, "-w", "10",
             "-t", chain->table, "-S", chain->to_chain, NULL};
-        if (!run_expiry_command(argv, listing, EXPIRY_LIST_BYTES, EXPIRY_COMMAND_MS) ||
-                !read_expiry_snapshot(listing, chain, now, previous, &snapshot)) break;
+        if (!run_expiry_command(argv, listing, EXPIRY_LIST_BYTES, EXPIRY_COMMAND_MS)) {
+            status = EXPIRY_LIST_UNAVAILABLE;
+            break;
+        }
+        status = read_expiry_snapshot(listing, chain, now, previous, &snapshot);
+        if (status != EXPIRY_COMPLETE) break;
         if (delete_succeeded)
             log_msg(LOG_INFO, "Removed expired rule from %s/%s: %s",
                     chain->table, chain->to_chain, previous);
         if (!snapshot.candidate[0] || writes == EXPIRY_BATCH_LIMIT) {
             chain->active_rules = snapshot.count;
             chain->next_expire = snapshot.earliest;
-            complete = !snapshot.candidate[0];
+            if (snapshot.candidate[0]) status = EXPIRY_BATCH_PENDING;
             break;
         }
         strcpy(previous, snapshot.candidate);
@@ -2023,17 +2028,20 @@ expire_chain(const fko_srv_options_t *opts, struct fw_chain *chain, time_t now)
             if (argc + 1 >= sizeof(argv) / sizeof(argv[0])) break;
             argv[argc++] = token;
         }
-        if (rc != 0) break;
+        if (rc != 0) {
+            status = EXPIRY_INVALID_ARGS;
+            break;
+        }
         argv[argc] = NULL;
         delete_succeeded = run_expiry_command(argv, listing, EXPIRY_LIST_BYTES, EXPIRY_COMMAND_MS);
         if (!delete_succeeded)
-            log_msg(LOG_WARNING, "Checking outcome of expired rule removal in %s/%s",
+            log_msg(LOG_DEBUG, "Checking outcome of expired rule removal in %s/%s",
                     chain->table, chain->to_chain);
         /* Re-read after every attempt. A failed write followed by confirmed
          * absence is resolved. An unreadable chain or unchanged spec is not. */
     }
     free(listing);
-    return complete;
+    return status;
 }
 
 void
@@ -2046,9 +2054,24 @@ check_firewall_rules(const fko_srv_options_t * const opts, const int chk_rm_all)
         if (!chain->table[0] || !chain->to_chain[0]) continue;
         if (!chk_rm_all && !chain->expiry_retry &&
                 (chain->active_rules == 0 || chain->next_expire > now)) continue;
-        chain->expiry_retry = !expire_chain(opts, chain, now);
-        if (chain->expiry_retry)
-            log_msg(LOG_WARNING, "Expiration pending in %s/%s", chain->table, chain->to_chain);
+        enum expiry_status status = expire_chain(opts, chain, now);
+        if (status != EXPIRY_COMPLETE && status != chain->expiry_retry) {
+            static const char *const reason[] = {
+                [EXPIRY_BATCH_PENDING] = "batch limit reached",
+                [EXPIRY_NO_MEMORY] = "cannot allocate chain listing buffer",
+                [EXPIRY_LIST_UNAVAILABLE] = "could not obtain a complete chain listing",
+                [EXPIRY_INVALID_LIST] = "incomplete or malformed chain listing",
+                [EXPIRY_SPEC_TOO_LONG] = "marked rule exceeds the specification buffer",
+                [EXPIRY_INVALID_RULE] = "invalid marked rule or expiration timestamp",
+                [EXPIRY_DUPLICATE] = "duplicate expired rule specification",
+                [EXPIRY_STILL_PRESENT] = "rule still present after removal attempt",
+                [EXPIRY_INVALID_ARGS] = "cannot build exact removal arguments"
+            };
+            log_msg(status == EXPIRY_BATCH_PENDING ? LOG_DEBUG : LOG_WARNING,
+                    "Expiration pending in %s/%s: %s", chain->table, chain->to_chain,
+                    reason[status]);
+        }
+        chain->expiry_retry = status;
     }
 }
 
