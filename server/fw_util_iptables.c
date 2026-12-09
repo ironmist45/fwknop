@@ -1310,8 +1310,11 @@ fw_initialize(const fko_srv_options_t * const opts)
         if(iptables_probe(opts,0) != IPTABLES_CAP_SUPPORTED) goto failed;
         have_ipt_chk_support = 1;
     }
-    if(strncasecmp(opts->config[CONF_ENABLE_IPT_COMMENT_CHECK],"Y",1) == 0 &&
-            iptables_probe(opts,1) != IPTABLES_CAP_SUPPORTED) goto failed;
+    if(strncasecmp(opts->config[CONF_ENABLE_IPT_COMMENT_CHECK],"Y",1) == 0)
+    {
+        if(iptables_probe(opts,1) != IPTABLES_CAP_SUPPORTED) goto failed;
+        log_msg(LOG_INFO, "iptables 'comment' match is available");
+    }
     if(strncasecmp(opts->config[CONF_FLUSH_IPT_AT_INIT],"Y",1) == 0)
     {
 #if USE_LIBNETFILTER_QUEUE
