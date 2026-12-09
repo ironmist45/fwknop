@@ -546,6 +546,7 @@ typedef struct cmd_cycle_list
       char    to_chain[MAX_CHAIN_NAME_LEN];
       int     rule_pos;
       int     active_rules;
+      int     expiry_retry;
       time_t  next_expire;
   };
 

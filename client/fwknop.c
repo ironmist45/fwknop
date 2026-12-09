@@ -34,6 +34,7 @@
 
 #include <sys/stat.h>
 #include <fcntl.h>
+#include "spa_request_format.h"
 
 
 /* prototypes
@@ -192,8 +193,11 @@ main(int argc, char **argv)
         /* Set the access message to a command that the server will
          * execute
         */
-        snprintf(access_buf, MAX_LINE_LEN, "%s%s%s",
-                options.allow_ip_str, ",", options.server_command);
+        if (!complete_format(access_buf, sizeof(access_buf), "%s,%s",
+                options.allow_ip_str, options.server_command)) {
+            log_msg(LOG_VERBOSITY_ERROR, "SPA command message exceeds capacity");
+            clean_exit(ctx, &options, key, &key_len, hmac_key, &hmac_key_len, EXIT_FAILURE);
+        }
     }
     else
     {
@@ -450,11 +454,11 @@ main(int argc, char **argv)
     res = send_spa_packet(ctx, &options);
     if(res < 0)
     {
-        log_msg(LOG_VERBOSITY_ERROR, "send_spa_packet: packet not sent.");
+        log_msg(LOG_VERBOSITY_ERROR, "send_spa_packet: complete local transmission not confirmed.");
         clean_exit(ctx, &options, key, &orig_key_len,
                 hmac_key, &hmac_key_len, EXIT_FAILURE);
     }
-    else
+    else if (res > 0)
     {
         log_msg(LOG_VERBOSITY_INFO, "send_spa_packet: bytes sent: %i", res);
     }
@@ -663,7 +667,7 @@ get_rand_port(fko_ctx_t ctx)
 static int
 set_access_buf(fko_ctx_t ctx, fko_cli_options_t *options, char *access_buf)
 {
-    char   *ndx = NULL, tmp_nat_port[MAX_PORT_STR_LEN+1] = {0};
+    char   *ndx = NULL;
     int     nat_port = 0;
 
     if(options->access_str[0] != 0x0)
@@ -671,6 +675,7 @@ set_access_buf(fko_ctx_t ctx, fko_cli_options_t *options, char *access_buf)
         if (options->nat_rand_port)
         {
             nat_port = get_rand_port(ctx);
+            if (nat_port < 1 || nat_port > MAX_PORT) return 0;
             options->nat_port = nat_port;
         }
         else if (options->nat_port)
@@ -693,14 +698,6 @@ set_access_buf(fko_ctx_t ctx, fko_cli_options_t *options, char *access_buf)
                 log_msg(LOG_VERBOSITY_ERROR, "[*] Expecting <proto>/<port> for -A arg.");
                 return 0;
             }
-            snprintf(access_buf, MAX_LINE_LEN, "%s%s",
-                    options->allow_ip_str, ",");
-
-            /* This adds in the protocol + '/' char
-            */
-            strlcat(access_buf, options->access_str,
-                    strlen(access_buf) + (ndx - options->access_str) + 2);
-
             if (strchr(ndx+1, '/') != NULL)
             {
                 log_msg(LOG_VERBOSITY_ERROR,
@@ -710,19 +707,19 @@ set_access_buf(fko_ctx_t ctx, fko_cli_options_t *options, char *access_buf)
 
             /* Now add the NAT port
             */
-            snprintf(tmp_nat_port, MAX_PORT_STR_LEN+1, "%d", nat_port);
-            strlcat(access_buf, tmp_nat_port,
-                    strlen(access_buf)+MAX_PORT_STR_LEN+1);
+            return complete_format(access_buf, MAX_LINE_LEN, "%s,%.*s/%d",
+                    options->allow_ip_str, (int)(ndx - options->access_str),
+                    options->access_str, nat_port);
         }
         else
         {
-            snprintf(access_buf, MAX_LINE_LEN, "%s%s%s",
+            return complete_format(access_buf, MAX_LINE_LEN, "%s%s%s",
                     options->allow_ip_str, ",", options->access_str);
         }
     }
     else
     {
-        snprintf(access_buf, MAX_LINE_LEN, "%s%s%s",
+        return complete_format(access_buf, MAX_LINE_LEN, "%s%s%s",
                 options->allow_ip_str, ",", "none/0");
     }
     return 1;
@@ -737,9 +734,9 @@ set_nat_access(fko_ctx_t ctx, fko_cli_options_t *options, const char * const acc
     char                tmp_nat_port[MAX_LINE_LEN] = {0};
     char                tmp_access_port[MAX_PORT_STR_LEN+1] = {0}, *ndx = NULL;
     int                 access_port = 0, i = 0, is_err = 0, hostlen = 0;
-    struct addrinfo     hints;
+    char destination[sizeof(options->nat_access_str)];
 
-    memset(&hints, 0 , sizeof(hints));
+    memcpy(destination, options->nat_access_str, sizeof(destination));
 
     ndx = strchr(options->access_str, '/');
     if(ndx == NULL)
@@ -755,6 +752,8 @@ set_nat_access(fko_ctx_t ctx, fko_cli_options_t *options, const char * const acc
         ndx++;
         i++;
     }
+    if (isdigit((unsigned char)*ndx))
+        return FKO_ERROR_INVALID_DATA;
     tmp_access_port[i] = '\0';
 
     access_port = strtol_wrapper(tmp_access_port, 1,
@@ -766,24 +765,25 @@ set_nat_access(fko_ctx_t ctx, fko_cli_options_t *options, const char * const acc
         return FKO_ERROR_INVALID_DATA;
     }
 
-    if (options->nat_local && options->nat_access_str[0] == 0x0)
+    if (options->nat_local && destination[0] == 0x0)
     {
-        snprintf(nat_access_buf, MAX_LINE_LEN, NAT_ACCESS_STR_TEMPLATE,
-            options->spa_server_str, access_port);
+        if (!complete_format(nat_access_buf, sizeof(nat_access_buf), NAT_ACCESS_STR_TEMPLATE,
+                    options->spa_server_str, access_port))
+                return FKO_ERROR_INVALID_DATA;
     }
 
-    if (nat_access_buf[0] == 0x0 && options->nat_access_str[0] != 0x0)
+    if (nat_access_buf[0] == 0x0 && destination[0] != 0x0)
     {
         /* Force the ':' (if any) to a ','
         */
-        ndx = strchr(options->nat_access_str, ':');
+        ndx = strchr(destination, ':');
         if (ndx != NULL)
             *ndx = ',';
 
-        ndx = strchr(options->nat_access_str, ',');
+        ndx = strchr(destination, ',');
         if (ndx != NULL)
         {
-            hostlen = ndx - options->nat_access_str; //len of host, up til either comma or null
+            hostlen = ndx - destination; //len of host, up til either comma or null
             *ndx = 0;
 
             ndx++;
@@ -793,7 +793,7 @@ set_nat_access(fko_ctx_t ctx, fko_cli_options_t *options, const char * const acc
 
             {
                 tmp_nat_port[i] = *ndx;
-                if ((i > MAX_PORT_STR_LEN) || (!isdigit((int)(unsigned char)*ndx)))
+                if ((i >= MAX_PORT_STR_LEN) || (!isdigit((int)(unsigned char)*ndx)))
                 {
                     log_msg(LOG_VERBOSITY_ERROR, "[*] Invalid port value in -N arg.");
                     return FKO_ERROR_INVALID_DATA;
@@ -810,7 +810,7 @@ set_nat_access(fko_ctx_t ctx, fko_cli_options_t *options, const char * const acc
                 return FKO_ERROR_INVALID_DATA;
             }
         } else {
-            hostlen = strlen(options->nat_access_str);
+            hostlen = strlen(destination);
         }
 
         if ((access_port < 1) | (access_port > 65535))
@@ -820,15 +820,16 @@ set_nat_access(fko_ctx_t ctx, fko_cli_options_t *options, const char * const acc
         }
 
 
-        if (is_valid_ipv4_addr(options->nat_access_str, hostlen) || is_valid_hostname(options->nat_access_str, hostlen))
+        if (hostlen > 0 && (is_valid_ipv4_addr(destination, hostlen) || is_valid_hostname(destination, hostlen)))
         {
-            snprintf(nat_access_buf, MAX_LINE_LEN, NAT_ACCESS_STR_TEMPLATE,
-                options->nat_access_str, access_port);
+            if (!complete_format(nat_access_buf, sizeof(nat_access_buf), NAT_ACCESS_STR_TEMPLATE,
+                    destination, access_port))
+                return FKO_ERROR_INVALID_DATA;
         }
         else
         {
             log_msg(LOG_VERBOSITY_ERROR, "[*] Invalid NAT destination '%s' for -N arg.",
-                options->nat_access_str);
+                destination);
             return FKO_ERROR_INVALID_DATA;
         }
     }

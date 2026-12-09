@@ -1,0 +1,1257 @@
+path	git_mode	git_blob_at_69975dc6	status_vs_git	status_vs_previous_lab	purpose
+.github/workflows/build-bionic.yml	100644	5bc7c13df3eeb864f147f9857b8c8626573821e9	unchanged	unchanged	автоматизация
+.gitignore	100644	dda59d1ced57b22a265a0934a2d3953631b8fe1a	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+AUTHORS	100644	f0173ce3e9cda2cef74673baf6eb190ca7b77642	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+COPYING	100644	623b6258a134210f0b0ada106fdaab7f0370d9c5	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+CREDITS	100644	2980a526000f464a404b6f9ee1d7528a6660e85e	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+ChangeLog	100644	02d33e08de902e41595244cf7ec85ce7c4b2fdff	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+Doxyfile	100644	7f4158cb2cef93282acc9fc74e4b4aed5436aacb	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+INSTALL	100644	6cc96d69c4dab3b3065712a185fdf6ef5457c1db	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+Makefile.am	100644	be89241ffed7a09e8ec5f8b6997776e0a9e59407	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+NEWS	100644	ec363311ea238af6864d5915e57c79165fde9641	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+README	120000	42061c01a1c70097d1e4579f29a5adf40abdec95	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+README.md	100644	c4c87b06e7cb06afcb67a2e18e0b9a15299bf40a	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+VERSION	100644	bc02b8685c144a688583025b3094bc005d49ae07	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+android/Application.mk	100644	7005f42f04508a1c3a32c98652d0f04ffbcfba1c	unchanged	unchanged	порт Android
+android/COPYING	100644	20d40b6bceca3a6c0237d7455ebf1820aeff3680	unchanged	unchanged	порт Android
+android/README	100644	bdb523c82b9b469825f65b96ea0ed51b9ee11a29	unchanged	unchanged	порт Android
+android/README.DEPRECATED	100644	c716cb5b412d755f758422b10567b9d46c62eaef	unchanged	unchanged	порт Android
+android/project/AndroidManifest.xml	100644	5253e2cd7571db7216e7a6dbdb51237e204b772b	unchanged	unchanged	порт Android
+android/project/ant.properties	100644	d164c172e9781afd47d2875e272a04b075b0ecf6	unchanged	unchanged	порт Android
+android/project/build.xml	100644	b35ad1200ee83d33deb5858800d4f036f4d896ef	unchanged	unchanged	порт Android
+android/project/custom_rules.xml	100644	223740aaed57b84faedb23f39b4e69b4270ff381	unchanged	unchanged	порт Android
+android/project/jni/Android.mk	100644	ad881ba6846d1f8b689160f0795d88904629df58	unchanged	unchanged	порт Android
+android/project/jni/config.h	100644	a005368e62000be241af83f56038e97399976bec	unchanged	unchanged	порт Android
+android/project/jni/fwknop/fwknop_client.c	100644	d97ec3375b7a897baa26baa41993400c8a15f857	unchanged	unchanged	порт Android
+android/project/jni/fwknop/fwknop_client.h	100644	8923ac5b414f7dd9a7c124c4abf8bc3d849763fa	unchanged	unchanged	порт Android
+android/project/jni/fwknop/get_libfko_header.sh	100755	52b9db48c23d8d0559a6c2917bde8aebaaf2b46e	unchanged	unchanged	порт Android
+android/project/jni/fwknop/send_spa_packet.c	100644	917c139e728da87e57a7c4fc551b82d7facdb4a4	unchanged	unchanged	порт Android
+android/project/jni/libfwknop/README	100644	b7bf4d48c09240a191ec95037491a7a8d30cde2b	unchanged	unchanged	порт Android
+android/project/jni/libfwknop/get_libfko_files.sh	100755	57bfce50c834114e53e3ab2961ae60b30711b006	unchanged	unchanged	порт Android
+android/project/jni/logutils.h	100644	7f5cf32271a0fe4de0fcfe8df0bb35531c0fdac1	unchanged	unchanged	порт Android
+android/project/nbproject/build-impl.xml	100644	28a9be06efc5a79b7a0eda811745fbb8ab78a730	unchanged	unchanged	порт Android
+android/project/nbproject/genfiles.properties	100644	49f5c969b57d37eaa32794bdf9b24e67e3ceb552	unchanged	unchanged	порт Android
+android/project/nbproject/private/config.properties	100644	e69de29bb2d1d6434b8b29ae775ad8c2e48c5391	unchanged	unchanged	порт Android
+android/project/nbproject/private/private.properties	100644	425e78133e4166d8b01f169de7e0c7450a0d231f	unchanged	unchanged	порт Android
+android/project/nbproject/private/private.xml	100644	c1f155a782bd6f432a8846f3d3b308ba6fa6856c	unchanged	unchanged	порт Android
+android/project/nbproject/project-4.1.2.properties	100644	431e54fe68cea8022e865e2823e7fbff7953cf16	unchanged	unchanged	порт Android
+android/project/nbproject/project.properties	100644	810c9c2b501a62e3293e68d15cbc1d87042368e5	unchanged	unchanged	порт Android
+android/project/nbproject/project.xml	100644	26e39197c6c0691701eeff69b954bb318f9c3e63	unchanged	unchanged	порт Android
+android/project/project.properties	100644	4ab125693c7c484a0252ee7eca9616e0f9b1ac67	unchanged	unchanged	порт Android
+android/project/res/drawable-hdpi/icon.png	100644	8074c4c571b8cd19e27f4ee5545df367420686d7	unchanged	unchanged	порт Android
+android/project/res/drawable-ldpi/icon.png	100644	1095584ec21f71cd0afc9e0993aa2209671b590c	unchanged	unchanged	порт Android
+android/project/res/drawable-mdpi/icon.png	100644	a07c69fa5a0f4da5d5efe96eea12a543154dbab6	unchanged	unchanged	порт Android
+android/project/res/drawable/lock_128x128.png	100644	44960d17d46ea6ad94828e61851707b5d62d3c6a	unchanged	unchanged	порт Android
+android/project/res/drawable/lock_32x32.png	100644	bad2e8ff6ef6d0fd657407fe474004a3bf200543	unchanged	unchanged	порт Android
+android/project/res/drawable/lock_64x64.png	100644	b80fbaa5d883eb3ff86d89971007a5325b903dc7	unchanged	unchanged	порт Android
+android/project/res/layout/main.xml	100644	d25a734ad155cd262ef0cfa48fa2fa1f2cce7365	unchanged	unchanged	порт Android
+android/project/res/values/strings.xml	100644	d532558e579489a3836a265e305c6404e5e5e8da	unchanged	unchanged	порт Android
+android/project/sdk.paths	100644	cf0b84691bb0da8365886eeb89cebaf9edefe129	unchanged	unchanged	порт Android
+android/project/src/com/max2idea/android/fwknop/Fwknop.java	100644	edf1ff2cc1931a1c8403b6a6ea32616a0e897449	unchanged	unchanged	порт Android
+autogen.sh	100755	b976d6daecdd699400ea1e88c9d20267de175459	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+ci/Dockerfile.bionic	100644	989d4178bf6dfd683d9ee9542fef64eceaab2baa	unchanged	unchanged	сборочная лаборатория
+ci/build-bionic.sh	100755	ad6c616d1305a6a709a08e0215b2f9f5e5a1f7e6	unchanged	unchanged	сборочная лаборатория
+client/Makefile.am	100644	c04b7c1fc3d4ae785f27af4a7697161a3c63c621	modified	unchanged	клиент SPA
+client/cmd_opts.h	100644	3cb7545373fbea951e2d5832ff0fa6455b2ba762	unchanged	unchanged	клиент SPA
+client/config_init.c	100644	435bac4b80d81f70489438d3494f1d5191ef8d26	unchanged	unchanged	клиент SPA
+client/config_init.h	100644	ee645614a074744cdefef9504f1634d7df2201f7	unchanged	unchanged	клиент SPA
+client/fwknop.8.in	100644	134ad134ff41e76cbbf490d659255ea780e3553c	unchanged	unchanged	клиент SPA
+client/fwknop.c	100644	bcd2c99f7af5a833a6e8f74b4daff9e2ef06ab0c	modified	unchanged	клиент SPA
+client/fwknop.h	100644	bfe597277309234e9e3a7f0787eeb0fb809a77a7	unchanged	unchanged	клиент SPA
+client/fwknop_common.h	100644	52134de79ba63ea59188a4aa49584c2719d3c348	unchanged	unchanged	клиент SPA
+client/fwknop_utests.c	100644	e20eb7e13a92a35613d61cd72b77bee3b0591940	unchanged	unchanged	клиент SPA
+client/getpasswd.c	100644	0b95c7fa6221cd615ab6aa99a58f7b92b266dff9	unchanged	unchanged	клиент SPA
+client/getpasswd.h	100644	59ec1d236ff1d792bed585537e16a6b48993022e	unchanged	unchanged	клиент SPA
+client/http_resolve_host.c	100644	a559d94d0535a5ba64cbdefd98189b061ccf3fad	unchanged	unchanged	клиент SPA
+client/log_msg.c	100644	e83b7b15543f92ab72d99397af06ff0c5afb2865	unchanged	unchanged	клиент SPA
+client/log_msg.h	100644	3dda16142487f29c6770dd9bae274fa4e953ff49	unchanged	unchanged	клиент SPA
+client/spa_comm.c	100644	aae4a97edffbd19372c4103e06c7bdc98fa252af	modified	unchanged	клиент SPA
+client/spa_comm.h	100644	4a0467cfa4fed66bbe17f46bc2a378f22c94333e	unchanged	unchanged	клиент SPA
+client/utils.c	100644	62921bdfde176c30a624597f8c056b4b14408771	unchanged	unchanged	клиент SPA
+client/utils.h	100644	d685b358293565dcdaa0e787c8c5b7f81d73f598	unchanged	unchanged	клиент SPA
+common/Makefile.am	100644	55d8d76b65001cb0c60459e73bb0161a0eb675c1	unchanged	unchanged	общий код
+common/common.h	100644	54ef0b82efbf3e6ed9a87f2728e0ac00641f01c3	unchanged	unchanged	общий код
+common/cunit_common.c	100644	3c05b027c774a895c4fe5885e84ab7d27a52d9b8	unchanged	unchanged	общий код
+common/cunit_common.h	100644	b11e950683d85cfb22f7a56f53192f22e0515416	unchanged	unchanged	общий код
+common/fko_util.c	100644	530bb8fa39aa3a452473fd1003f85317f1e7b540	unchanged	unchanged	общий код
+common/fko_util.h	100644	67ba494024a42e7db7bbcbcc8360b10c706df3b3	unchanged	unchanged	общий код
+common/netinet_common.h	100644	c761cb45d1224e23641bf4e7d06aa0b45d739033	unchanged	unchanged	общий код
+common/strlcat.c	100644	d021020cc7f70220c3c9bdc8666c4f736d9895e0	unchanged	unchanged	общий код
+common/strlcpy.c	100644	0b38ede0d395e50d2cf55d706d466145d9832b02	unchanged	unchanged	общий код
+configure.ac	100644	009c3429ca163b12e030f1c3602c79a6d779d1f6	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+debian/README.Debian	100644	903107d4f34393fb1f672f364a30ebee5043ef62	unchanged	unchanged	сборка Debian и quilt
+debian/changelog	100644	238012ed1507ea50f1ce8e1feedb523b10c0f7d2	unchanged	unchanged	сборка Debian и quilt
+debian/compat	100644	f599e28b8ab0d8c9c57a486c89c4a5132dcbd3b2	unchanged	unchanged	сборка Debian и quilt
+debian/control	100644	c731d19d18b217432c1f79947e14cadd2d420869	unchanged	unchanged	сборка Debian и quilt
+debian/copyright	100644	d56d8380a3142f5241ca19f566bba420b2451e06	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-client.dirs	100644	e77248175524d9f63749c2d6ca67159eeb4aa635	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-client.install	100644	3687eda30f6689c8c001eb6fa9ad73bdd48d50a6	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-client.manpages	100644	cd835fca9ca4bdef23cd24f525977ca77525e0a9	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-server.default	100644	e83c17faf767655c9da787d330f15287c8d8fa2e	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-server.dirs	100644	8bb2da2e29ca5f88e908df664b412c210239a1fa	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-server.docs	100644	e845566c06f9bf557d35e8292c37cf05d97a9769	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-server.init	100755	264b8958866b9ac2a1f5e7aaab0741cd05f36971	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-server.install	100644	0bcfb629e68dd5bea55ca3c375e3fe5b59dbadd2	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-server.lintian-overrides	100644	3eec74519caf41deebe0412e3f30c081cad905f1	unchanged	unchanged	сборка Debian и quilt
+debian/fwknop-server.manpages	100644	46435a3a57a05520a14f26c6deadce8d0961fa2a	unchanged	unchanged	сборка Debian и quilt
+debian/libfko-doc.doc-base	100644	72c7833cc32b63d5f37c8eedbc025fcc854415e2	unchanged	unchanged	сборка Debian и quilt
+debian/libfko-doc.docs	100644	3ff05c9fce93fb142aff64896401f7b9c221d3d8	unchanged	unchanged	сборка Debian и quilt
+debian/libfko3-dev.dirs	100644	234d481a6ccfa20953a65f5ecb5ad39fb78760de	unchanged	unchanged	сборка Debian и quilt
+debian/libfko3-dev.install	100644	9266910ba98b1da057beaae48aedac660ee300c0	unchanged	unchanged	сборка Debian и quilt
+debian/libfko3.dirs	100644	68457717bd8efb8ba6291fca9d862dd5eb0d3b1e	unchanged	unchanged	сборка Debian и quilt
+debian/libfko3.install	100644	3cf801d0181a60827ee65c0d719243ca801d5b72	unchanged	unchanged	сборка Debian и quilt
+debian/libfko3.symbols	100644	8c39e42f747ef05f0b6bc51d1abe7f7c11106ac3	unchanged	unchanged	сборка Debian и quilt
+debian/patches/0001-fix-autoconf-2.69-empty-as-if.patch	100644	50452b59099189441b9a216d6e6ffdc67c6413dd	unchanged	unchanged	сборка Debian и quilt
+debian/patches/0002-fix-rijndael-signed-left-shift.patch	100644	4bd3ae5e277a93f3a944c7a6a91cc67264cc8eb0	unchanged	unchanged	сборка Debian и quilt
+debian/patches/0003-fix-base64-signed-left-shift.patch	100644	8cf174798bf6352230e1746ed01a36def1436a09	unchanged	unchanged	сборка Debian и quilt
+debian/patches/0004-fix-cunit-library-build-dependency.patch	100644	7004a3868781e9ae71f102089a60cb9b98d23951	unchanged	unchanged	сборка Debian и quilt
+debian/patches/series	100644	25c2610a7e0d224b3ec5e50beaa2fee9bd783c12	unchanged	unchanged	сборка Debian и quilt
+debian/rules	100755	2247cbb1facbb952685b32a79a37baf5e10f1c47	unchanged	unchanged	сборка Debian и quilt
+debian/source/format	100644	163aaf8d82b6c54f23c45f32895dbdfdcc27b047	unchanged	unchanged	сборка Debian и quilt
+debian/upstream/signing-key.asc	100644	bb89cd3ecf9d8d8f25c42a20c86cc595e4fd3d11	unchanged	unchanged	сборка Debian и quilt
+doc/Makefile.am	100644	b2c6d884c804b882fdda2acc376d18a010214f56	unchanged	unchanged	руководства и сборка документации
+doc/README	100644	26358cb0819ca4e4da991b2e17a20b422a2a00be	unchanged	unchanged	руководства и сборка документации
+doc/fwknop.man.asciidoc	100644	8df71418a44b98374888290cfb5ba4bdcfb2b366	unchanged	unchanged	руководства и сборка документации
+doc/fwknopd.man.asciidoc	100644	c906f1afd482495cf58a282037e29488a86b0d70	unchanged	unchanged	руководства и сборка документации
+doc/gpl-2.0.texi	100644	baca785b91c76a0a8528667c1bab164d2310f29e	unchanged	unchanged	руководства и сборка документации
+doc/images/SPA_AWS_network_setup.png	100644	7739e3e2fca70fe16eb1eb9ea781ae129e2d3fba	unchanged	unchanged	руководства и сборка документации
+doc/images/SPA_basic.png	100644	e22686808e91adc10f1169c6eda15df67f0f75c5	unchanged	unchanged	руководства и сборка документации
+doc/images/fwknop-gui-OSX.png	100644	f1e310e56d5cab02c889f385dcb6534c031fb5ca	unchanged	unchanged	руководства и сборка документации
+doc/libfko.texi	100644	f8db8eee1f4278af208a8772faed829663e8c938	unchanged	unchanged	руководства и сборка документации
+docs/bionic/ACCEPTANCE.md	100644	9937e63c74aac83457cd9911212ecf45abbf2989	unchanged	unchanged	материалы проекта
+docs/bionic/AUDIT.md	100644	f840b4540babc7fe7cfaf6e622cb23d6d033c4c4	unchanged	unchanged	материалы проекта
+docs/bionic/BUILD.md	100644	af1077985da744000ef1fcae6fa021b309e5d7e2	unchanged	unchanged	материалы проекта
+docs/bionic/COMPATIBILITY.md	100644	8c93c0d7617b2d98615eda299da9e5ce9555889d	unchanged	unchanged	материалы проекта
+docs/bionic/DEPLOYMENT.md	100644	b7413d15730331c7d2ffee55dfad6331fbd23272	unchanged	unchanged	материалы проекта
+docs/bionic/KNOWN-ISSUES.md	100644	2512aef0dff5446e61cd67bbcc42113424b531a2	unchanged	unchanged	материалы проекта
+docs/bionic/M07-P02.2-K13.md	100644	e87e3d4c2b8dbcd5ee9ec388682f43cc85c0ff8d	unchanged	unchanged	материалы проекта
+docs/bionic/PROVENANCE.md	100644	04eb116de1794b91d8f660ea68ba7c55ff3c9404	unchanged	unchanged	материалы проекта
+docs/bionic/ROLLBACK.md	100644	0941147b1e865777e06896c1feb716d3cfe78add	unchanged	unchanged	материалы проекта
+erlang/LICENSE	100644	7bcf85d027538ab6d886db47479e835987e5c91c	unchanged	unchanged	привязка Erlang
+erlang/README.md	100644	3aadccb9e1dc8a1385c48f548f8c5ac7789afa1f	unchanged	unchanged	привязка Erlang
+erlang/rebar.config	100644	dbd12f5fd58545230cbdaf11bd6b08d4557adef4	unchanged	unchanged	привязка Erlang
+erlang/src/fwknop.app.src	100644	2dd203b46fda43d20e3f3fb7eada84f9903b0169	unchanged	unchanged	привязка Erlang
+erlang/src/fwknop.erl	100644	b1a9b0c1c25a254faeba1ff5b0bd01095670f210	unchanged	unchanged	привязка Erlang
+erlang/src/fwknop_tests.erl	100644	7189b8542cbd2c8b326882f165db0cc08ec17b1f	unchanged	unchanged	привязка Erlang
+erlang/src/server.erl	100644	585a8f61389091dc8e83aaff7f9f204d57c0b98f	unchanged	unchanged	привязка Erlang
+extras/apparmor/configure_args.sh	100755	062b07cdd6af72b043969ce566d44dd5bce77d65	unchanged	unchanged	дополнительные интеграции
+extras/apparmor/usr.sbin.fwknopd	100644	af6731036cf486bd8ae41876693f135212973037	unchanged	unchanged	дополнительные интеграции
+extras/clang/scan-build.sh	100755	29e36cb13aac6413fd2d409ad57aab5280ce2730	unchanged	unchanged	дополнительные интеграции
+extras/console-qr/console-qr.sh	100755	7c7dfbaa7fe6555f6f25178c1a97c4087870319d	unchanged	unchanged	дополнительные интеграции
+extras/coverity/coverity_scan.sh	100755	b248e71da2ef926fa6d04102a038742a75d1acc3	unchanged	unchanged	дополнительные интеграции
+extras/fwknop-launcher/fwknop-launcher-lsof.pl	100755	bdc40278b32f4388db8f2b1d0100dc5f489b746a	unchanged	unchanged	дополнительные интеграции
+extras/fwknop-launcher/fwknop-launcher.conf	100644	d295dbaca04232ca96a68f6792cdfcea78b11d6f	unchanged	unchanged	дополнительные интеграции
+extras/fwknop.init.debian	100644	264b8958866b9ac2a1f5e7aaab0741cd05f36971	unchanged	unchanged	дополнительные интеграции
+extras/fwknop.init.openwrt	100755	0125e5d20843f4954c9579d24d410add2c89e20f	unchanged	unchanged	дополнительные интеграции
+extras/fwknop.init.redhat	100755	ff1d8187a318dd6023b3444e3abf6883cb232739	unchanged	unchanged	дополнительные интеграции
+extras/myip/myip.c	100644	84ba0d9b85c3904eb0554a3c540bdd88f0b9edb2	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.3/Makefile	100644	a5a5f9b58e5f4bc35da3bdd3a88e878eda8e3244	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.3/distinfo	100644	cd068ab6f968f520e70f108e1af2c1cc5599cb77	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.3/patches/patch-lib_fko_decode_c	100644	640a7fee09ab0e95300fc4b1fc3d7b98b3cdf8e2	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.3/patches/patch-server_replay_cache_c	100644	04e1a0cab95de880eed13ae5fb942b42704ab87e	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.4/Makefile	100644	f2964f5e93acda81abe890fdc20471b447407fd3	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.4/distinfo	100644	029e91ec2fd0b1f62772d43480afbc08779d8cdf	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.4/pkg/DESCR	100644	7c22734b092d959a3b8e26f0d1199e6c694b5c02	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.4/pkg/PFRAG.shared	100644	ad3ce292c3886a520e920bf4cbad61edc7a19974	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.4/pkg/PLIST	100644	64fd1f97d0e96caee99464f786a72a81e3e90889	unchanged	unchanged	дополнительные интеграции
+extras/openbsd/fwknop-2.0.4/pkg/fwknopd.rc	100644	121d4050f7bc733718345d01a3aa9a979e9c44e5	unchanged	unchanged	дополнительные интеграции
+extras/openwrt/README.openwrt	100644	8478c86206cfb87aff48237fc690e1fba1d2c2e3	unchanged	unchanged	дополнительные интеграции
+extras/openwrt/package/fwknop/Makefile	100644	22dc5a200217f715aab04b273f7b94fb88929c8d	unchanged	unchanged	дополнительные интеграции
+extras/openwrt/package/fwknop/files/fwknopd.init	100644	0125e5d20843f4954c9579d24d410add2c89e20f	unchanged	unchanged	дополнительные интеграции
+extras/openwrt/package/gpgme/Makefile	100644	667a9055c808a00a3b8568f4d7219c3a38ad63ba	unchanged	unchanged	дополнительные интеграции
+extras/patches/libfiu_add_pthreads.patch	100644	b04f7b39c6628f82af3a3d8b3fa254c3679b64f2	unchanged	unchanged	дополнительные интеграции
+extras/ramdisk/ramdisk-create-osx.sh	100755	546a5871820b2f00fc223558d2d5da77b7f4794a	unchanged	unchanged	дополнительные интеграции
+extras/ramdisk/ramdisk-create.sh	100755	d4eaef233b5625eb8251e2889558f86397ea50e1	unchanged	unchanged	дополнительные интеграции
+extras/sanitizer/asan-build.sh	100755	41f42b6ee2c63cef042eef9f54d884c79b16ca94	unchanged	unchanged	дополнительные интеграции
+extras/sanitizer/ubsan-build.sh	100755	4cfbe94ceb3244b8eb8ca011e5ad887e033a0dd6	unchanged	unchanged	дополнительные интеграции
+extras/spa-entropy/spa-entropy.pl	100755	d9356ebcb1147c3431bd1eb5c2e2b1e5c0af12f3	unchanged	unchanged	дополнительные интеграции
+extras/systemd/fwknopd.service	100644	27224f08c4dc7ebae11f50f9675b518041bb6ed2	unchanged	unchanged	дополнительные интеграции
+extras/systemd/fwknopd.tmpfiles.conf	100644	b7cb3856b056ad30e6637f658e9876cbb3654fc5	unchanged	unchanged	дополнительные интеграции
+extras/upstart/fwknop.conf	100644	ffa2df11be27d531f979b856c3342e464be23876	unchanged	unchanged	дополнительные интеграции
+fwknop.spec	100644	745715fb62cbee2584fc7dccd2c04cb129692c07	unchanged	unchanged	лицензия, метаданные или сборка верхнего уровня
+iphone/COPYING	100755	44940e10c839dd1ffb1ba328c4c12f9aab0c9aab	unchanged	unchanged	порт iOS
+iphone/Classes/FwknopController.h	100755	f4a03c55b24d1e75866b01193c9ab99280304f1d	unchanged	unchanged	порт iOS
+iphone/Classes/FwknopController.m	100755	4fdb6d6c7cc42d6c30f61b56ae6d2e5a7b830081	unchanged	unchanged	порт iOS
+iphone/Classes/MyAppDelegate.h	100755	67ce34ed87315617d02e3416c3c16f7070a509eb	unchanged	unchanged	порт iOS
+iphone/Classes/MyAppDelegate.m	100755	8bdb5e89545e838318a8b7a997da3c2b2a038aea	unchanged	unchanged	порт iOS
+iphone/Classes/bridge_fwknop.c	100644	7cf473ae12800bffc2cad842b49d0250e08a1960	unchanged	unchanged	порт iOS
+iphone/Classes/bridge_fwknop.h	100644	d790956c00ab2c5c24338df202045f276f0e8c7e	unchanged	unchanged	порт iOS
+iphone/Classes/config.h	100644	61beea023df117631364ca5d35c57c9894dbc0a4	unchanged	unchanged	порт iOS
+iphone/Classes/fwknop/fwknop_client.c	100644	dd6cc3bf36961a4e8ac96f77f82e89fb19361445	unchanged	unchanged	порт iOS
+iphone/Classes/fwknop/fwknop_client.h	100644	b09a9f8734d7870d83ddace99be292312ffb8aa8	unchanged	unchanged	порт iOS
+iphone/Classes/fwknop/send_spa_packet.c	100644	3561412a5755829a8cc39ed9a31f35312667a0e8	unchanged	unchanged	порт iOS
+iphone/Classes/libfwknop/README	100644	8bf17bab9b7574b1cbcaad0747d8c8b60aeb62e3	unchanged	unchanged	порт iOS
+iphone/Classes/libfwknop/config.h	100644	7dc44829bb380d2ac2dbc17008457766a1d412b7	unchanged	unchanged	порт iOS
+iphone/Classes/libfwknop/fko_common.b	100644	8e389c4292530ee1085f02bce1c0afdc784763bf	unchanged	unchanged	порт iOS
+iphone/Classes/libfwknop/get_libfko_files.sh	100755	b23c3b23ede805675d1994040f37a99cade393d5	unchanged	unchanged	порт iOS
+iphone/Classes/logutils.h	100644	697512256b41410ed901c43de9802246005d7077	unchanged	unchanged	порт iOS
+iphone/Fwknop.pch	100755	b3b8905c6bfbeb79dfd44033057d009464891a63	unchanged	unchanged	порт iOS
+iphone/Fwknop.xcodeproj/dev.mode1v3	100644	ed8b977aae64ef73b1b9818f6e08af4af129c0ed	unchanged	unchanged	порт iOS
+iphone/Fwknop.xcodeproj/dev.pbxuser	100644	c6414a9f03d2b48d2ca46bf6c2d8c6b685b6d099	unchanged	unchanged	порт iOS
+iphone/Fwknop.xcodeproj/project.pbxproj	100755	9de69021c530d7b0bbda43a8322e3ed29009addd	unchanged	unchanged	порт iOS
+iphone/Info.plist	100755	78349709706b970996ae774c079b655b67e34209	unchanged	unchanged	порт iOS
+iphone/README	100755	c77ff6034f26049f24d01bbd1714d89a00723788	unchanged	unchanged	порт iOS
+iphone/lock_57x57.png	100644	4cedc1422f036e7e57908c04424302813b362b57	unchanged	unchanged	порт iOS
+iphone/main.m	100755	2ace440378411118822e4eb8032af2dab8bc024f	unchanged	unchanged	порт iOS
+lib/Makefile.am	100644	2b36e232a7f9a0061854c4ba5752ea25fc32c972	unchanged	unchanged	libfko
+lib/base64.c	100644	0629179e4f8bfc4a2476cd961c123c6f7a5a7a99	unchanged	unchanged	libfko
+lib/base64.h	100644	d08224051381bd8467ea99ba9376ce6c2079d3e2	unchanged	unchanged	libfko
+lib/cipher_funcs.c	100644	c34dc3b68516e0dd4d36684061173dc4b315d449	unchanged	unchanged	libfko
+lib/cipher_funcs.h	100644	c82bf852ba192dab99fb79406cbbf5b61209fe4e	unchanged	unchanged	libfko
+lib/digest.c	100644	e769bc14d4434d3a9b029e13d62da42eaaba3701	unchanged	unchanged	libfko
+lib/digest.h	100644	14f02f41485cbc8f9a05b14ac86026f2cd9c891a	unchanged	unchanged	libfko
+lib/fko.h	100644	c070fb373862e0a263e433a32e4b709872706e69	unchanged	unchanged	libfko
+lib/fko_client_timeout.c	100644	fd81b3d997cb7a62f39c2f5d7f7befc3eb868f75	unchanged	unchanged	libfko
+lib/fko_common.h	100644	10e85ba950e47a3954fe2f35048a91e765c78077	unchanged	unchanged	libfko
+lib/fko_context.h	100644	806a78748894a35d3db4dcb3ab126b216948d427	unchanged	unchanged	libfko
+lib/fko_decode.c	100644	2df447312e3e3e09bc85170360bbb1341b000cd7	unchanged	unchanged	libfko
+lib/fko_digest.c	100644	0c543e68bdfe522d9936e239d1754592b660dbaa	unchanged	unchanged	libfko
+lib/fko_encode.c	100644	9bdbde408e01b85d2ec8de9f6e65662f97e61f6c	unchanged	unchanged	libfko
+lib/fko_encryption.c	100644	e20191db2ff402bc24a89e7c6dfa5478d6c7b83e	unchanged	unchanged	libfko
+lib/fko_error.c	100644	420314a0908e4dddb8ce4812849cf47d6153afe3	unchanged	unchanged	libfko
+lib/fko_funcs.c	100644	ffb77e0844ccb76dfc771bbd2f58be53b8c6ba9c	unchanged	unchanged	libfko
+lib/fko_hmac.c	100644	b548d180ac82987e6d5da9e170fd4ef2d5eb3887	unchanged	unchanged	libfko
+lib/fko_limits.h	100644	5f02cc184872672c04716d2b41fe875e7c5da477	unchanged	unchanged	libfko
+lib/fko_message.c	100644	2faa70528422c7470f17d544acb1a1a4370e3325	unchanged	unchanged	libfko
+lib/fko_message.h	100644	f8b26fcf1bd9905fdb218e3f081d611a28ade52d	unchanged	unchanged	libfko
+lib/fko_nat_access.c	100644	1a75ae5217d30ee6cc9089a4f17f2c533b2d48dd	unchanged	unchanged	libfko
+lib/fko_rand_value.c	100644	fdbfa42295b9e6d15b9f5c2f88802b39dfc6ccb3	unchanged	unchanged	libfko
+lib/fko_server_auth.c	100644	d4d8c6e97c835a9c79a9dabc9ea16ba7465adec5	unchanged	unchanged	libfko
+lib/fko_state.h	100644	062b711296d6a61713d09f2c1e875765f2fe4243	unchanged	unchanged	libfko
+lib/fko_timestamp.c	100644	ee099c45441600bda727b11c6cc6c7ec1e3d8ce0	unchanged	unchanged	libfko
+lib/fko_user.c	100644	a92f099a5c100cfa9f5086e265b781f188a987e3	unchanged	unchanged	libfko
+lib/fko_user.h	100644	5e5e33cd840a17b2e1ee3339dfcf03d8932f0189	unchanged	unchanged	libfko
+lib/fko_utests.c	100644	707ae890aba740bb0b4a2352fda5fde0c8dab442	unchanged	unchanged	libfko
+lib/gpgme_funcs.c	100644	0591e30a6b711cb0039b36ebb441a4c7d6d9c6cf	unchanged	unchanged	libfko
+lib/gpgme_funcs.h	100644	8ab583d1b7a3b9fc5a35919183febd8b90c3d09f	unchanged	unchanged	libfko
+lib/hmac.c	100644	b087e8566ec2c22cc2409cc5d8d42acb8ed8986a	unchanged	unchanged	libfko
+lib/hmac.h	100644	580b667ea2b72e8ee2ef8e36403861dfb5c432c4	unchanged	unchanged	libfko
+lib/md5.c	100644	f8f864f7c2756c9b77d611d886dc0cd34675496b	unchanged	unchanged	libfko
+lib/md5.h	100644	526fb0c6d27b7eb8e48cded46a8544d710c6ee93	unchanged	unchanged	libfko
+lib/rijndael.c	100644	d8dda0489bf62ca3e080096750d5146bd4183c4c	unchanged	unchanged	libfko
+lib/rijndael.h	100644	81f8834319b05295d3255e5f081d5dd592e6fd71	unchanged	unchanged	libfko
+lib/sha1.c	100644	49549462b876dbd2292d017fba0c017059a526ba	unchanged	unchanged	libfko
+lib/sha1.h	100644	612f75a4b9b609fd621e707636a7a678ff5faa3c	unchanged	unchanged	libfko
+lib/sha2.c	100644	a00dfa5771a5fe5232998937b50bfc23cfe7e9be	unchanged	unchanged	libfko
+lib/sha2.h	100644	84f4e1ec0e2946de6039c7545a173cc109165fd1	unchanged	unchanged	libfko
+lib/sha3.c	100644	b4950092a871f076fa590231aec2d49e1b74b530	unchanged	unchanged	libfko
+lib/sha3.h	100644	02f64110e8dc501b5b813f76468e70d107c044f4	unchanged	unchanged	libfko
+m4/gpgme.m4	100644	b20962cec64ef0f5a95b2ad721b9eab20fd3aeb7	unchanged	unchanged	макросы сборки
+perl/FKO/Changes	100644	d7f5a0164e3951d09c454664f4318589778a939b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/FKO.xs	100644	d973c66825bffed80b85111d64a2aec9bd3482a9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/MANIFEST	100644	41030b9a9c63ee92448f8a8e7ca9125a55547073	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/Makefile.PL	100644	71ad692faa0ba2f3dec3ee8b3eb886370d31a084	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/README	100644	100e2a25535dd9aa70efe78230a8a6f730fad955	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/inc/Devel/CheckLib.pm	100644	3d5ae2b423ae2a0bbe1d61b198da6f6b423ca368	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/lib/FKO.pm	100644	6e79d71d901f4514827e7d894d6d09b9924351be	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/lib/FKO_Constants.pl	100644	377799c75d4a58c0b70a95eebaafa0e778ceb46f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/ppport.h	100644	a404d7cf8ca15733ac8c77d5454c28b04e02f7d4	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/t/00_init.t	100644	7aa8baf875daad483836afc501c87235132d0125	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/t/01_constants.t	100644	b2c81c8b2f60393f43f071281e077df8fc6b13b3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/t/02_functions.t	100644	277345cb4f1b7c20cabfc3427032f5b07a64d83b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/t/03_errors.t	100644	098b95ecab7632d709c123b78d42f044ec3e3c7a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/t/04_fuzzing.t	100644	231efd988333e0427e0a1f2717d91b5bcffad823	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/t/fuzzing_spa_packets	100644	df51e5de65c1d22e46a16223d4ef970454da9cf5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/FKO/typemap	100644	7eb114524865c7f6703f02b657a129122043d313	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/CREDITS	100644	19716f847e42c0dd8466e5b59d330f6520eab062	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/ChangeLog	100644	9644ed4d8fdaff69d8aeae0bb7bef95a6d045c88	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/ChangeLog.svn	100644	3f85efc1ce2bc07df68cb23d3ee7576a718cde59	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/INSTALL	100644	4d466cafacc0161cd71a3d1a60a6bdbd33213449	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/LICENSE	100644	2b7b643ff4e66ebf325e18753e8ff59042d3e953	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/Makefile	100644	e0f2731cc6914aa2533ce6b493b2ec5b7b54152c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/README	100644	27ab50d54850fe93d77bbfe62e6dd782665708a2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/README.ACCESS	100644	b9d282533cb8414490b3aa1b38a4b348bed394f9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/README.GPG	100644	9b0e5670f20ea7d5a8e4b61778eb1adb077df1a9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/README.PK	100644	0b4ce8e54d8815f1fbd5c55be27df37c938811c2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/README.RPM	100644	f109ffbe4a7c6d83535f7c255cd006cf2f25f0e9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/TODO	100644	c276235f4c35cd34695a74d6c2ed1602b8e86193	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/VERSION	100644	1fe2d3795b6b25b735184f2caf0f5574c05d0471	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/access.conf	100644	7edefdd4a84ad1884eaa46eac88b7497b575a7e0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/bump_version.pl	100755	211e3c264670b94e7ae8705ccb474cf747ee3425	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/chainmgr_test.pl	100755	00b3b99786851c186e87374966f0dfc4ea2c92bc	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/config_vars.conf	100644	8a52758a66800e70e21d78fea20c1c6a6a1f247f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/config_vars.pl	100755	df0e9929f2dfb95a2efd8b7d2b73025a3e252ea3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/Build.PL	100644	0b1c072578667262a4670744c372f9f1c83b3b90	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/Changes	100644	8ac77898dc5f47d6c0aa6e41fb932a93ba21ec09	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/Generate.pm	100644	cb0e98d58ddfeeb339ed7b9358bdd26314c248e5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/INSTALL	100644	66d6aec76becdc1325b74c98a2c13120176479b8	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/MANIFEST	100644	2fa3cb139856eac36ec7760414e42afe223de5fa	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/MANIFEST.SKIP	100644	9d2db5ee048dc23b5379b4753d51f1b9e68d1343	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/META.yml	100644	130500937b36a92efcf500774e33794aa6a978f8	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/Makefile.PL	100644	ebaf8aeb4c68e7f256f5ebe5a8a6e376a7eb9e9a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/MethodMaker.xs	100644	47fff00cc0530d4f939c1d91d8a07b2049859653	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/README	100644	5d4de19e88d237e98f0aac7e01cbe449d3ddbf07	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/SIGNATURE	100644	9b01afc325b124d0fac445e9847b24fd01132ba0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/TODO	100644	0106b1f6cbf9ae252e81f963b6f39123e82522fa	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/VERSION	100644	6a5fe6e89778b044172bb8579bfef16a6c5b3fdb	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/benchmark/lexical.pl	100644	14916a986b29b563afc26f233585605ce345ea54	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/cmmg.pl	100755	e768bfb5a3ba7b0f81044ab23024102294f02059	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/components/CommonMethods.pm	100644	4ab6e4e8a53886e1aaca8f01a304033fb399fadc	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/components/array.m	100644	1253bbe2ac37f6cfccd934b09474afa54fe0faa7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/components/hash.m	100644	ee51a079821c49d0042fc00de512bd02a492e5fd	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/components/scalar.m	100644	99c29826a4b41bc1a70c658603197671ded96c02	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/configure	100755	5ea2ac2ac2c7148e7c0b141fcfbebcc30e90197d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/end.pod	100644	7d9c27de45140e69dbd4d149b11b8b89f3039cfd	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/examples/simple1	100644	350704d7a919c193bcee0a619d1baeeda0357807	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/generate.PL	100644	4e46d69c71dbb0c4792ad5204dc17eeb9d5b31bd	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/lib/Class/.placeholder	100644	e69de29bb2d1d6434b8b29ae775ad8c2e48c5391	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/lib/Class/MethodMaker.pm	100644	3839eb91b8b3b54e26b35a1eb4bf38f512e3d297	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/lib/Class/MethodMaker/Constants.pm	100644	47ed29a6a6b3e9b994fe575dec18d5e07be52e05	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/lib/Class/MethodMaker/Engine.pm	100644	834280e40c87d4c2d19ab9194f619da186e6d629	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/lib/Class/MethodMaker/OptExt.pm	100644	8866e2eb806999a437af0a8757c9bbc4a10171d3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/lib/Class/MethodMaker/V1Compat.pm	100644	bc86d3afc1fdf3b39000cc450e85ce52d58731e5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/0-signature.t	100644	8429550562d1d9182fbd4a68619db0dafa98ce72	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/array.t	100644	0999fd6e67e75223edc4afce4cd144fcf84b6733	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/basic.t	100644	a571e09f6d3b8e19883a3af0a250b255efd18822	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/diffclass.t	100644	bf4dc367b9eaed931fc1e82c1415e3ece046f187	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/hash.t	100644	a47448b6db6bea376874386a92cd9687577e314d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/new.t	100644	3c2cee69120f83f43f021d8419533dc9812a3bfa	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/redefine-warnings.t	100644	104b916443baea89db0d267712af5dda6ac3b55b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/scalar.t	100644	c54a4ae4cadf972538f0ea36e020266c07df4978	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/test.pm	100644	1dec67b9b36f208fa9edf12ed470641431619043	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/test_v1.pm	100644	372e2d8ac5145cb9defb5d065e3be33885f2191a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_abstract.t	100644	54bd34f9a4b33666f232d863d604af8091477e05	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_boolean.t	100644	7313111563dd9edf4ed7126f00107e0c456b2451	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_code.t	100644	2d9a63204d8535db2bf1bca6d1a5e4709a732604	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_copy.t	100644	24aac5312fc26ed4323954dd762483bc09e3ce16	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_counter.t	100644	8381b59b81b26d3a2cb746b979ea5ec899a4e138	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_get_concat.t	100644	95dd3fab5d5b362b526b42a949a74c71f055c7ea	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_get_set.t	100644	5cf1b8bdff6c418afd676281dc6ef0f3e1692417	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_get_set_hi.t	100644	541d81e65da6b5c7f7decc327441e5b5c67b3a96	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_hash.t	100644	834b472aadc3e375ccf7a8718adba7877815f204	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_key_attrib.t	100644	54505357080f9e57249412a4f0929ddd13683fa5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_key_with_create.t	100644	83aae4a94c44c68a88c20b1c2f9829e4a50b93b9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_list.t	100644	c4fd909e9d57176a18022d0b8435b8200da3f9c3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_method.t	100644	0b09563dda0e2afaa4e8b6b7c8b57293dc066b0f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_new.t	100644	2285dbd0b58bc0366170756b318e31e7013dd5a6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_new_hash_with_init.t	100644	8350255f2e5b389b8f1eb0a601cc1df8cea9cccf	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_object.t	100644	8f245da1856aabd5cb49bcb62904e5dcb89f9d4c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_object_list.t	100644	f1657b6d9879c2ca9c8dca96640b55f4c2596b13	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_object_tie_hash.t	100644	081b4166d1f2ad40ee75080561dab5ae4783017f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_object_tie_list.t	100644	3a362db372265d763e770d2368ed5e83af3c9778	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_set_once.t	100644	f88d054ee8869b293de6bed18e8c53edcaf90c3d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_set_once_static.t	100644	2d34a5f079b5559110fea3767d72fcd88660c8fe	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_singleton.t	100644	62c6083d5816df0ff7edfc486dec1ed80c126491	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_static_get_set.t	100644	0ee9d27686a4ed3e8fdf12fb2f1d3c6ae3b8fc51	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_static_hash.t	100644	cf6ea9b566166af732c08411d8fb96a80b925af5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_static_list.t	100644	b4cc7b7cbbba5af78e00d9882ce34cb1a3d4e3db	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_tie_hash.t	100644	000e95ad9b587dcd376356ac45499312025f2424	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_tie_list.t	100644	219c38dcc6e146b8741bc6fb7c381c3543823ed1	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Class-MethodMaker/t/v1_tie_scalar.t	100644	23d317d588a48c3d2a9435ef0fbe39736f996e3b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/CBC.pm	100644	8548fcdcc0da5a9d9dec940dfa3fd01ae026f49e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/Changes	100644	adfd5c8d09f9d8fe861282993f21008137be529e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/Crypt-CBC-2.16-vulnerability.txt	100644	0dc649fbf832fd97362958f088395a4615ef643c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/MANIFEST	100644	f09bd28ddf24ca8659e95c9a0ddaa214bdb6cbcb	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/META.yml	100644	b1e9819b9a4b54355945455e466f52fcb7d0f7fb	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/Makefile.PL	100644	d501ce1eecf41bb48e76579759ae8a438f5e6bbf	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/README	100644	fa2e28e1414e091dee5cfe411dd300527a2604cf	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/README.compatibility	100644	58697efb5fa6b472d99c5f9526d0d314c83649ca	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/VERSION	100644	072e651358f916e70f590870b4c74880ac696de6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/eg/aes.pl	100755	ca89c94880cd226d653e0c2e2e69fa00439f9401	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/eg/des.pl	100755	57387313186def983e8193fe52056d5e6149aee3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/eg/idea.pl	100755	6f3a508b3fb75bf303498b28a9168501ee374214	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/Blowfish.t	100644	6bd127ed5b81c137a2b98233593c3bfc76da5686	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/Blowfish_PP.t	100644	a6e167762e974aa08c6b1f3c2e364d4e1980471d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/CAST5.t	100644	257d6e7ba29622cb0beee5afb990ee55a7579f97	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/DES.t	100644	ec786a7fa12a72d1cd9d6284d67d7cf6307feaac	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/IDEA.t	100644	b71d51ced96f2e5e8834c286e19e8b72bf645039	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/PCBC.t	100644	b470db1355dcf44c8ecbce3cee1516a7efddad7f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/Rijndael.t	100644	5d7e4dc16efd9e998f412116763b7475d11a7e96	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/Rijndael_compat.t	100644	cb2ba62543334b901161917e409ae2b984b42802	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/func.t	100644	16e669e0b99bfb005c096b85517432b39d24236d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/null_data.t	100644	0ab36b7b11407822363119664374338e04f070d8	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/onezeropadding.t	100644	40b295648e613741744255f502435b3e59cecd3c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/parameters.t	100644	7aa62ee6acf1d0dea258e431256a455e9d3e538c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-CBC/t/preexisting.t	100644	970b8b56300688a9880bf8e20c2cd75d6de22957	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/COPYING	100644	191a97fe9da8249e511b0ae41d6c9d703985635c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/Changes	100644	41755c71ba2c754720e94e30ab62fa4ddd612c6c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/LICENSE	100644	bae8d32abcea8d48383ad8f8aa44bd4cfe0730c1	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/MANIFEST	100644	d0b2e15a8109b7bf9677a1a9594e357449a3437f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/META.yml	100644	c30f05601eaac9922ab72be23334be0ab91763a2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/Makefile.PL	100644	39f8370ce3b1e9beb23ffd9f6a6b11cfa9b53ed4	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/NEWS	100644	2d555d17a47176f370af26ba3aae34b90286d74e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/README	100644	4139fa8c00400e0bba4ed2db33d33c05f7c54fd3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/Rijndael.pm	100644	298ce26322e74cbafc3206b5691759562cc2b987	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/Rijndael.xs	100644	2e8860fbe00c85260b8beaa1f906ef2c67f3ae6e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/VERSION	100644	d510f05a9f679390ceeef1917ff5a59846432081	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/_rijndael.c	100644	eaa3334adb8506c570504676084427766ffb3625	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/examples/README	100644	6674cee01d0d86f24965cc1d662e912482704b95	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/rijndael.h	100644	85c1317a01a87e210a5a9f4c41d3fb2c8d23578b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/00_load.t	100644	67fd5cccc25f1b9726513885cffdae1e40410444	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/blocksize.t	100644	5c2ea3c5bae973f44c369f820407d1953e8bba89	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/cbc.t	100644	c068d52346a0ad8a833e70dc287266179eea0f94	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/cfb.t	100644	48593e443017f6cd81c37c6906ce131f9f0c9eac	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/ctr.t	100644	eeb7761cb1c5557333b0d938175700066affa1e5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/ecb.t	100644	6c7c627462751b117e064930e163aef1c32e1298	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/lib/mode.pl	100644	8c27702ffbae3064f7857a2dde0e89f8433d51c5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/ofb.t	100644	12493461c122bc22d047357db6057e2d8d63152f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/pcbc.t	100644	fc9bf94e13d47a9f3f797ef143ab7fcbbbbc4909	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/pod.t	100644	41e29a682a5c7f0b7134f311ccccaae60e08aeea	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/pod_coverage.t	100644	67923ea0fd2b4271c3d3251b6cc4b49fbeb9ee09	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/rt/27632.t	100644	6e06a353268316e4e7b8829b4865421d228eed24	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/t/test_manifest	100644	1d18912914b0907b221c8a36967fd9049c2abd38	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/test	100644	b67fc63a3fc65fe26423b8090a96f3152488c58f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Crypt-Rijndael/typemap	100644	cf3a2ac07fed10489c54195f4fab8335a7aae315	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/Changes	100644	ad5bd06b35951e93e6d41fd6ea2e80c7adcf29b7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/MANIFEST	100644	939f1e2f38ae8a3d83fdb4fbb76b78e3e98780d6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/META.yml	100644	7e31a1bd5d0e63b5524e2e2588b6ec2b8d2990f4	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/Makefile.PL	100644	ce9e4020b47d26a965f9d7927e0ecd944b04ba2f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/README	100644	8cd68bd8371172f95b3ea715ccc2d16a5c0f02eb	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/SHA.xs	100644	7c394e98a86c60577de835ec7fca52aa24be4bcd	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/VERSION	100644	0869c3126d8610e5a376aed660b2d5eb8140cd52	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/examples/dups	100755	e70ef83d9f0fa608c6448005b3439d3b84b53abc	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/lib/Digest/SHA.pm	100644	d57c16fce5949bc76a6d83d5ca8e4b1c61caa221	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/shasum	100755	a349ed7181ece1cfe98a077d50e0ff024d326a3b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/src/hmac.c	100644	ca5536e67a4f0484f7ff93e4d83749edd5117eab	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/src/hmac.h	100644	b2f5795f0555c6ea5452c5680d9867100f183a52	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/src/hmacxtra.c	100644	041a291041183f37585e0261e3c16f9b1cbe97e9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/src/sha.c	100644	eec969bc32d646e654649a15aae77c473f4e5582	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/src/sha.h	100644	6f18834a67fce019e4fdb941100647547f6d806f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/src/sha64bit.c	100644	87a8e43dd691254543f4891f6b2936cd7a8f83b4	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/src/sha64bit.h	100644	5a02c92ddd2cb4e99e8d7efb28c01ed67df62f73	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/src/shaxtra.c	100644	7301fc7cc1565e09fb35fd34003045a95b72fb99	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/allfcns.t	100644	9f2a9ba5344065a0fb3594832aba268d2e3c5d75	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/base64.t	100644	56a24d70e104b63cd136c3cd76b2e68e01cc2e37	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/bitbuf.t	100644	78b499baba9c6e944e73bd6dc6fd9d34ca5d43af	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/dumpload.t	100644	24cea54c58cf5372ce521d68d4e958d2573c8440	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/fips198.t	100644	f6f5007f5f780d13fdd6a559136f4d965f133b2d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/gg.t	100644	7f973ef661e003a6d345833e7e35277171521e3d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/gglong.t	100644	571048535edbe56fb590976dbcac9613ad70b8a9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/hmacsha.t	100644	593b2b19896b71e443cef143dc79b9018adc2dd2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/ireland.t	100644	7de04f169122c57a0fe00ccc42d74c0a10166b4f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/methods.t	100644	6ed690b5d4d74dd71bb9f5549d9f9a1569f43600	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/nistbit.t	100644	5dee461782682724cdb58df3fa458a5ff438c736	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/nistbyte.t	100644	26ac25b8b180172a74236d116c3f4b6fe6f3a919	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/pod.t	100644	e4065136bc131a256cf6dc5d0b75cefd8e83d10a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/podcover.t	100644	6bd36b09cc9d861139e7498396143119313bfa2e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/rfc2202.t	100644	3efb50b5a50ca132ac7b29eb5c9a2e73874e7303	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/sha1.t	100644	ed2c68edcfea386bbf8075e004836577660f151e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/sha224.t	100644	e94820d485ee96013c68fab4d65e70d20c0f2275	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/sha256.t	100644	78aeb9dc3d1099bf4b292616246295cb39125818	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/sha384.t	100644	f275bba886e457f3b634a48a48261ad41b1d88a9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/sha512.t	100644	4b65412c6ad68f009e5466ec8dc209259a08c2da	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/t/woodbury.t	100644	9e45cf9d96adc93921886b853bfabf33b89ec745	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Digest-SHA/typemap	100644	70c4dc1acb6204f4e6460b6424b9575b166f409f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/COPYING	100644	f36b2a9722fe8258697cfd103bf8d6fa35bb8f6b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/ChangeLog	100644	f6a9eb164f93c3d961d2ea9a58280832544e5a5a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/MANIFEST	100644	339eb79f8e6ffc141d92a3f23ff1a2334f5a030d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/META.yml	100644	9037dcdcfb5d4776f881afe49b73eaf9c1b39488	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/Makefile.PL	100644	438c0435818c36af48e9dc2a43ae7c7c9c0b0c04	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/NEWS	100644	5870d34d16a90b64841806544842eb9e29902953	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/README	100644	02837bd852d6ae7e70903b7c342f2508baef14f6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/SIGNATURE	100644	e49ecfcf7d390e429b74c6cd0976663dd4854b7b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/THANKS	100644	5a3e8af0ee5ed51faaa1d126474bb3a17d6480c5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/VERSION	100644	2037dfa6c43dd66de1007cff562b14ebed056c1a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/Fingerprint.pm	100644	80d387dc7228492069029af18332e0c9243fd757	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/Handles.pm	100644	ce8b555dd585de38c2f5e0c25552fcc955768a0f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/Interface.pm	100644	f76b22f127bc9a06760865885d2d0fd40273f0e5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/Key.pm	100644	00cb935e2f74f364daa2cce989d65b9a2dd079a0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/Options.pm	100644	89e023a411b7e7a9f0da3699bff2d4f17e1372d1	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/PrimaryKey.pm	100644	93b6285328a22f27eb0036fcb3dc36de06fb9230	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/PublicKey.pm	100644	8f4081054f75579dfc41fe06181fe84b1c563e30	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/SecretKey.pm	100644	7019e421f8289e5ea4841969d4037ce32b738f1c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/Signature.pm	100644	e781942e3ef26baa796108f047aa95cf41b4ce34	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/SubKey.pm	100644	510badf08269a123aa3ecb4e4d8c6e2beae6265b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/lib/GnuPG/UserId.pm	100644	344d0e628f2e3e797ef7c1d71f2140c3600c578d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/Fingerprint.t	100644	80634251fe3e92b52f271cb588015ce37e3338de	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/GnuPG/ComparableFingerprint.pm	100644	a00a8d8e3d19c58142dbffcf5ebaa0bb1af80b97	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/GnuPG/ComparableKey.pm	100644	c90d5dba06749c51d1eb4fe61d263d7ce9322f3f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/GnuPG/ComparablePrimaryKey.pm	100644	53784801dccd0d201f7ba39878eb4bf477721b19	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/GnuPG/ComparablePublicKey.pm	100644	d19d165bfc1abd4f49c1530a0992ed9785c64022	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/GnuPG/ComparableSecretKey.pm	100644	cbeace7befb1a78ff35cc9688fde02c25fc03636	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/GnuPG/ComparableSignature.pm	100644	60cdf132f59031d892c654a0139c2e50dfd3a19c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/GnuPG/ComparableSubKey.pm	100644	d23820ca474e38308dc07999bfb1c0cd803c73f0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/GnuPG/ComparableUserId.pm	100644	74f6bb23bfc416494073d87435a84218a8da6fa6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/Interface.t	100644	2b996fa8b0e2245fad1faa23756788eaac1a2faa	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/MyTest.pm	100644	35a5f184a74e69d20c263772ee2a8c1d39adca6b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/MyTestSpecific.pm	100644	bd2b8f91a2b6e217cf2f53714d3852b3e0cf61e7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/UserId.t	100644	6e4d3a0a421e814357fdef48de6ccb6ac094c5a2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/clearsign.t	100644	86abbd95d575dc1b3243aa217d9fe0c89e8d6584	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/decrypt.t	100644	5c86a254dccd2eb038432ba94c4c9446dc7cf06c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/detach_sign.t	100644	1f2fbf5fd3edf721abfaf54ba07bb4d4f55f9b5a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/encrypt.t	100644	348719ab215ecdd845bf977395b4735c51cceec7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/encrypt_symmetrically.t	100644	634f098ad76b8ac5cbafd09a985d8caca38b9d5d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/export_keys.t	100644	f9122fc2afe040dc8956af1673d0bb2e42ab549b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/get_public_keys.t	100644	831ae0e3e5217084c0f33c3980d2574a0c275275	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/get_secret_keys.t	100644	21e0ae7c9964fbe84e3a9f08e31072fb2342567b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/import_keys.t	100644	457cf08576de3d81b4185e3e12794e48859c78c6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/list_public_keys.t	100644	e98ac0f339a18e77c8cd762df52419e556c28a97	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/list_secret_keys.t	100644	95f5655d40442a9c7958404ae5aef20ac693c1da	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/list_sigs.t	100644	e3f5472171ab74e9ae497fec0e7482e75ec569f7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/passphrase_handling.t	100644	cc156cf8b0dae40fc22fca276da1a809c492aa94	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/sign.t	100644	785683f65e2fbc6ffba05bb88ee42fbb3dce2255	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/sign_and_encrypt.t	100644	0be3174b75781f385f59102be90e426c0fa81e79	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/verify.t	100644	dc2c2c8a3644b0deeaf18d507064814767131a50	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/t/wrap_call.t	100644	8223363cc1a8730449aaf7e82fb471bad874c432	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/encrypted.1.gpg	100644	0f161c7e6e5e6ab22bdefcde6075c16eedc674e6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/key.1.asc	100644	b5a16aacc4aec45d8049f4c0a33c4e4a005a6eb0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/options	100644	1f319a6fb0f81ff4d4ef425976992eb530a556b5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/passphrase	100644	9daeafb9864cf43055ae93beb0afd6c7d144bfa4	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/plain.1.txt	100644	d140dcb6279f0ad4c2ac928f106ea3daf8d6c591	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/public-keys-sigs/1.0.test	100644	8b91abc3ba7fc5812b2d55f064f670c43be5b823	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/public-keys-sigs/1.1.test	100644	f321c9d40c6bac3f5a0581ee6d38381701b7e475	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/public-keys-sigs/2.0.test	100644	b3241c94794ac8593aff72cde637d0555a4fca00	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/public-keys-sigs/2.1.test	100644	d9963865eb1b375ca22c2de7026dcb80db5f12d7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/public-keys/1.0.test	100644	c6d34e81b0876f7a768f6527cdd8fb000cfad997	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/public-keys/1.1.test	100644	3fc1237bc1c4b5521fca159c4d186c6601db0ec1	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/public-keys/2.0.test	100644	9a2412ce925e86394c7d8ed82dbfb8364c9c38a8	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/public-keys/2.1.test	100644	a6431e1d318179d34bc1fbde426bc9055dda5592	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/pubring.gpg	100644	c6d2276edd6d62b3dc868cca9ecb718e4a90ba00	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/secret-keys/1.0.test	100644	59994842e57d6d3ca1bf1bc66eeab1390404b9cc	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/secret-keys/2.0.test	100644	7bd5a86d17270b58746d4b0770add423e28c9b78	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/secring.gpg	100644	391bd39d635e64830cc7898e94c7959f89a1e3f2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/GnuPG-Interface/test/signed.1.asc	100644	5ef67a8d7c3bae0cb75c4808b6cfccd16a2f59f9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-ChainMgr/Changes	100644	0dfe9de6f7bc41d29a561c63f1e00b6ef79b7721	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-ChainMgr/MANIFEST	100644	022cf1472601449340a5510e6abade6118518a04	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-ChainMgr/Makefile.PL	100644	32816f9d2d6b1a3461d2ec65c91dc8810257e1f6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-ChainMgr/README	100644	bfb1e830a9ca42ea1f8bc8b34477cb27eae9b561	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-ChainMgr/VERSION	100644	aec258df73d39d2122706793921981f4a0f672f8	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-ChainMgr/lib/IPTables/ChainMgr.pm	100644	c3eaae5de9db5fd0bd352577a1c6d67b048a2c80	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-ChainMgr/t/IPTables-ChainMgr.t	100644	7fedf340965bd5f5abd7ae7e9d8ca8b451ba634f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-Parse/Changes	100644	12bf5c4669458656e31d9ed1c6d2038276c0b9dc	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-Parse/MANIFEST	100644	2a609bb59a40eb3680b7d2c045aa7a3057caf334	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-Parse/Makefile.PL	100644	9378f5ef76e7c37c2d79a98c15d42ed6af7d22ea	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-Parse/README	100644	502b5cd9554091f62f791652dbcca17f6c49a390	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-Parse/VERSION	100644	eb49d7c7fdcbb1b4745de39837864aa7f78570ac	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-Parse/lib/IPTables/Parse.pm	100644	f34cad94f979894e23c238bc49cdd22eb2d5bc83	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/IPTables-Parse/t/IPTables-Parse.t	100644	7451f0e44e1ab236a4328beb2b7b2e2a9f968bab	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/ChangeLog	100644	dbf989452bbeb53217d758ec2a7eef5b7a544c7d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/IPv4Addr.pm	100644	10f37d1ef038a305e050757d98a4ce7e8692223f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/IPv4Addr.spec	100644	6fe4a63b2d6dc4aaa4c3f1541f866ee60bd24f76	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/MANIFEST	100644	22837f0210ef1f00f36331f9cff8d97701a0e4ac	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/Makefile.PL	100644	f45033265e2111ab246eaa1d610def10bc5806b9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/NEWS	100644	5eeac55684110d9293feb1754aadb9825ad6a950	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/README	100644	ff8e42137456a26d23c1b480e3c6b954322971b9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/VERSION	100644	68c123cf10e0a36b6036c9fbc30275960d19e749	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/debian/changelog	100644	74bb7ec1b644a791d416e62344dd2eeda0467054	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/debian/control	100644	df3a7b4bbf4878bbe5459fc198fbc9f05ba9e9c4	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/debian/copyright	100644	cf27aa4049ed49cc5f3b513445e80ae202f25d60	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/debian/dirs	100644	a3c16ef84ae152a5dffe867b3eec6eada13c8add	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/debian/docs	100644	6167f787e496c708ead3bb31ee5ec0cb69b9cfdd	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/debian/rules	100644	ca5b6b01c8568e092a70e2f78ab335de28839f94	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/ipv4calc	100644	a518a75c054d788c98f00d88c2a66f89ddd2a129	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-IPv4Addr/test.pl	100644	a8653141f8c917db7e3f08374dd002b53cdd5441	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/MANIFEST	100644	6a608897d1cb11ad58f0a33eb773e05e280b1bd7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/Makefile.PL	100644	bc07d0bdab0943019f8d0eb163f21f6ba9141053	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/Pcap.pm	100644	844693abf754795308abc62b438ede01d012d6ad	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/Pcap.xs	100644	bc8ff22d9e56e3b8091bbcbf536034d63c17a1e2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/README	100644	7c3f576f51b1bd2cfcff44d96cadd162ace95c73	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/VERSION	100644	e9b8f993aaf3608c5d08c82585b8c189cb8b59ff	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/01-module.t	100644	ec62c4460896be2fd7832f86dad53b9b075ddcd6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/02-lookup.t	100644	8eb3adc950caba724f743237e18e58e1b0505ad0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/03-openlive.t	100644	3e4ee47a0be91bac8b90b7fbc235669119f27e9b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/04-loop.t	100755	1ac540781262d2659735b3c880d7493c77c72fe6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/05-dump.t	100644	507994889a228bbac02895330485261880ba144f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/06-offline.t	100644	0e7705263252291975f1fb7bf17aeaaeededcf30	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/07-stats.t	100644	0ec88ada0412ff35cdae62435f09b865d5dfe51f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/08-filter.t	100644	89e18cfbd84b3076130851f1902ce65523ea86ea	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/09-error.t	100644	39286be1d76ec62bc3c6a09f986d61768d40e2c2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/10-fileno.t	100644	6262746b5d90c46f8411ca573cdc26b27686d2e3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/11-misc.t	100644	31a05225dc09e16819afc988d79da3cef656db15	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/12-next.t	100644	55eb14e5526646de4c1525fd1adede6d635393b6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/13-dispatch.t	100644	483b24869d4afaad86ba784bb392e23bc23657d7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/README	100644	0720f1ebd963da3479097521e80e7c41932fa614	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/leaktest1.pl	100644	89061660d3a827cf71414224db2be1cce64857cd	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/leaktest2.pl	100644	f1ddad45b99c6424de3686186f14e90bfcf47d64	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/leaktest3.pl	100644	4114f4310f759183061d179d8087996870a829d1	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/leaktest4.pl	100644	f3b11197ef5fa0f0cde374cf564621ca4b526338	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/leaktest5.pl	100644	e00887109e1cce2009cf69e365df70d37e8d6099	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/t/leaktest6.pl	100644	ee5df3c88e71a2299ae189fd240fd04074f97aca	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Pcap/typemap	100644	7df74a38c6798684c6b76f3d56fe9f5635c7802e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Ping-External/Changes	100644	ac302431dea29b3c0c75dcc2b276723724076d12	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Ping-External/External.pm	100644	5a80ed7b375701a5f919423056d91af458b0b5e1	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Ping-External/MANIFEST	100644	1d1c6d44f22a6fc5fff47b834638546a08353e4e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Ping-External/Makefile.PL	100644	759ed2f529547eef5124bc66462839cd0fe97d2e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Ping-External/README	100644	28d31c3819f8a81d2763578959d1fbcbce76609c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Ping-External/VERSION	100644	51176c7c891c45403eab9e0cf753cbab19dc2442	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-Ping-External/test.pl	100644	663150aea8e9bc0ae11fa98bbff6cafa7e6ebc98	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/Changes	100644	bf4a741f06dbda173689f229b8f42512fc73773d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/MANIFEST	100644	c9d22a70349db7f6a701f5e9ecb607ba752ec151	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/MANIFEST.SKIP	100644	2ffcc10f32cecac84d5f24088e37e992bda3ea70	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/META.yml	100644	6a0f3a886e9123ba3064a65a78155c33e187a25c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/Makefile.PL	100644	efe67fbdc9f11233f6e0abaedb49fc2d5da5381b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/README	100644	f7b95cc1ab0d79be462190ea1fd19a299cfa81e7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/README.Devel	100644	4ce10f852c8db516af77287f0b18709612057f71	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/RawIP.xs	100644	6c0ee521e9ba2fbe6c60f698f46c61d9b26f60cd	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/RawIP/libpcap.pod	100644	cc602025b678e902dd7b5f56b4525ef7a02a062f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/TODO	100644	73d910e31f29535e4ba778d08cfb510c8e086791	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/VERSION	100644	39010d220e812b793b9d860a2114609e25e83668	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/eth.c	100644	48aeed24afbcd66c0df2da04cdeee79ee504fba7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/DoS_linux.2.2.7-9	100755	af9a136014e901eb2adc6c1f050938258121cbe7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/iflist	100755	a4312afa808ae28e5b76153363047ce4843c9f41	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/ip_rt_dev	100755	6adc4b710067d0f4bdbd6ad9f0510e2a1f866afe	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/ipopt_traceroute	100755	e5fbf7506ec5b6594ef8ae971ab5f790ddab8309	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/land	100755	d01b155226baf119115f7d47fc762ccfae0d6ad7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/macof	100755	e207422dfe0702bd577455eaf9cbd99f26bcab2e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/oshare	100755	5636ee6737d530d68c0060f543cb676b76c88b18	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/ping	100755	9542c542e6afd0dcc77c276d0eae4e77dbed2de2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/sniff.pl	100644	5440d83b69e5f0145e4a872ed8dd4dd73ae29599	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/traceroute	100755	98052393021da350f305e2c94beb2b9ed306cf78	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/examples/watch	100755	0c80b29afefee918240c4b7464e3a5f4c6094a2e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/ifaddrlist.c	100644	41183d37c2ddc767bfbb7ca8fe4f0c38a1901ef6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/ifaddrlist.h	100644	8856827fac9582e75273141de900611716c8a2a8	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/ip.h	100644	b122abf84fdcdd229add3f2130df40fea21269b1	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/lib/Net/RawIP.pm	100644	5a7e5be1ab332167bf524275d889399e7d72331c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/lib/Net/RawIP/ethhdr.pm	100644	b1c700dadd96145117d2797af002731720153751	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/lib/Net/RawIP/generichdr.pm	100644	e4b783300cbed1f8f6ddcb30432cb1bce43aae8a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/lib/Net/RawIP/icmphdr.pm	100644	9a566172fab8ee45c3d65214ef91832890a63841	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/lib/Net/RawIP/iphdr.pm	100644	53413a067d8cbb746509d2946bd36eab0603bee8	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/lib/Net/RawIP/opt.pm	100644	07a67652eeeeb83158f3e501ec7ae2fb6d2441eb	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/lib/Net/RawIP/tcphdr.pm	100644	58bde33aff2c17df6ab5112b60a793e0d88c9e70	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/lib/Net/RawIP/udphdr.pm	100644	cd60e7462cb00993b392dca4abe4a4bc1b7ed914	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/rdev.c	100644	983935235132459668ee09f2a4e63aea4e5e5764	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/solaris.h	100644	6c7eeb560fe7ed8ebde5dd16b605521d409a1e93	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/t/critic.t	100644	354faf622b182a2aba7a9680641b131021dce744	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/t/iflist.t	100644	509fde3be8da7482fb97efd2ebf46df8ea41a91f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/t/memory_leak.t	100644	901b1710dbc197f8b903776d5998a0e22279bfbb	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/t/pod-coverage.t	100644	77b331ca5579dfcc040bf6b76130c7584d308deb	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/t/pod.t	100644	0e94d66d2378343392c855aef7d3f47a136637d2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/t/set_icmp.t	100644	744c930f9613ee3786b89be079553724530673d2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/t/simple.t	100644	a6fdf2a718a6ab6c6a7554994ed12298e25f8b27	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/t/timem.t	100644	1a2f18d8cc1e7188d410414db960bc0250b32dd4	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/typemap	100644	4d79e594cf50129a23079cf90ec92233f54524f1	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Net-RawIP/util.c	100644	762e448fc262b0e29be963fff58a50fdeaa95170	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/README	100644	e2b95061fe598fa4c7ffb261c48e7b62a14aebfa	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/Configure.pm	100644	af4f194d414a114da4a40b45ddb4c5b66ea80c0d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/MANIFEST	100644	609ce6dbdeeba0db2560ae1e9ef6aed8a99940b4	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/Makefile.PL	100644	d6ab0bcf93931b95066e67aa37dedfaebaec8b50	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/README	100644	c82815bd13df4d7ddbba64403fd3a921dc8da856	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/ReadKey.pm	100644	c0b0790668e2a0252fd7f061bcd8384a4e0dc8ec	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/ReadKey.xs	100644	e6dd222ef30c362d05a621fe08d6685a99b8f6cc	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/VERSION	100644	81b133a0d27862d0887097939a97dd660d09c730	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/genchars.pl	100644	7aa74dd460a32cb95942d82dbb70657f2a4a1f88	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/ppport.h	100644	e4ffface0e51d06aec9909d38d1ecf7b41496ab6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/TermReadKey/test.pl	100644	5cb246acc426bc2c179e7395b899bd998b193cc5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Unix-Syslog/Artistic	100644	5f221241e800cf54f0ab26ea1ca12799346bbd46	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Unix-Syslog/Changes	100644	df808468a2f89d2a41237af3c949769c3b3bdf6e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Unix-Syslog/MANIFEST	100644	74dd40d661d3daea9a57b14e9fb0d6c0f17f0afb	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Unix-Syslog/Makefile.PL	100644	7fb0892fdb078e1ede0da3edbfba744ff545705c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Unix-Syslog/README	100644	c1ee488fe1f209b1972c3f5e410dc5bbfaa12027	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Unix-Syslog/Syslog.pm	100644	6bdfeb13a800b138b5be8bf2bcdc978ed5720b60	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Unix-Syslog/Syslog.xs	100644	52e053c0842fd22c91321799653281bb49aa0c4c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Unix-Syslog/VERSION	100644	619142257a76700498224325e3cd9d54e3163980	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/deps/Unix-Syslog/test.pl	100644	7e5d34cee5e885ebb97a646e24e2391686fa4671	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/fwknop	100755	ad4edfefeec423646b1f6f221d132fc87f9cd437	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/fwknop.8	100644	44f3b5a0a57a361f1db92df7aaf043c5bfb7f5e3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/fwknop.conf	100644	ea7a71d6d21a46c0b0b6c37d6deb83eeba5ef029	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/fwknop.h	100644	36a12379bf75e8929c6398c01fbb920badb64fca	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/fwknop_funcs.c	100644	782f61c017c4e1dd6e4f97ab63cb26e0d5d237c1	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/fwknop_serv	100755	c980b8e6d5e556e2bb7b34b705ee3b35aa0eee63	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/fwknop_serv.8	100644	9d9b0cb5327675b00119106c195e65cc2ad85e5e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/fwknopd	100755	076cf61903bbfe72f798305cc6669f80a65bfde5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/fwknopd.8	100644	1b6fd096f556c817803f46ba7b72f4ecca49ada6	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/init-scripts/OS_X/Fwknop	100644	50b78787019a99ab2e6123112825ccc8c2dd48c7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/init-scripts/OS_X/StartupParameters.plist	100644	81396534c4b7488c41be8cdc0c32a25eb4ebc550	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/init-scripts/fwknop-init.fedora	100755	ed52e425e50e9a25f0286f09ec01eb41cc95e22e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/init-scripts/fwknop-init.freebsd	100755	eed3ba7d1ba68d14f42dcd517e61a1bfdbc69719	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/init-scripts/fwknop-init.generic	100755	b8b11f4d3a3a9b611872fc821484a8e6dc8c8e22	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/init-scripts/fwknop-init.gentoo	100755	5ee9dd6a16235b92e5e6a1795d2285bdec57a4a0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/init-scripts/fwknop-init.redhat	100755	f7f0eda4aefa3546b3a1ea63db734b8a6dfe90ca	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/init-scripts/fwknop-init.redhat-chkconfig-enable	100755	cf13be69f6983e61124916c2a70e037bff425722	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/install.pl	100755	b0acf10f2591f0f96fc45fcda0af9378f4ed7806	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/knopmd.8	100644	99dd245c527bf8a2920f50b2e359162f5dd373b7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/knopmd.c	100644	b2cfef41b9198d899b3c3056fffaceb59aac17c8	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/knoptm	100755	d87e582e2ddbc952a0720e37734826a0e3ddc7c3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/knoptm.8	100644	ee6bea19a9597b3b7a9519fabfb87a6dd583534d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/knopwatchd.8	100644	07f8fc9f980c45dc2f01ec0fa156a3a30beb4583	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/knopwatchd.c	100644	7bc81b421bc95c9712a07b075ea5b2fed0707172	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/os_sample	100644	df8b9f2d25c76bd63fa83cc4be8cd41c21a8146a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/os_sample.pkts	100644	28fa5323ddd9bdde809d66a8e620053b9b693963	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/packaging/cd_rpmbuilder	100755	a59c8a6df6e5a17470465918de47cf8c861b0082	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/packaging/fwknop-legacy.spec	100644	91ae48007a6995c8d7a0e5ca1557c77079f0e809	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/packaging/fwknop-nobuildreqs.spec	100644	53dcd82aa6f82ce2bd1d6efdd9425d69fba1ea1a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/packaging/fwknop-nodeps.spec	100644	eea6203ed8601acc2a3573c5c3f55fd36b2cea31	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/packaging/fwknop.SlackBuild	100755	f240fdd7783d9741b237e5845bd7fa314726ff38	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/parse_pf.pl	100755	c5683366aee0cbe92083f9a0477b8a03d8b02613	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/patches/README	100644	b5dfa03b6ca069c07d0dec0bab4ed47e232b5834	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/patches/openssh-4.2p1_SPA.patch	100644	f4a0bed1dc898279faa3924d93cd775376fb06ce	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/patches/openssh-4.3p2_SPA.patch	100644	607ac96537b94421719c28c2aa066c4f16e3037a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/pf.os	100644	bd5401d2a5fc880d6c2a63b4e840d8916271d61b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/strlcat.c	100644	2d2da0413f205fe7592a058fd8031effb1d43c94	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/strlcpy.c	100644	94785a309d103ed6e288dc846684df8e06547376	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/README	100644	a2c749c3451677a2238999dfbf145638a5e145f8	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/base64_byte_frequency.pl	100755	d9994241816957c5c81439e251135066d51ce98b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/README	100644	e5bac45240d0e05378e662d18e9a6352601619e4	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/any_interface_fwknop.conf	100644	35d4f97b4b547c80f5f01c63608f1e28eba9c5ed	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/blacklist_dashA_IP_fwknop.conf	100644	76d504e7a75f3663d2a6dae5e83d14a92ea0413a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/blacklist_fwknop.conf	100644	c5f5308e512a460039efa3adcea008a407ebb6d3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/client-gpg/pubring.gpg	100644	615e12f6ebbba9257d6f5502dce8ceae20ef3686	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/client-gpg/secring.gpg	100644	153a8acf07c52f4cffef2e040f712c30c70263ec	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/client-gpg/trustdb.gpg	100644	58ec2d6dbf204edd880308798a9b72d7f7d66d15	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/client_timeout_access.conf	100644	04153a6f801ac59396bc6d4570d4e87dbcc61550	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/default_access.conf	100644	901c5fe4af14264f7d66f9aeaf766c556645ea05	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/default_fwknop.conf	100644	d77801ad05495bd506536bfa43ef3793d6df9b16	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/excluded_net_access.conf	100644	8f95c593d231740eaccbb7181b9ad2cc2bbb0798	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/external_cmd_access.conf	100644	8f251cbe8c31601fd6af73d8a59e002b674bc24c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/external_cmd_no_dash_A_access.conf	100644	71a9e800b6db05bb8e92539a0211718763d360b0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/external_cmd_no_open_ports_access.conf	100644	23430cccd4699a237b6b808fa9863de72b494659	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/filter_62203_fwknop.conf	100644	dbdc8c47ea489ce3a6e5aecc8a692b4f3ac70efe	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/forward_access.conf	100644	ab93bb531b3f7c828f5a489141f9bf32fb9d2f72	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/forward_chain_fwknop.conf	100644	9eed7f179ee1636823c7a823f8b7fc71115813e5	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/forward_internal_ip_access.conf	100644	863a8659760edef5164f81d5e9f91fe66d57c1ca	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/gpg2_access.conf	100644	8d1ce65ff38a3239717a8acf0c7e1c79aefbea1c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/gpg2_fwknop.conf	100644	760d1d92bcd99c5c3b63e477408c9762d25ef899	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/gpg2_http_fwknop.conf	100644	6e38c5fa75b26a8e5f22691a56eb8f81e1af3078	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/gpg_access.conf	100644	3fe8ab8c49dc8f6ad17cd27fb329883eec48538a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/gpg_access_no_prefix.conf	100644	4b93ce47f4592fa862807d981ef1635e400db106	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/http_fwknop.conf	100644	10cecbb2c02bf62c3aeeffb297341554f4a9895a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/icmp_fwknop.conf	100644	041ae2031d8cea81c86e86dd7b6cc549cbe441be	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/ipt_sleep_fwknop.conf	100644	c6d9f35a531b3f57d68857b8226cb61f84f0159c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/md5_fwknop.conf	100644	dc726b1af94d36ac979d4c0d38187ff072ca115d	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/multi_port_access.conf	100644	18bc8f282d2baa0d3f28e584404716d37da383f3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/multi_source_access.conf	100644	8b4b6c2ed77afa7ccbedc2e2fa45fed9fa698be0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/no_local_nat_fwknop.conf	100644	b32c353ecde25a511b8658215b67935128048397	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/no_loopback_ip_match_access.conf	100644	825d47e4bffe714fa8396793dd3d1835baabff33	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/no_promisc_fwknop.conf	100644	f07b4be58353f759b06b4d9b7115f0456ea28d3a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/output_access.conf	100644	768e29e7c65970e2c4a6ac42fabdeb30c928af60	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/output_chain_fwknop.conf	100644	b6193bc88bdc3dffe01256246a919b0c2d7d7e66	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/override_sleep_fwknop.conf	100644	61bef7cf0a9adf376f1dc307a98d79ef99fea822	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/pcap_file_fwknop.conf	100644	96428f1a9eeb4b681058dfe8ebd04a80a8b64af0	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/pf.os	100644	bd5401d2a5fc880d6c2a63b4e840d8916271d61b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/pk_encrypted_sequence_access.conf	100644	738325c467600271213cac0760ce02b0284a6d2e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/pk_fwknop.conf	100644	b1826681991cb0ff77efd32842371bd20c12bef3	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/pk_multi_port_shared_sequence_access.conf	100644	51dcdb5a00d238274e3698ba688e2884595ab62b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/pk_multi_protocol_shared_sequence_access.conf	100644	4c8a4a53deee043cd7df7a4bee137299091f618e	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/pk_single_port_shared_sequence_access.conf	100644	436d37a0e07cf4cf5b6ddff681c23819d61a16c2	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/popen_fwknop.conf	100644	5ded1532b1a8dfb25e882285f2aed529116dab49	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/rand_port_fwknop.conf	100644	d55aca7f45d5b0c5d78005161a6fd35afac3ee57	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/server-gpg/pubring.gpg	100644	b0aa06e852738c2aa9e929aaf20178d4ecfa7211	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/server-gpg/random_seed	100644	4bd6a63a8eb37bff1410b6d448766e2ae3bcf0e7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/server-gpg/secring.gpg	100644	b3a10cbab8a57f11cbb8882d51f16dd861163d63	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/server-gpg/trustdb.gpg	100644	d5b5b60cd9b030059937355993c0f0602d20d90f	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/sha1_fwknop.conf	100644	b14c5dfd668a02b65bf37119497c17b1e8ec3a7b	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/sha256_fwknop.conf	100644	1fef486dd6f2ba1c812697e82a9cf71248bd9434	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/socket_com_tcp_serv_fwknop.conf	100644	4cabb0938ac85b6da1cc8b1daf86ae12ec836b8c	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/socket_com_udp_serv_fwknop.conf	100644	d36e2aec4fee5a37b9665a94d53344def5ae3d2a	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/spa_aging_fwknop.conf	100644	6af372867fc6d929aefc99c70abe2a5310f496af	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/system_fwknop.conf	100644	e07ebb91068a2367bac69f92e4a319120b8495b7	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/conf/tcp_serv_fwknop.conf	100644	243ae7988faa59a2060ce282dce7349a59726203	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/fwknop_test.pl	100755	1d75c96109b0589e16f4e2d4a06f9253165baeb9	unchanged	unchanged	модули, привязки и исторические зависимости
+perl/legacy/fwknop/test/output/README	100644	f582a7e135d897b8c6ea39450ea8042ffc4da123	unchanged	unchanged	модули, привязки и исторические зависимости
+python/README	100644	697184b275c7639b9dd843a511bd6c6f886f50b1	unchanged	unchanged	привязка Python
+python/fko.py	100644	35aceef6db87c84bf8ba042602644feef8fc80fb	unchanged	unchanged	привязка Python
+python/fkomodule.c	100644	b9b93522de56127cd57e2ed206f586918f18e7f4	unchanged	unchanged	привязка Python
+python/setup.py	100644	9dffec07c68facdb3277683a6c78d30aa3081bcb	unchanged	unchanged	привязка Python
+server/Makefile.am	100644	981da62bbefcc0b1d638d337abf50d5dcfd46b55	modified	modified	демон, интерфейсы backend и конфигурация
+server/access.c	100644	9b74e520f6506dc864e17a369f356c3eaf7e6363	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/access.conf	100644	76c9d6a91b4534c319025b098158717416acef56	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/access.conf.inst	120000	a21e0935250eac9ea48a2f723646efa64fd9664e	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/access.h	100644	02dc9b19b7f3dd424f55cae6e8f0154a307211b2	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/cmd_cycle.c	100644	083ba68a1047d265477addcef1601e76734dcf77	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/cmd_cycle.h	100644	3c2dd71a347c7867dfce1b6d9613a75151c676fc	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/cmd_opts.h	100644	114400b3c580dfc31fa6082e736ad84cebe9a63b	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/config_init.c	100644	b62643e93cfc0948f5abb4f3fd576504acc0ec31	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/config_init.h	100644	b8f80ecdb47de7bfa1bb601943ed5c22ede7e2e8	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/extcmd.c	100644	570ab510f58821de21b8b168daf903ae49e97916	modified	modified	демон, интерфейсы backend и конфигурация
+server/extcmd.h	100644	55c776fb73ae85f9fa77f2e0f1bfec1a904e4bf7	modified	modified	демон, интерфейсы backend и конфигурация
+server/fw_util.c	100644	4adf99842bb1e75974cf3d00c738746cba151a5c	removed	removed	демон, интерфейсы backend и конфигурация
+server/fw_util.h	100644	01bc20ddd9ed68184ec54897911b2591a4473e55	modified	modified	демон, интерфейсы backend и конфигурация
+server/fw_util_firewalld.c	100644	6111a562f97e23612591c3fad8a4fbe6ca019362	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fw_util_firewalld.h	100644	a4f4a915b4c6d709172cd4bb8f8d0914f344e2ad	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fw_util_ipf.c	100644	c6710b4bae09fd627caec4daec90fa8acebe5cd9	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fw_util_ipf.h	100644	c88649c39103aca2f7583a60308fc096acf7f599	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fw_util_ipfw.c	100644	cb3fc818672da6fa997c96b4b8940aae879274b4	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fw_util_ipfw.h	100644	8f682d2d6d6559475f81ea08fc28f25e06a8d2d4	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fw_util_iptables.c	100644	a1b51b32ffdda8dfd334fc079bb7e8068ad8aefd	modified	modified	демон, интерфейсы backend и конфигурация
+server/fw_util_iptables.h	100644	9869f6e73203f36f6ab698783946a9994df72bbe	modified	modified	демон, интерфейсы backend и конфигурация
+server/fw_util_pf.c	100644	3fc4ebb7261e83ead8c2ce3c6c09a7ecdc75764d	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fw_util_pf.h	100644	45a273f8c52578b078c207cc0e9c6a018d94f8bc	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwk_budget.c	100644	c1ea469b61364835b88610d95afc73f8dd54be78	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwk_budget.h	100644	4e9882d2b348679118527cfc958dbecd57ed1440	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwk_budget_utests.c	100644	2352fe4b7147c5779dda1a01fc53552b102dd2b1	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwk_clock.c	100644	21af3bfd20b43faec49d0f0f6ff2375feb882c4a	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwk_clock.h	100644	9e35c717b03e584c32a795745dd2f810ea892c11	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwk_clock_utests.c	100644	a36eb4d9345d2aa99dccce4814c00163ae619da4	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwk_scalar.c	100644	ae89e86633f54f55c48d338c5b3c1e6bf4ccddb5	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwk_scalar.h	100644	10671e036fdf1590b106471bf1f626a353750537	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwk_scalar_utests.c	100644	b31f00e7a1192366dcf09a8603c8db7452f3d9de	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwknopd.8.in	100644	b78c3c8e5591ec502b8ab8f087294958be97ed10	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwknopd.c	100644	436545c91803a3762207841ce34cbb72d6f1f77d	modified	unchanged	демон, интерфейсы backend и конфигурация
+server/fwknopd.conf	100644	647ecf0513b9facf77659e3726c3b510d35a18aa	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwknopd.conf.inst	120000	324aed32fa140e47e23f135fc37b01e2dfad1173	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwknopd.h	100644	6b170b57273181200d1eded41980cd682b32be43	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwknopd_common.h	100644	c996727c120e9dd6615859b6113320f276481d98	modified	modified	демон, интерфейсы backend и конфигурация
+server/fwknopd_errors.c	100644	c46c1ae713e23b60f13dc6a79c95daf2c9bc14e9	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwknopd_errors.h	100644	58f8685b52e312ff432c4e576c494a0dd673f0f4	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/fwknopd_utests.c	100644	6e581eb3598f259d93c194ace548e44b645d62cd	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/incoming_spa.c	100644	ceb14b4598dfb226bc812753133a919336fba80a	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/incoming_spa.h	100644	a0f6d20f626fcc723360d0e0697dced5e7f12a84	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/log_msg.c	100644	cf379ce835bbb113c4d40ec90ddc995d98dac740	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/log_msg.h	100644	6dbbcf30b8fe7b1171b3e36dd3f298ade22fa547	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/nfq_capture.c	100644	3b72e89a94363ef0ee47e62b97601b9e25f25897	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/nfq_capture.h	100644	3c3b2c6993efd13a4d7d8f3fb8ad43bd00ec7ad2	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/pcap_capture.c	100644	e25904b5ede6261655f3aea1d15b68ce661cd5e5	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/pcap_capture.h	100644	c3cc950f3c25365b5bdd81a27f2ff68877b7fccd	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/process_packet.c	100644	32e99cb2a31faaba62e0ff5f3404f7a16c325bf8	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/process_packet.h	100644	02882ba6ff7e62f341228ac53e3f2e5635b1d6e5	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/replay_cache.c	100644	2265f402196b58b1144a82820f5a4ca7c85826b9	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/replay_cache.h	100644	03dc89ec040ee75ffe56a32498dd4dc68a1be956	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/sig_handler.c	100644	f4d73cac296e380728e55d7624c6a3040c000cee	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/sig_handler.h	100644	a8c04fe3e4fdfe6f5c132839ace1fdd386dcdead	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/tcp_server.c	100644	7ba55bf146c45e588dd298cf5f8a1cb6fbbcf66a	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/tcp_server.h	100644	13db296ece567959e2834cd129d6943cd72d5c23	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/udp_server.c	100644	d5e837fe8acd580b5963e16f1717160385c0119e	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/udp_server.h	100644	dcbdfec258c05d6902f02acfc6da5ed9fc029e6c	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+server/utils.c	100644	32b1bca4d1c4ec8f70b5068b293a4fc30feea50e	modified	unchanged	демон, интерфейсы backend и конфигурация
+server/utils.h	100644	29cc90f2981c68f08b0e28631a48b49ce7e38c2a	unchanged	unchanged	демон, интерфейсы backend и конфигурация
+test/README	100644	64c177dc167ae5f5420298b7e9ee2d4daf71e006	unchanged	unchanged	историческая тестовая база
+test/afl/README	120000	42061c01a1c70097d1e4579f29a5adf40abdec95	unchanged	unchanged	историческая тестовая база
+test/afl/README.md	100644	beafff3dccf9185301d3a2ddb512f2dd66be0956	unchanged	unchanged	историческая тестовая база
+test/afl/compile/afl-asan-compile.sh	100755	0122d0db25bd55a640c88dd219af5508bd6434d3	unchanged	unchanged	историческая тестовая база
+test/afl/compile/afl-compile-code-coverage.sh	100755	812d329c43057bdd7bdbc672810d0dc7e05c11a1	unchanged	unchanged	историческая тестовая база
+test/afl/compile/afl-compile.sh	100755	a31935b649a5e0929bc17e745ec3e0c84209ae2d	unchanged	unchanged	историческая тестовая база
+test/afl/compile/fcns	100644	ee03ebe9133d15c9d1229cc1c2d5f059bbd17811	unchanged	unchanged	историческая тестовая база
+test/afl/doc/AFL_status_screen.png	100644	e77078172b64c6d0ab552b26720ef3c505daa653	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/client-rc.sh	100755	b898e94184f560631dfd2d04672540ab990d977e	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/fcns	100755	391ee350f97cc44d35273b80859ef1d22e90e239	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/afl-cmin/README	100644	d7c9b6c28f5e68461c12a70d58e6ac125a4eab4a	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/afl-cmin/server-access-cmin.sh	100755	d74d001919e2b77b8c375217fd63d809eaa96dbb	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/afl-cmin/server-conf-cmin.sh	100755	928306c3cacdf78f3d7f07919d49b5ff8c618a30	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/afl-cmin/spa-pkts-cmin.sh	100755	2a3c5411dc2f15e34d167e1add669620499ad734	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknop-rc-hangs.sh	100755	ec252688b84f886a67dddafa619e007d3e996f09	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknop-rc-test.sh	100755	3bfb35c105fb0b4e8357c925bde3ff3ee521d4df	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknopd-digest-cache.sh	100755	01001723d5d95d5052d05e0d8b82799de3afbebb	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknopd-enc-pkt-file.sh	100755	bba9c18e1ecc27a1bf927438de9eb7005ea339fd	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknopd-parse-access-hangs.sh	100755	a2ac62cf6abd58f86b4c85172d7adcf6ca4953b3	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknopd-parse-access.sh	100755	17bc3caf3a067273f9d8a2b7159e6e6d75cd55bd	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknopd-parse-conf-hangs.sh	100755	5d69a7ca50e7fbb087f6c465fa03c0e66b187a5a	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknopd-parse-conf.sh	100755	fb030d768dc937633d385722135dcdcd95b895a3	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknopd-stdin-hangs.sh	100755	f49dc1055064a06a0e609e7bc6bf31d8fc629f2d	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/helpers/fwknopd-stdin-test.sh	100755	7da4064fda011b94be50dbb53154d361857bf7ba	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/server-access.sh	100755	4536bff3c40bc79db3e974ec9e69dd8e4c97b6c1	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/server-conf.sh	100755	be3bebe78092304953c01bca140abef6dfd9ea36	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/server-digest-cache.sh	100755	2b2b15d53027500493a618793ed12426f480519b	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/server-enc-pkts.sh	100755	beb8caf9eff17427310ca23c77ac056dffd76177	unchanged	unchanged	историческая тестовая база
+test/afl/fuzzing-wrappers/spa-pkts.sh	100755	5698cbcbcc9c6be00d123e8cfb8370e5d95bec7c	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/67f969f/server-access	100644	e2d794073e5209126d71915c973858392a077b71	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/67f969f/server-access-plot/exec_speed.png	100644	571d7006813ba7ea783f61911f78a82064e36c97	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/67f969f/server-access-plot/high_freq.png	100644	20ee136b5dd1d6d27a75be9621de6a4c9d7009c8	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/67f969f/server-access-plot/index.html	100644	11d22800689dbbf745cb03ac2736dcd70d70d0e2	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/67f969f/server-access-plot/index.html.orig	100644	d00a8efe97d6508d4fe4db1cefb9c6a0c7a1f20b	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/67f969f/server-access-plot/low_freq.png	100644	4ea5b45fb62946f51b52fd160a68f2ac966e3aec	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/67f969f/server-access-plot/plot_data	100644	c6f84755269ae8f6e7a132e8e7e4c06c9cb59ff7	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/7a2763a/spa-pkts	100644	40dff6d5f09aa7581b8a945fdcd43e35adf73607	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/aeac6a4/server-conf	100644	d84c822dd210e666c77e08d66f988600234c5bbf	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/aeac6a4/server-digest-cache	100644	634946d392735abc8f6f6264cb856c35baa01100	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/aeac6a4/server-enc-pkts	100644	cce20b531cde94269f185bc2f8e8387574c806f1	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/db8b5e4/server-access	100644	1be0c287d0b498154d82515285bab387c5969339	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/db8b5e4/server-access-plot/exec_speed.png	100644	4aded46530302ba0f0333b1e349c6e360636fac8	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/db8b5e4/server-access-plot/high_freq.png	100644	224f1314ae583763bf0e6016cdd16411fb6ad6ec	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/db8b5e4/server-access-plot/index.html	100644	f678ee0e6efa5810648f42ad1cdf3a5344c57581	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/db8b5e4/server-access-plot/index.html.orig	100644	0bad17da73137ea46108f7333b4483e86b8bab60	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.5/db8b5e4/server-access-plot/low_freq.png	100644	abaca84cf473b13ae37ff7bd7c049ecf83a06099	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/59edf64/spa-pkts	100644	6dec38f6a0dccab70bf91c0622e4226af24a5bfb	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/93383c8/server-conf	100644	9979b6893aaa5ea4dd74e9a269b8d5b942ede886	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/93383c8/server-conf-plot/plot/exec_speed.png	100644	5556e7b716facc128dca414cca26952e8355f16a	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/93383c8/server-conf-plot/plot/high_freq.png	100644	41824465de23ed921197b9b466c26d30105e51df	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/93383c8/server-conf-plot/plot/index.html	100644	e347c68907278d7fa362c972b72f51e335bfed10	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/93383c8/server-conf-plot/plot/low_freq.png	100644	96291d62d8b7771f137c8331c279c56136d19d9a	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/a18b3e9/spa-pkts	100644	5ac035ac0eb001b581576b929fa2c2d88bd3737a	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/a18b3e9/spa-pkts-plot/exec_speed.png	100644	29f515bcc9831ddce8bbe82b3ad06ec816394491	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/a18b3e9/spa-pkts-plot/high_freq.png	100644	2ff9dc5a7f8ba7787d9857e7624fbe716e2d0d5d	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/a18b3e9/spa-pkts-plot/index.html	100644	8599c875ac26b750bfed3cfacaf27ba1dd6d332f	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/a18b3e9/spa-pkts-plot/low_freq.png	100644	3cea3ad800e48ca945b1ddabf36780faa1be53d9	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/client-rc	100644	b883680c114be81da37f90d462d3c62f7a430600	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/client-rc-plot/exec_speed.png	100644	1bc4738036f50a4bdae9d7fa5f26beb24c6c7212	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/client-rc-plot/high_freq.png	100644	9c7f6d1bb10a0e24058ae7ff7d9795899e631312	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/client-rc-plot/index.html	100644	cdc3401984d2f8fd834520c8be967f30fce3b3b0	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/client-rc-plot/low_freq.png	100644	f22d09270fbfdb54da9895b8950a1e99dd26fb25	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/server-digest-cache	100644	f8108dccb73d0dc82e6799a98f7fd19bd56e2f98	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/server-digest-cache-plot/exec_speed.png	100644	275adc172ce29abe6f5d4bdf815a99497e9aa9dc	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/server-digest-cache-plot/high_freq.png	100644	96e125f3191b812d6ae14d9e67bfb677581a69f8	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/server-digest-cache-plot/index.html	100644	90442f2b528f96adfba175f06bacd73675f4ba6c	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/c4ffd4b/server-digest-cache-plot/low_freq.png	100644	100773cf1b7c60af6e564c59eccff490f78b573c	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/ea7f22f/server-access	100644	646ac8ec479f96be87c8e2ff3c73ccba51f43306	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/ea7f22f/server-access-plot/exec_speed.png	100644	1712951a2a1076af3f0d44836bb7271c6574f497	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/ea7f22f/server-access-plot/high_freq.png	100644	8ac196b615cccf743b8fec860bea6096ff814363	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/ea7f22f/server-access-plot/index.html	100644	ab45356246b6d8378918292b0e97e327124cf3b3	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.6/ea7f22f/server-access-plot/low_freq.png	100644	e159bda1483881c272c023a788272e469940b8b2	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/client-rc	100644	cbb52d605bff10bbc4bd24bd096951f681db5519	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/client-rc-plot/exec_speed.png	100644	b30495342a42dd4853df63f4ec539ce88ae6093b	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/client-rc-plot/high_freq.png	100644	52f4f5484af03829870c1c394f8f59afb8865e86	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/client-rc-plot/index.html	100644	88a657628fbe62c16b766de513c0ab3cf6ae7554	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/client-rc-plot/low_freq.png	100644	505e4e0fc269b8372e8392aa14275bcdb14a2c27	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-access	100644	04b0e132b5fe824e43961ffb28010d94358172d2	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-access-plot/exec_speed.png	100644	07d0fa7ca39906a0f4408278493778fa0e198431	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-access-plot/high_freq.png	100644	b258ffdf6667bdc5a5a19aa123207c400926526f	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-access-plot/index.html	100644	0cad18c29a0bbfacefe49359c579b64a27aaaff5	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-access-plot/low_freq.png	100644	131669458a51826c207d2c56d33c57a47631666e	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-conf	100644	62c0f2dfc89eb85ee74fc232b5a849983de6f4f5	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-conf-plot/exec_speed.png	100644	21b1ec8cdaced4ef9f548b415c4cf28b3cb5f166	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-conf-plot/high_freq.png	100644	430e9ef447a41992ab4d46309fca7daa0b2097e9	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-conf-plot/index.html	100644	2acdea3d5102da1235fc393dc7de4e7a53ea35e9	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-conf-plot/low_freq.png	100644	47d3c86435d521c84c63d87dd095af1b65f2c9ff	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-digest-cache	100644	2034d883142e83afcc2b0c2a9d2a17e6e8d4813a	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-digest-cache-plot/plot/exec_speed.png	100644	70cda6b02113cb2a0d1f538cd972e95181996913	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-digest-cache-plot/plot/high_freq.png	100644	a4681ab24e3c80b583544a0aaa55f5f85b076b4a	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-digest-cache-plot/plot/index.html	100644	c1dbe99926d41203c33909d224463d7b1670a8a7	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/server-digest-cache-plot/plot/low_freq.png	100644	98daff424fb597f55dafcb89ae5e67a0cee98953	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/spa-pkts	100644	a62b2c48ac6b16e4abc292e66eaa08b6388573b3	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/spa-pkts-plot/exec_speed.png	100644	616ab91dccb8a8282262a648eacc6f804f3fa219	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/spa-pkts-plot/high_freq.png	100644	eae9ae396bea2df37602b5d17eab739042ce7461	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/spa-pkts-plot/index.html	100644	601caedd3023062016d9b4d06b746775814923f9	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/spa-pkts-plot/low_freq.png	100644	9e74e875251c388f5a661c2f6ae98dea1da309f5	unchanged	unchanged	историческая тестовая база
+test/afl/results/2.6.7/136d017/web-results	100644	f59730bf6ffc2b84b9069ab4d7c9cd9c02846c13	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/client-rc/fwknoprc	100644	5f56cee3b174289cbcf205c3e21c4c4526acf46e	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/client-rc/fwknoprc2	100644	de07bc8a082ebc9b4d24ae31d71811a1e6b9fb33	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/enc-pkts/spa.enc	100644	25dc1782b42944ee8dd19863f103bd51433ac1dc	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/server-access/access.conf	100644	dea3417c937eefffbb59eb11ebc55889bbc23eab	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/server-conf/firewalld/fwknopd.conf	100644	7feb78ed4acee2cc030676829936cfe902f889ea	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/server-conf/iptables/fwknopd.conf	100644	25af65a8533483b0d385594f90cd13fce454081a	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/server-digest-cache/digest.cache	100644	621cab74f939c7a9186f1ceca67b906440a77ba2	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts.cmin/spa1_md5.start	100644	a9d66380ff030ed4e66997c9bbcf8d4c114ab0df	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts.cmin/spa1_sha256.start	100644	5b7e5c261cbb563ed521c462d523b344088eb91f	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts.cmin/spa1_sha384.start	100644	ba281f316e3a7fa7ebe3be3a6cc31435a67711fa	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts.cmin/spa2_md5.start	100644	d5153729d37154d4f3066fbcb83f1e5f22c00a78	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts.cmin/spa2_sha384.start	100644	de8691b7920600f7414a3e094c935f56f04b50fc	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa1_md5.start	100644	a9d66380ff030ed4e66997c9bbcf8d4c114ab0df	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa1_sha256.start	100644	5b7e5c261cbb563ed521c462d523b344088eb91f	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa1_sha384.start	100644	ba281f316e3a7fa7ebe3be3a6cc31435a67711fa	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa1_sha512.start	100644	99809087b0f001b39fead0cd26b64b60c9751955	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa2_md5.start	100644	d5153729d37154d4f3066fbcb83f1e5f22c00a78	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa2_sha256.start	100644	3a744068fcfdd2951d7ed254fe9d209afc2dd7f8	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa2_sha384.start	100644	de8691b7920600f7414a3e094c935f56f04b50fc	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa2_sha512.start	100644	f8a0e3bd90200c7954c3929e9c5ad449c362367b	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa3_md5.start	100644	6d63112e5d160a25ee4768fb7d6e4c0624b12848	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa3_sha256.start	100644	44079f0bf7ab250e44f1b01c344b0862f974cca6	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa3_sha384.start	100644	8e24ff4f0d26e98b2bf27c76e77c2405034ad9ab	unchanged	unchanged	историческая тестовая база
+test/afl/test-cases/spa-pkts/spa3_sha512.start	100644	7c6057f4073056a3f8ab826c59e57712def89229	unchanged	unchanged	историческая тестовая база
+test/asan/Makefile	100644	420d038b5ae5ce2f5c94b701c1a028d99bf34d40	unchanged	unchanged	историческая тестовая база
+test/asan/Makefile-m32	100644	aa6f64529c657be073741d015afcabe85a8a079f	unchanged	unchanged	историческая тестовая база
+test/asan/use-after-free.c	100644	c31ff52f647828c486c4648cb0f72b66593f8aee	unchanged	unchanged	историческая тестовая база
+test/c-unit-tests/README.md	100644	f91ad30427e9438e56de6bf61525788eee2c06c5	unchanged	unchanged	историческая тестовая база
+test/conf/access-include.tar.gz	100644	cf65ac2dce2247184abfc59fc7b886ec6eadfecc	unchanged	unchanged	историческая тестовая база
+test/conf/android_access.conf	100644	cd40bb8609a720149c785351dc05906c2f41fcf3	unchanged	unchanged	историческая тестовая база
+test/conf/android_legacy_iv_access.conf	100644	28ebda335a3dd6370643a6557a3d11e56d706971	unchanged	unchanged	историческая тестовая база
+test/conf/base64_key_access.conf	100644	9fd3dc81e6c34309a9647da7d80f799c36b477a3	unchanged	unchanged	историческая тестовая база
+test/conf/cfb_mode_access.conf	100644	23f3c087acfd44b581e2d90bc0c4840787e9380d	unchanged	unchanged	историческая тестовая база
+test/conf/cmd_access.conf	100644	232abd463208f48256933378d8e76d016e1b5884	unchanged	unchanged	историческая тестовая база
+test/conf/cmd_giduid_access.conf	100644	194c43e76879b7d30533e529b1b75df8c9bec867	unchanged	unchanged	историческая тестовая база
+test/conf/cmd_setuid_access.conf	100644	a2c2c2bde9ed61077e892ebcb95d7d5d0dd0658c	unchanged	unchanged	историческая тестовая база
+test/conf/ctr_mode_access.conf	100644	c4f50bd7bed446ec2a4896deba7e981c512b1698	unchanged	unchanged	историческая тестовая база
+test/conf/default_access.conf	100644	de427ac0ce0b1b6ef17b9d7808e3eda1b54dfa0f	unchanged	unchanged	историческая тестовая база
+test/conf/default_fwknopd.conf	100644	76dda95ed0ff052ff853aa3ded035ad10c2127ad	unchanged	unchanged	историческая тестовая база
+test/conf/destination_rule_fwknopd.conf	100644	670a3ca58805cddddc0d095f21ff8a7383a5790b	unchanged	unchanged	историческая тестовая база
+test/conf/disable_aging_fwknopd.conf	100644	5c0a1625bb25dfa0b09c0589a4805f1e660119ae	unchanged	unchanged	историческая тестовая база
+test/conf/disable_aging_nat_fwknopd.conf	100644	2d93497c351683145b786955f69d44436e15ac86	unchanged	unchanged	историческая тестовая база
+test/conf/dual_key_legacy_iv_access.conf	100644	6d6024ebc1ec66d467abaec1fbd13adb0932d8ff	unchanged	unchanged	историческая тестовая база
+test/conf/dual_key_usage_access.conf	100644	9564e42613e17209c2252fa1fc226b3ff8e80275	unchanged	unchanged	историческая тестовая база
+test/conf/ecb_mode_access.conf	100644	87765dfaa221bc861a0c5724f1245d7ea2bbd672	unchanged	unchanged	историческая тестовая база
+test/conf/expired_epoch_stanza_access.conf	100644	db16ed904cf352613eea2dcbfb22b2e36e6be91a	unchanged	unchanged	историческая тестовая база
+test/conf/expired_stanza_access.conf	100644	f4ee671383ed5340ac7663d8b1cd2fae3a88224f	unchanged	unchanged	историческая тестовая база
+test/conf/fcs_spa.pcap	100644	44b80b1dccd7b51e3488a4616c50849f30090718	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_custom_input_chain_fwknopd.conf	100644	8a39ad27ea1f67cc4aaf27a4616538364db9ce3d	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_custom_nat_chain_fwknopd.conf	100644	4108254d145bf9052c5ce29b5a18cca4ac22f96a	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_local_nat_fwknopd.conf	100644	ec0a6891040d8dac0456cd0e1d878c5142e170fd	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_nat_disable_aging_fwknopd.conf	100644	6159d080f69adedb3b660634a8ad45826600742a	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_nat_fwknopd.conf	100644	8f2327cdb5eaf56b4ac7e1090bdcbf37cf4d580c	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_no_flush_exit_fwknopd.conf	100644	32308fa25ae9b362033fa86c720d751fc87d137f	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_no_flush_init_fwknopd.conf	100644	0d7595519a415d17a75ef06e036857f77cf8c9ef	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_no_flush_init_or_exit_fwknopd.conf	100644	1f3eeabb48f99edbfe244a6afb45b57171b0dd03	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_no_nat_dns_fwknopd.conf	100644	43d397d5284694c0f340d1f2add709e1a662d9b9	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_output_chain_fwknopd.conf	100644	0e38ee76d534c878aa3ba7e43661783b63a41572	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_snat_fwknopd.conf	100644	e0ed739a3f58a3daebff66ebfb77d82ff5a5ab2d	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_snat_no_translate_ip_fwknopd.conf	100644	5769635829f9ecba15a2566639292413c7ee6bc1	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_snat_translate_ip_fwknopd.conf	100644	fb85154d189075b4f2d7d65f0fd26726d506e10a	unchanged	unchanged	историческая тестовая база
+test/conf/firewd_spa_dst_snat_fwknopd.conf	100644	e2e9a90a650b57895b839b62f1ff201330e931a2	unchanged	unchanged	историческая тестовая база
+test/conf/force_nat_access.conf	100644	7a2b8f8d8703facf2ece39e9ad382d09d390997a	unchanged	unchanged	историческая тестовая база
+test/conf/future_expired_stanza_access.conf	100644	8c207dd294bfd520b51f7ba1e9b0e2bed568ba30	unchanged	unchanged	историческая тестовая база
+test/conf/fuzzing_open_ports_access.conf	100644	10e56be33a461ad428ab616f008b1106988ab0c4	unchanged	unchanged	историческая тестовая база
+test/conf/fuzzing_restrict_ports_access.conf	100644	a73f12199ee423f1f70abed4000bb85c35cbe3c0	unchanged	unchanged	историческая тестовая база
+test/conf/fuzzing_source_access.conf	100644	46db3f7764202352e743ed7ffaf68a8c6eca22e2	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_default_hmac_base64_key	100644	5ebade7eb6a426c293f50eb439330f87f866400d	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_gpg_args_hmac_key	100644	eb5ddd011ba0040fd1b94b7c00a81e35bc659a1f	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_gpg_args_no_pw_hmac_key	100644	73adfff4808d4dd101a266e397a539f090777580	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_gpg_hmac_key	100644	142912f52d4c3874e5025d4c8d8fade0e5e76728	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_gpg_hmac_sha512_key	100644	de7a7d9137bd02c019db437eaf0c8af8e3e003a6	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_gpg_invalid_exe	100644	d1511b5fe2d7beb3ffff2a7051998df826e4b2a5	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_gpg_signing_pw	100644	e1230fd684749d9bfa9e1227bffddca6798e44c5	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_defaults	100644	d35e7bde080fd3e3c16da558c17111f51a1ea403	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_equal_keys	100644	5caee0303e92bd23deb02c60ff4c5a179041b651	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_http_only_resolve	100644	899bc4cb55707af2bf1e43604d53f55071689636	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_http_resolve	100644	cd84361abbd018e0975935f92c1d535c69b1e98a	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_https_resolve	100644	38fb45355e6ff9cd92818d9d5a28e9ca687f2cbe	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_invalid_type	100644	0d826f476357e6c35320e6a68d1e71a691b37377	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_key2	100644	027f2b8ac1943f5ae1ce96a95d2bdef431c6ebb4	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_md5_key	100644	52d5a8c2dbe933590a327b7db8104956c7f2a54b	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_md5_long_key	100644	fa6d4b1713b3df7a8ba36c891c6dcb174b9b6521	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_md5_short_key	100644	7613e7400435c8f69ae81dcef21e9c1a1d731e7f	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_multi_base64_key	100644	a941e2e4c4078e8c40f1838afe8f2e0014d59d60	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_nat_rand_base64_key	100644	cdd51ea5937f035b1d99ae1f977678f25c73cef4	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha1_key	100644	435d5c3a7596e6b269012bd6a53a799ba63dbe5f	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha1_long_key	100644	bf52c5965d10b00944e5e16352db24c109b24b71	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha1_short_key	100644	435d5c3a7596e6b269012bd6a53a799ba63dbe5f	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha256_key	100644	64d9985855db848758bdfc015d028b0bda38e7af	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha256_long_key	100644	64d9985855db848758bdfc015d028b0bda38e7af	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha256_short_key	100644	64d9985855db848758bdfc015d028b0bda38e7af	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha384_key	100644	4a5d940ac4baf8d397972328458faf5a759088a1	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha384_long_key	100644	af1f18798fcd4e3004cc193bb7e6ed10dfecb841	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha384_short_key	100644	0820bc055d6b8937c1e29da02254a36e49d618c7	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha3_256_key	100644	b7754e2598bcb18f71b86535a781d92bea492b22	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha3_512_key	100644	818d0381506523fb3846ae2693e6d13fa7cf1f62	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha512_base64_key	100644	eeb055d774bf66f9de205219f38d4f12be965ae9	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha512_key	100644	5eb0dc9a846216e1c6296df0136441e06abe8b26	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha512_long_key	100644	8e124fda54bbf6d9354d146d3abf02e76fa174be	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_sha512_short_key	100644	eeb055d774bf66f9de205219f38d4f12be965ae9	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_simple_keys	100644	e528057832cb0d258db549e4e396f7b676396583	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_spoof_src_base64_key	100644	2480807d6eaab46fafed97be4a781b02201987b5	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_time_offset_days	100644	e09171427f528436885056403c73c77e23587250	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_time_offset_hours	100644	0a6b4fcc086d69363d7d090b109699207163c8ac	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_hmac_time_offset_mins	100644	41e4fa5b6687a58fb100f6433986946038205a46	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_invalid_base64_key	100644	0daf6d6530fe56151cc04c6db400b554e2bedd8d	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_named_gpg_signing_pw	100644	eaf757475913a4d2bc24344f5f2f9f33ea97aadd	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_named_key	100644	1f5d710b6d9d2b07e10b0ec2aea130e383d8b906	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_rand_port_hmac_base64_key	100644	ef8ad948b1789bb68b6219209a1de08f607655c9	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_stanza_list	100644	36dcd9f3ecbebf2df6c002728e52d1a0e0a1fabc	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_with_default_base64_key	100644	cdb7148eeb6c6714bccc8dc9230f8324352d7b7b	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_with_default_key	100644	ba6f56d266a8f618b7b34e6f919bb1e29afebf04	unchanged	unchanged	историческая тестовая база
+test/conf/fwknoprc_with_named_key	100644	1f5d710b6d9d2b07e10b0ec2aea130e383d8b906	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_access.conf	100644	b7cfce4c32c74b699357a47e7ca80df5796ada1f	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_dirs.tar.gz	100644	0677096d3e0c8f0b5ee9dafb18393b1a04bba589	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_hmac_access.conf	100644	916e98e0f5678de1ed4146fc3d873e6f2fae8b90	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_hmac_sha3_512_access.conf	100644	8a253e6d070b87a9ca5a1797dff59c1014f880e3	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_hmac_sha512_access.conf	100644	917d38308574150905be7f04bcf9363d34af78b3	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_invalid_exe_access.conf	100644	136fd79b2f11cae7f4f5c8721ef17d1bd8222eb7	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_invalid_sig_id_access.conf	100644	da9a1546a0cb9a5a1d64e4d535a428f21df835c0	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_large_signing_key_access.conf	100644	c18ebcf5975ca0c4f04a03be20bbfb8f8c47f778	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_pw_access.conf	100644	fb68912618d1e2a1e288c59ed0b6d455ad7d8720	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_pw_bad_fpr_access.conf	100644	6bb61a54b006a6fa421261ea9d2a775c101f5aa3	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_pw_fpr_access.conf	100644	48af3f68abd39eec512141a5e208b03d87718774	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_pw_hmac_access.conf	100644	0ba1918a612cac2a5a6e2073f629a43de5f412fd	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_pw_hmac_clientdir_access.conf	100644	5d6d9ca5ff126cdbd4a2604cbb1ae7bd3f730d0a	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_pw_hmac_serverdir_access.conf	100644	405baf7d61109be72c49ea8dde7e155db9a88d19	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_pw_hmac_sha512_access.conf	100644	a95408158bef656ef365735f396b76d255ecd8e8	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_pw_no_fpr_access.conf	100644	6c31b63cf49c2b7468ea2f08d7615f17a0a24bc0	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_sig_no_fpr_access.conf	100644	3ce6f6a62cb3f8ef9ad439f31571814096dbc1ae	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_no_sig_verify_access.conf	100644	b4167dd004e156f059efbc25b404d04c44ef15aa	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_server_large_key_access.conf	100644	590d8965160dd6ac75efb32830f237aa06c08f9f	unchanged	unchanged	историческая тестовая база
+test/conf/gpg_subkey_access.conf	100644	3e4822d1143007e7b060d03ffdfa07ca6b75b554	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_access.conf	100644	689740690017ff565405aabd5170292275ab5e5a	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_android_access.conf	100644	f166eae390361d07f488ee01598a33beb361351e	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_android_fdroid_access.conf	100644	0388dbb6b3d6da84a5e2acaa7b481189379b16bd	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_access.conf	100644	4c95e798a526c370020825aa42395f39668a3ea5	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_giduid_access.conf	100644	79c39a561f54ee5f55a04caadb765b9c8e8d35f8	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_open_close_cycle_access.conf	100644	7d3633be9ce42df90fcea07d03ef41c74fb66f1f	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_open_close_cycle_access2.conf	100644	eae258b5e3a854365350d3e76436a692f96a945a	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_open_close_cycle_access3.conf	100644	439a7cdacdb9d01067b2032c6d05c0f1ad342748	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_open_close_cycle_access4.conf	100644	29628e87e8efe725e41e48f3af9b5c611472583c	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_open_close_cycle_access5.conf	100644	573f404ca3c36a1a18443d5a5f22bf34d8ffef5b	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_open_close_cycle_access6.conf	100644	791fb7aac8817c1b80eb6b25790f0ec1cc370cf2	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_open_close_cycle_access7.conf	100644	f03b0d932fab1961cb1075276fe2a420e21e140e	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_open_close_cycle_access8.conf	100644	2ecf6e3fcea20e82db297b14019aba84bd63dc98	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_open_close_multi_cycle_access.conf	100644	1168bea23a3732c2ddffad15e349113113e61556	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_cmd_setuid_access.conf	100644	1d49116d4b38683fa3c60727082f673ff23a6b01	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_dual_key_usage_access.conf	100644	3211ff7b32e932725edb913001898c46205f1d1d	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_equal_keys_access.conf	100644	5118acb7a84b0428c40541d95b32e0e5dbf82fe1	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_force_masq_access.conf	100644	9db231a64c48512ab07b8d0dbe536d1bd3504363	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_force_masq_no_dnat_access.conf	100644	53f0c4f147d0e612e66cc45ef13dbcd125860d1c	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_force_nat_access.conf	100644	9d139b0d95099ee82c44de67b2c3dbe6943c02f5	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_force_nat_forward_all_access.conf	100644	80bcb53c0346b2609e2a0121f25dbf7876a500a8	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_force_snat_access.conf	100644	8e597e881e4edf859d0fe233323ecc38dd0c0990	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_forward_all_access.conf	100644	1b965c807381a86acdde447ec5a26a5a288d8f96	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_forward_all_and_dnat_access.conf	100644	bcf6912db7042088637eaff90d3048f12451692a	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_forward_all_masq_access.conf	100644	001c78df541e782efa4c75973bf3158765b66578	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_fuzzing_access.conf	100644	f8dfe29cb1ebf8a53e093602e749f1a451e7607f	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_get_key_access.conf	100644	ca2da35d3ca02c944ae08d382919ba73dde48be6	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_invalid_type_access.conf	100644	b7e29a90c82192c9844a11df4bfec95d7b072622	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_md5_access.conf	100644	41dbf4b0d104fa22e723bf0acd3fddd0b6bfcdc8	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_md5_long_key_access.conf	100644	6a3da76a606e10a2d848756b2d11d345fc577cad	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_md5_short_key_access.conf	100644	88e32aaa20e73517263eae185e587cdee818e6cd	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_no_b64_access.conf	100644	5b711e8d6316351a92e7c8e575f5a85ae27ccea8	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_no_b64_cygwin_access.conf	100644	463299860c3cd39680bcd2c718d4c16d14724a46	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha1_access.conf	100644	7e97189dbfea50c60c37ef40568401b73a9e0ff1	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha1_long_key_access.conf	100644	ea0519d002dbe54bd886a1a97f67254d04b0cfe8	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha1_short_key_access.conf	100644	70da655772f3ec0dc358c18de666c143d6486400	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha256_access.conf	100644	bdd8bfc0ca7bd0507d23c7384963711a9b55fa9c	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha256_digest1_mismatch_access.conf	100644	2f41a4a0826283609f1954c2145593b8e9d963c7	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha256_digest2_mismatch_access.conf	100644	6d0874fafc84b8f965322c4a799072104b19ceac	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha256_digest3_mismatch_access.conf	100644	5d1c081651c10b9c14811c1771f629c2f5074f51	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha256_digest4_mismatch_access.conf	100644	f996e15b3092939633b256ae2eb219bd78bda85b	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha256_long_key_access.conf	100644	9b95c03364c3c4f9586e8ad9a93e58fd0e909302	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha256_open_ports_access.conf	100644	9c9ae0cae7ec8ad53ba0a1ea0403d9565e33007d	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha256_short_key_access.conf	100644	9b95c03364c3c4f9586e8ad9a93e58fd0e909302	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha384_access.conf	100644	23af24504f2e805eee35b04274859e5127fd5e67	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha384_long_key_access.conf	100644	998f14bfc4902643b1f13abbd07f8da5a6f1c6c7	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha384_short_key_access.conf	100644	31b9872f86d5611c1c14b5c29688490a966e332b	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha3_256_access.conf	100644	a129bb0bf7a54e6ecf23311859b5895223f24f4b	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha3_512_access.conf	100644	b6d386deef383384fea6e3005fb7459d0b3785f5	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha512_access.conf	100644	f996e15b3092939633b256ae2eb219bd78bda85b	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha512_long_key_access.conf	100644	c8b5ab0865c484b19dd38053eece8373333f1450	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha512_short_key2_access.conf	100644	8713132c0a14edba3e308d65f9644bfc503a2c74	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_sha512_short_key_access.conf	100644	2da8741a309f5fcb64f187863be902072e970e1e	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_simple_keys_access.conf	100644	6e8876545c3ed6070fb60fe6ae477df1a0300c23	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_spa_destination2_access.conf	100644	5ab0f281c4d0d90be46ebfbfd281d2264cc3db7e	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_spa_destination3_access.conf	100644	f8482b4a308a9fd6e2bdd5ff5bf3da66fa6e2006	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_spa_destination4_access.conf	100644	71e79727ea8161149f0dbc89a8c820ca27ffce5a	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_spa_destination5_access.conf	100644	9ceacfeb5196e6c98b21d95b749d2ac8165b147d	unchanged	unchanged	историческая тестовая база
+test/conf/hmac_spa_destination_access.conf	100644	23d656de40138ab798dfc1c8e0cdee32cc5fdc05	unchanged	unchanged	историческая тестовая база
+test/conf/icmp_pcap_filter_fwknopd.conf	100644	047cb6cbc39fcc7bed4d2d3b920597e997a249ab	unchanged	unchanged	историческая тестовая база
+test/conf/include1_hmac_access.conf	100644	aa904995fd5aef597361fd39c8c9cc306901ed5c	unchanged	unchanged	историческая тестовая база
+test/conf/include2_hmac_access.conf	100644	a7a40d27d33902ee6bee9470eac2e68d90b1e48e	unchanged	unchanged	историческая тестовая база
+test/conf/include3_hmac_access.conf	100644	815d05addf7ebd740574195672dd17631451f367	unchanged	unchanged	историческая тестовая база
+test/conf/include_def_hmac_access.conf	100644	29909342841fb6145b6c6462d84785ca3bd3de0e	unchanged	unchanged	историческая тестовая база
+test/conf/include_keys1_hmac_access.conf	100644	d027847b23cd2b1b7b77a3204ee48111764e8889	unchanged	unchanged	историческая тестовая база
+test/conf/include_m1_hmac_access.conf	100644	4e044f1a9c98d6c0798ecbcca06865609dce1dd4	unchanged	unchanged	историческая тестовая база
+test/conf/include_r1_hmac_access.conf	100644	eaa0255088e43c151ced887c9d12f47bc188d165	unchanged	unchanged	историческая тестовая база
+test/conf/include_r2_hmac_access.conf	100644	74a8e7a04c1af4c6878dcdf761c2ff5230744923	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_expire_access.conf	100644	06c4f6bb82a85f5a0d0139f37338891be408a2c0	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_firewd_input_chain_2_fwknopd.conf	100644	ceb823bc7c00a3ac0d2a4cf7b4b12564134abb04	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_firewd_input_chain_3_fwknopd.conf	100644	33366811528fd569cff85a45a9fc75fe5cdcffbe	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_firewd_input_chain_4_fwknopd.conf	100644	7a755e48bd425ca63a3eed4862aff0aa06d3560b	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_firewd_input_chain_5_fwknopd.conf	100644	614ad714885c502501a805c8a83021180ffd3ae7	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_firewd_input_chain_6_fwknopd.conf	100644	9ac691c6687a6f828dea39a583e8f0cae0d45e72	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_firewd_input_chain_fwknopd.conf	100644	d803806149c6ed793112492c0a1c8151cc608d99	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_ipt_input_chain_2_fwknopd.conf	100644	18cbe28a9cb6b6d0929a7e486127375a6fa331a2	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_ipt_input_chain_3_fwknopd.conf	100644	cdb734923fd094c5d9fa8f3c141d48d30bcc87b1	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_ipt_input_chain_4_fwknopd.conf	100644	3020fe54c98362450c1364b53f5f90de52a882b8	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_ipt_input_chain_5_fwknopd.conf	100644	0ccbd1831dd8c038b738b4b0b4d25f7f97e7b01e	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_ipt_input_chain_6_fwknopd.conf	100644	7be4e108912c1b04102131beba8a15ff12707bfa	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_ipt_input_chain_fwknopd.conf	100644	6c3b6afaffbba5f3e18929fa0f1bd99f7fe2098c	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_run_dir_path_fwknopd.conf	100644	b2703e00dd7f9b9b1d5fe1d3626c2c84794dec5a	unchanged	unchanged	историческая тестовая база
+test/conf/invalid_source_access.conf	100644	771726fe9de6a98f33e8389b0fd01cdf0d0c8f17	unchanged	unchanged	историческая тестовая база
+test/conf/ip_source_match_access.conf	100644	5df1ff8ece0bf1cc42bc5808ec85ea596fdc4f44	unchanged	unchanged	историческая тестовая база
+test/conf/ipfw_active_expire_equal_fwknopd.conf	100644	994f18735e0612674b6b6113357b429c417cc07c	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_custom_input_chain_fwknopd.conf	100644	75a37d99129ccc0a035bb28f8550541a4b95fe4b	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_custom_nat_chain_fwknopd.conf	100644	39b2a3b95bb3f5ff0107722afe552fd26a199113	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_local_nat_fwknopd.conf	100644	b091716366fdfd57e6d16b834386176f078f4908	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_nat_disable_aging_fwknopd.conf	100644	2d93497c351683145b786955f69d44436e15ac86	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_nat_fwknopd.conf	100644	a44dab3fceb688346d5aabdbb137760461bcfc6a	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_no_flush_exit_fwknopd.conf	100644	f47433be0a3c2d08d0ffa3276986039c9ccee8c9	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_no_flush_init_fwknopd.conf	100644	a2d97df2983247bbc013926fbdea8a53673cce9e	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_no_flush_init_or_exit_fwknopd.conf	100644	1bf29978aa135cc30bb28ae630f68c95f473e638	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_no_nat_dns_fwknopd.conf	100644	e049e84285af6e215a6cbc0c6920d6c7280e7b7d	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_output_chain_fwknopd.conf	100644	f03787e3abecf3dcb11b721a8f95ea207a1b915b	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_snat_fwknopd.conf	100644	9da1b34c8f7182ad0fa2b6474cc6ae387d918140	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_snat_no_translate_ip_fwknopd.conf	100644	86df28a8d2b5afdec13df9009fac7b9746bf1655	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_snat_translate_ip_fwknopd.conf	100644	75e816c6d5b19002c6620e6f1c9b85aa2d40adc5	unchanged	unchanged	историческая тестовая база
+test/conf/ipt_spa_dst_snat_fwknopd.conf	100644	fb9ce60a53e398674ec851b162b1d6455b527f64	unchanged	unchanged	историческая тестовая база
+test/conf/legacy_iv_access.conf	100644	075a757882138f2e76c4e5c0ed26c7b8d0afb40c	unchanged	unchanged	историческая тестовая база
+test/conf/legacy_iv_long_key2_access.conf	100644	6ebfc7e086b6e34b470135e8f6f58d6b8d16594c	unchanged	unchanged	историческая тестовая база
+test/conf/legacy_iv_long_key_access.conf	100644	5830a23adb1fffd584895342593a326ec6ff41d4	unchanged	unchanged	историческая тестовая база
+test/conf/mismatch_open_ports_access.conf	100644	3d4deb120cfcf8eedc26948c942c59c74a8de316	unchanged	unchanged	историческая тестовая база
+test/conf/mismatch_user_access.conf	100644	1326af3f4426adaef30af8760f1cd19038093669	unchanged	unchanged	историческая тестовая база
+test/conf/multi_gpg_access.conf	100644	240adf68034f46d14366a0dc55bf3fb7bd3844ff	unchanged	unchanged	историческая тестовая база
+test/conf/multi_gpg_no_pw_access.conf	100644	5f70bcf2e9b71794ab2542cfbca53529c24832a8	unchanged	unchanged	историческая тестовая база
+test/conf/multi_pkts.pcap	100644	69c4f67186acdf690a04928b3a559cdb9b06b621	unchanged	unchanged	историческая тестовая база
+test/conf/multi_source_match_access.conf	100644	8864a57c4d92effd30632fee26c37ae934c55395	unchanged	unchanged	историческая тестовая база
+test/conf/multi_stanzas_access.conf	100644	5df998f25aae0207d169dce2efff2d838e2a8dd4	unchanged	unchanged	историческая тестовая база
+test/conf/multi_stanzas_with_broken_keys.conf	100644	0591f6f30cc5ec871c4b49e5245255809ac22cf7	unchanged	unchanged	историческая тестовая база
+test/conf/no_exit_down_intf_fwknopd.conf	100644	cac6a28dae04e1b4624ad8fa409044fac0e69cb9	unchanged	unchanged	историческая тестовая база
+test/conf/no_multi_source_match_access.conf	100644	aaacd38f4f10af64c391a22c6b9b59f5b5588ed1	unchanged	unchanged	историческая тестовая база
+test/conf/no_source_match_access.conf	100644	4488beadc52d9184a17a242d54c97a50f17092ab	unchanged	unchanged	историческая тестовая база
+test/conf/no_subnet_source_match_access.conf	100644	a3bbe4fe502a51cf8864084b891093b20aea05fe	unchanged	unchanged	историческая тестовая база
+test/conf/ofb_mode_access.conf	100644	613666548d9ecedd29334bb3149c3d4bb508f25b	unchanged	unchanged	историческая тестовая база
+test/conf/open_ports_access.conf	100644	af224a13443d04d16a415e9bd5d3707465050759	unchanged	unchanged	историческая тестовая база
+test/conf/open_ports_force_masq_access.conf	100644	8cf013dd48737729e28560b3140892c25e2d1178	unchanged	unchanged	историческая тестовая база
+test/conf/override2_fwknopd.conf	100644	16cce60a6272f7324c3dd80ca90e6ad58dbb2ed5	unchanged	unchanged	историческая тестовая база
+test/conf/override_fwknopd.conf	100644	64d71f7b2d56dcce219349216e90cff730915ed8	unchanged	unchanged	историческая тестовая база
+test/conf/override_no_digest_tracking_fwknopd.conf	100644	71e8e1b549228f6919af565cb8d029057da74b0c	unchanged	unchanged	историческая тестовая база
+test/conf/portrange_fwknopd.conf	100644	f9c3246efecdf46953b4e3936f7b55082bc15b59	unchanged	unchanged	историческая тестовая база
+test/conf/prepend_fwknopd.conf	100644	ad64ad6e4a661fc4cdd9c8f953e53d9c8f8b5f11	unchanged	unchanged	историческая тестовая база
+test/conf/require_force_nat_access.conf	100644	d92e8240b1a6ad2916d09badebcef31d20a1a7e0	unchanged	unchanged	историческая тестовая база
+test/conf/require_src_access.conf	100644	ff3b5ff8f174c37c5940c3fd2194031ce68f69f4	unchanged	unchanged	историческая тестовая база
+test/conf/require_user_access.conf	100644	456b4b5e884a5ec3e5e9f4199e023bd6da99698c	unchanged	unchanged	историческая тестовая база
+test/conf/spa_allow_any_user_agent.pcap	100644	d98147a0c62611b6f3c420b0ea42f8480ab1f247	unchanged	unchanged	историческая тестовая база
+test/conf/spa_allow_any_user_agent_fwknopd.conf	100644	f1a87020042b86fc4fac828d2fc9e62d6864ed7d	unchanged	unchanged	историческая тестовая база
+test/conf/spa_over_http.pcap	100644	7ccf8a7db7d26912c46a4c823a0c02cb28b2b436	unchanged	unchanged	историческая тестовая база
+test/conf/spa_over_http_fwknopd.conf	100644	7b005a4181bab337cbe316954a1c5d6dbb8a8a0c	unchanged	unchanged	историческая тестовая база
+test/conf/spa_replay.pcap	100644	4c963e94d75ef8bf62c40bf399985e7bb62ce5b7	unchanged	unchanged	историческая тестовая база
+test/conf/spa_x_forwarded_for.pcap	100644	d462c57935e1962a437ee5dc65b5a876319dc224	unchanged	unchanged	историческая тестовая база
+test/conf/spa_x_forwarded_for_fwknopd.conf	100644	25bd7e1ebb3a92037239cec3d8161aa933e44bfe	unchanged	unchanged	историческая тестовая база
+test/conf/subnet_source_match_access.conf	100644	1caf63b2c1cdd6ffb2536233e143ddd6d8c5a5c3	unchanged	unchanged	историческая тестовая база
+test/conf/tcp_pcap_filter_fwknopd.conf	100644	92a18ea1b0efa54e63f440ffaee26d1ccecc3d12	unchanged	unchanged	историческая тестовая база
+test/conf/tcp_server_fwknopd.conf	100644	66b5cf98e695e84c129ad441476a02233dbcaf9d	unchanged	unchanged	историческая тестовая база
+test/conf/udp_server_fwknopd.conf	100644	078b4114533b9b2c267312b29f2715b47e239a6e	unchanged	unchanged	историческая тестовая база
+test/conf/var_expansion_fwknopd.conf	100644	d69e98d714fd7de5eb5b65cd586d2f3f5608fb84	unchanged	unchanged	историческая тестовая база
+test/conf/var_expansion_invalid_fwknopd.conf	100644	f8f1d3201b20fd1f970895d314cf0599b96a83c9	unchanged	unchanged	историческая тестовая база
+test/configure_build.sh	100755	9ff178dbd60cdba5e65bc26f772111a792759af1	unchanged	unchanged	историческая тестовая база
+test/configure_max_coverage.sh	100755	0f122936d26222718ad3cb80e39ea84ac81535f7	unchanged	unchanged	историческая тестовая база
+test/coverage_diff.py	100755	6c3869eda6bc59b91a764f5e8d83b7f4ebf0c04b	unchanged	unchanged	историческая тестовая база
+test/fko-python.py	100755	659f24347fcb8a1e6f003ccaf583075e2f8846d4	unchanged	unchanged	историческая тестовая база
+test/fko-wrapper/Makefile	100644	52f3bdfcb34e44847cab6f74d44208a86f5d22f1	unchanged	unchanged	историческая тестовая база
+test/fko-wrapper/fko_basic.c	100644	7df787b9f4c2b15420d265db18c1b204ee4be4a3	unchanged	unchanged	историческая тестовая база
+test/fko-wrapper/fko_fault_injection.c	100644	96bccf020cfe1722d290e0d4c0e374af786aec66	unchanged	unchanged	историческая тестовая база
+test/fko-wrapper/fko_wrapper.c	100644	6477ff5ffda8465fdcae8108a4706b68c458d7af	unchanged	unchanged	историческая тестовая база
+test/fko-wrapper/run.sh	100755	0b342c8fcdc0cff60127b88c62b5c3a8332d0593	unchanged	unchanged	историческая тестовая база
+test/fko-wrapper/run_no_valgrind.sh	100755	72e14b97e2c9c7ebca67a640207b97424af829eb	unchanged	unchanged	историческая тестовая база
+test/fko-wrapper/run_valgrind.sh	100755	ce3a123258403de61dd846ca01d4fb046d0d9f6e	unchanged	unchanged	историческая тестовая база
+test/fuzzing/README	100644	77e5fd80d15e14f4d049898a44fa7bffee0b1646	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/enable_perl_fko_bogus_packets.patch	100644	9134d6b6e26131ae751d8f6cb2345e9c84faeb44	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_append_b64_modified_byte.patch	100644	6be99a2f7e4069d3c90377d893aea1eac00dcc89	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_append_b64_modified_byte_eq.patch	100644	760115b73c937b994405ed75d6cb9f4c6047b1a5	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_extra_colon1.patch	100644	a33d98853055dd160f1c7446cd953c317d1ce0ac	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_extra_colon2.patch	100644	9ee984e80a2d4e554ed40253fd5db1073035241c	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_extra_colon3.patch	100644	c7486a5c936bb04be3c92dcac915cf6248db5c4a	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_non_b64_access_msg.patch	100644	fe37990639cd29ef3e8ccc5792f13f4ebe51f0bb	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_non_digit_rand_val.patch	100644	0fcb646a2d6c1ee79d2f64f5ca22238d683c9aaa	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_rm_colon1.patch	100644	d90036b42dac94e29b0c3fd0781f569dd83987e4	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_rm_colon2.patch	100644	020b73b8085c4f68a31063aae13f01133b773004	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_rm_colon3.patch	100644	cb70c37ffa1c74123f7c599ef18d4a7dbbe8bf58	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_rm_colon4.patch	100644	a58ce09854099238f1613d9c034de612b1193961	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_rm_colon5.patch	100644	5f822611abd179b1ae797be06fa91cd01b71ff30	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/encoding_strip_eq_return.patch	100644	3efd739058245c469a4ab8ce80bd32a7c080126c	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/extra_timestamp_digit.patch	100644	956e8930c50c034de12c7fb29e9bb9d65ea1b96d	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/invalid_access_format.patch	100644	2ebe81865be9a9cc4dfb6848ad16ac7c98ccbd79	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/invalid_long_proto_define_enc_mode_trigger.patch	100644	f77a23e5c7e3579f0441caa7bcfc60229b66a7f4	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/invalid_long_proto_define_rijndael_trigger.patch	100644	f835586c970bbf4c9d5c3bf8c879009ee9336725	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/long_ip.patch	100644	a2e7cf8bf76f1f014080026ec84ebfa8d7c35cad	unchanged	unchanged	историческая тестовая база
+test/fuzzing/patches/non_b64_user_char.patch	100644	067e9daee378352c4d62d70eef8d5b66e2fe1147	unchanged	unchanged	историческая тестовая база
+test/gen-coverage-report.sh	100755	dd1720d0f795ad8396fc23b59b96e6d5f1ee3a8b	unchanged	unchanged	историческая тестовая база
+test/generate_cores.sh	100755	40118983e01fe693b852b7395f83aed7fc9bd725	unchanged	unchanged	историческая тестовая база
+test/hardening-check	100755	a09e2353aa30c203b2a21e0528b38e935e7e31c1	unchanged	unchanged	историческая тестовая база
+test/init-lcov.sh	100755	e90ca8b1d796083103b6fbcba68c0b590dbfdaa8	unchanged	unchanged	историческая тестовая база
+test/invalid.args	100644	9afda07490aad3828ee4d05ec6ba54d78162e280	unchanged	unchanged	историческая тестовая база
+test/invalid.key	100644	fec2d8eb79011725ce14455ebe96ad03b682af80	unchanged	unchanged	историческая тестовая база
+test/invalid2.key	100644	304d2499b1e108e523e17727994db58bf68974cf	unchanged	unchanged	историческая тестовая база
+test/invalid3.key	100644	7b9ad531d2637bc2c9c55da3f2ee0c9f811292a0	unchanged	unchanged	историческая тестовая база
+test/lcov.env	100644	9d17b151b11ca30b1d849d68dac5577e3c9e4621	unchanged	unchanged	историческая тестовая база
+test/local_spa.key	100644	d2eddbdf85cf749515e1335d8fa38b637a99e12e	unchanged	unchanged	историческая тестовая база
+test/long_spa.key	100644	d1d33a0058c88afdb4eb5614fd42490846905925	unchanged	unchanged	историческая тестовая база
+test/misc/freebsd_rc.conf	100644	6826c81506101be5926871d5f6905ab054b22c18	unchanged	unchanged	историческая тестовая база
+test/misc/pf.rules	100644	552a87391cd5fb25010ecc2288f1e568acd5c522	unchanged	unchanged	историческая тестовая база
+test/misc/pf.sh	100755	c19ba543e14e406bac95ba3c8725a87217dad905	unchanged	unchanged	историческая тестовая база
+test/rm-coverage-files.sh	100755	9d098ec742eb6dcf1f3debd205807275978f4db9	unchanged	unchanged	историческая тестовая база
+test/run-test-suite.sh	100755	56a71abc3cd2bd999f93e773fa1b5e1707ddb07f	unchanged	unchanged	историческая тестовая база
+test/spa_fuzzing.py	100755	e5d023072620c8e38e2bbc32ba90b72c02c469aa	unchanged	unchanged	историческая тестовая база
+test/test-coverage/README	100644	9b389d2cc948a405dce7176b61cbb9bed41fa305	unchanged	unchanged	историческая тестовая база
+test/test-coverage/iptables/zero_called_functions	100644	f015c241914ae458778daf1091ccdd3095e54230	unchanged	unchanged	историческая тестовая база
+test/test-fwknop.pl	100755	67791c31c41b656e188ff0e64d4c7cc26ac5681b	unchanged	unchanged	историческая тестовая база
+test/tests/address_sanitizer.pl	100644	961c0f41ad203baf93c01cfe7ce1eb093734a7b4	unchanged	unchanged	историческая тестовая база
+test/tests/afl_fuzzing.pl	100644	9c3a05ed2719649ea483d5cfee82729a7d6906d8	unchanged	unchanged	историческая тестовая база
+test/tests/basic_operations.pl	100644	c9df2de5536a5e13e27f3243e7a8c57143c94e33	unchanged	unchanged	историческая тестовая база
+test/tests/build_security.pl	100644	a78e9b353658f8635d9d4c3652a82e6eed5d9d70	unchanged	unchanged	историческая тестовая база
+test/tests/code_structure.pl	100644	116ddc2e89e16cfd4c352df65b89378ebf6b4ac3	unchanged	unchanged	историческая тестовая база
+test/tests/configure_args.pl	100644	2d0a5b5f2ceedd1b2785fa7db46dfe8c85ab1940	unchanged	unchanged	историческая тестовая база
+test/tests/cunit_tests.pl	100644	c0f3c83654900a7aca800cf35face4269a03a1e6	unchanged	unchanged	историческая тестовая база
+test/tests/fault_injection.pl	100644	c5771082b8bc75e57f0301111be99e49297ad491	unchanged	unchanged	историческая тестовая база
+test/tests/gpg.pl	100644	228aead1517981d43bafc96d23d5320c29003d71	unchanged	unchanged	историческая тестовая база
+test/tests/gpg_hmac.pl	100644	c1dabcb4d6f93f8564558af9a6aaa76d3f17182c	unchanged	unchanged	историческая тестовая база
+test/tests/gpg_no_pw.pl	100644	3745734e2e2ccb50ed6841c5742f495c620af9e0	unchanged	unchanged	историческая тестовая база
+test/tests/gpg_no_pw_hmac.pl	100644	6213e271190d3f3aaf27dcc83ef4d1336a21303b	unchanged	unchanged	историческая тестовая база
+test/tests/os_compatibility.pl	100644	b3010702547af6fccea8bdad66d84067447fdd7b	unchanged	unchanged	историческая тестовая база
+test/tests/perl_FKO_module.pl	100644	76cbad14ab4c678891363eec5e0f9d4b516df3aa	unchanged	unchanged	историческая тестовая база
+test/tests/preliminaries.pl	100644	0c18c1edf9bb456ef09b2212ca730f8b984a3e2a	unchanged	unchanged	историческая тестовая база
+test/tests/python_fko.pl	100644	69bcbffa902db8c21ad78f0251a17e9ce53b5ba3	unchanged	unchanged	историческая тестовая база
+test/tests/rijndael.pl	100644	74439a712135f8e7bac02a83445b5aa521d1031c	unchanged	unchanged	историческая тестовая база
+test/tests/rijndael_backwards_compatibility.pl	100644	780df46baa5eb447c40a51ce15c5877bd050a5d8	unchanged	unchanged	историческая тестовая база
+test/tests/rijndael_cmd_exec.pl	100644	fb9db32cd143d22ad9d5683a1190b7e3203b3a6d	unchanged	unchanged	историческая тестовая база
+test/tests/rijndael_fuzzing.pl	100644	1c83681178758be39ac298b4f6d2f063375881e9	unchanged	unchanged	историческая тестовая база
+test/tests/rijndael_hmac.pl	100644	a637c47a2fa747e7d7d801040b813d1e71ef6543	unchanged	unchanged	историческая тестовая база
+test/tests/rijndael_hmac_cmd_exec.pl	100644	e611500ba5947b70d952d5fd8f6ee064b7d38734	unchanged	unchanged	историческая тестовая база
+test/tests/rijndael_hmac_cmd_open_close.pl	100644	413849e5bdfb4ee7c45ff7ba964f000f12caa71d	unchanged	unchanged	историческая тестовая база
+test/tests/rijndael_hmac_fuzzing.pl	100644	17c9c47a3b910ff647c7a3326addca50eefbb6b6	unchanged	unchanged	историческая тестовая база
+test/tests/rijndael_replay_attacks.pl	100644	33d3f25c1ff84238ca2417ec3dd36f15573b2021	unchanged	unchanged	историческая тестовая база
+test/valgrind_suppressions	100644	d236258832e9d55af74829939eb2eba96bd0a708	unchanged	unchanged	историческая тестовая база
+win32/README.VISUAL_STUDIO	100644	e32e146fa74443184c46c13e92443cda1dfe540a	unchanged	unchanged	порт Windows
+win32/config.h	100644	e752001bb25a65c415dbbcf2749d008ab4c4770b	unchanged	unchanged	порт Windows
+win32/fwknop-client.vcproj	100644	cec6d57b3905827a0b6a34b0b4e65e75060532e2	unchanged	unchanged	порт Windows
+win32/fwknop-client.vcproj.vs2008	100644	cec6d57b3905827a0b6a34b0b4e65e75060532e2	unchanged	unchanged	порт Windows
+win32/getlogin.c	100644	a9bc938d529376a35e25684388ceb51f5f4c9aa8	unchanged	unchanged	порт Windows
+win32/getlogin.h	100644	97000f0907f0a3733654c7d4987eaeb525940f1f	unchanged	unchanged	порт Windows
+win32/getopt.c	100644	289d137e20babf967f75a5baa19c904b2ff5b68a	unchanged	unchanged	порт Windows
+win32/getopt.h	100644	482b80bc28f8677ceb296210aa0c4ddb2a3408ff	unchanged	unchanged	порт Windows
+win32/getopt1.c	100644	ad06cc7f9e84b3ee030c454f85805dbd290e06cf	unchanged	unchanged	порт Windows
+win32/libfko.sln	100644	685ba3a585b459104a76ee641eb1ae470c7212b6	unchanged	unchanged	порт Windows
+win32/libfko.sln.vs2008	100644	15b78bfcdeb481a2dc0097f1513ef1ce5adb3ec8	unchanged	unchanged	порт Windows
+win32/libfko.vcproj	100644	5298fd94afbc1a1a5eb8f5ca6116dbb70c4418e1	unchanged	unchanged	порт Windows
+win32/libfko.vcproj.vs2008	100644	569719404fce2ad27307d10ad2d5cce8541a484b	unchanged	unchanged	порт Windows

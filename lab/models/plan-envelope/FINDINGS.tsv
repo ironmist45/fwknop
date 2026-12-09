@@ -1,0 +1,11 @@
+id	status	finding
+PE1-SHAPE	PASS_SCOPED	8 canonical IDs; 102 case executions; no actual owner publication test
+PE1-SEMANTIC	OPEN	PE-05/06 not implemented or executed; exact resolved inputs needed
+PE1-EXPANSION	OPEN	PE-09/10 not implemented or executed; no expansion API or graph mutation
+PE1-MUTATION	PASS	11 compiled targeted assertion rejections after isolating masked node-cap oracle
+PE1-SYMBOL	PASS	2 compiler object checks; no issuer/dispatcher or network API
+PE1-ACCOUNTING	OPEN	array-byte check only; producer caps, scratch and actual owner accounting deferred
+PE1-IDENTITY	OPEN	full ID value equality only; immutable record and owner namespace resolution absent
+PE1-PRODUCT	OPEN	legacy integration, Bionic, real FIU, ShellCheck pending; no product changes
+PE1-PROFILE-R1	PASS_SCOPED_GCC	single-profile fixture constraint; 3 supplementary checks
+PE1-DUPLINK-R1	PASS_SCOPED_GCC	isolated duplicate-link oracle; 13/13 mutants rejected in revised suite

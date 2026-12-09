@@ -230,7 +230,14 @@ clean_exit(fko_srv_options_t *opts, unsigned int fw_cleanup_flag, unsigned int e
 #endif
 
     if(!opts->test && opts->enable_fw && (fw_cleanup_flag == FW_CLEANUP))
+    {
+#if FIREWALL_IPTABLES
+        if (fw_cleanup(opts) != 0 && exit_status == EXIT_SUCCESS)
+            exit_status = EXIT_FAILURE;
+#else
         fw_cleanup(opts);
+#endif
+    }
 
 #if USE_FILE_CACHE
     free_replay_list(opts);

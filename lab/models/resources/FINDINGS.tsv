@@ -1,0 +1,8 @@
+id	finding	status
+C4-01	15 authority rejections, 1 live-pin rejection, 2 successful reclaims per profile; neighboring pin valid	PASS_MODEL
+C4-02	10 fd traces, 2 malformed callback results, 3 invalid input checks per profile	PASS_MODEL
+C4-03	11 new mutation controls compiled and assertion rejected	PASS_MODEL
+C4-04	Independence is a synthetic oracle assumption; durable authority not implemented	PENDING_K02_K10
+C4-05	No real close syscall, no actual Linux descriptor semantics or primary error integration	PENDING_K05_K12
+C4-06	ShellCheck unavailable; Bionic GCC7.5 and FIU not run	PENDING
+C4-07	Full historical branch R replay and recursive chain verification not performed	NOT_RUN

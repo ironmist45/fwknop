@@ -103,6 +103,92 @@ make_pipe(int fd[2])
     return 0;
 }
 
+#if FIREWALL_IPTABLES
+#include <poll.h>
+#include <stdint.h>
+
+static int64_t
+expiry_clock_ms(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return -1;
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* Return success only for a complete stream and a confirmed zero exit.
+ * Block the daemon's SIGCHLD reaper while this call owns the child. */
+int
+run_expiry_command(char *const argv[], char *output, size_t capacity, int timeout_ms)
+{
+    int fd[2], status, ok = 0, eof = 0;
+    pid_t pid, waited;
+    size_t used = 0;
+    int64_t start = expiry_clock_ms();
+    sigset_t blocked, previous;
+    if (capacity == 0 || start < 0 || timeout_ms <= 0) return 0;
+    output[0] = '\0';
+#if AFL_FUZZING
+    return 0;
+#endif
+    if (make_pipe(fd) < 0) return 0;
+    sigemptyset(&blocked);
+    sigaddset(&blocked, SIGCHLD);
+    if (sigprocmask(SIG_BLOCK, &blocked, &previous) != 0) goto close_pipe;
+    pid = fork();
+    if (pid == 0) {
+        close(fd[0]);
+        if (dup2(fd[1], STDOUT_FILENO) < 0 || dup2(fd[1], STDERR_FILENO) < 0)
+            _exit(126);
+        close(fd[1]);
+        if (sigprocmask(SIG_SETMASK, &previous, NULL) != 0 || chdir("/") != 0)
+            _exit(126);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(fd[1]);
+    if (pid < 0) goto restore;
+    for (;;) {
+        struct pollfd read_fd = {fd[0], POLLIN, 0};
+        int64_t now = expiry_clock_ms();
+        if (now < start || now - start >= timeout_ms) break;
+        int remaining = timeout_ms - (int)(now - start);
+        if (eof) {
+            waited = waitpid(pid, &status, WNOHANG);
+            if (waited == pid) {
+                ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+                goto restore;
+            }
+            if (waited < 0 && errno != EINTR) goto restore;
+            poll(NULL, 0, remaining < 10 ? remaining : 10);
+            continue;
+        }
+        int ready = poll(&read_fd, 1, remaining);
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready <= 0 || !(read_fd.revents & (POLLIN | POLLHUP))) break;
+        char chunk[4096];
+        ssize_t n = read(fd[0], chunk, sizeof(chunk));
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0 || (size_t)n >= capacity - used ||
+                memchr(chunk, '\0', (size_t)n) != NULL) break;
+        if (n == 0) { eof = 1; continue; }
+        memcpy(output + used, chunk, (size_t)n);
+        used += (size_t)n;
+        output[used] = '\0';
+    }
+    kill(pid, SIGKILL);
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+restore:
+    close(fd[0]);
+    if (sigprocmask(SIG_SETMASK, &previous, NULL) != 0) ok = 0;
+    if (!ok) output[0] = '\0';
+    return ok;
+close_pipe:
+    close(fd[0]);
+    close(fd[1]);
+    return 0;
+}
+#endif
+
 /* The existing strtoargv() has a fixed argument scratch buffer. Check
  * token lengths first, and reject empty commands before fork. */
 static int

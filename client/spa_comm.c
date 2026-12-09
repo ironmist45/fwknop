@@ -29,6 +29,7 @@
 */
 #include "spa_comm.h"
 #include "utils.h"
+#include "spa_request_format.h"
 
 static void
 dump_transmit_options(const fko_cli_options_t *options)
@@ -79,11 +80,58 @@ chksum(unsigned short *buf, int nbytes)
     return (unsigned short) ~sum;
 }
 
+/* Deadline starts after connect and bounds writes on the Bionic socket. */
+#if !defined(WIN32) && defined(MSG_DONTWAIT)
+#include <poll.h>
+#include <time.h>
+#include <stdint.h>
+static int64_t monotonic_milliseconds(void)
+{
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return -1;
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+#endif
+
+static int send_complete_payload(int sock, const char *data, int length, int type)
+{
+    int sent = 0, flags = 0;
+#if !defined(WIN32) && defined(MSG_DONTWAIT)
+    const int write_timeout_ms = 5000;
+    int64_t start = monotonic_milliseconds();
+    if (start < 0) return -1;
+    flags |= MSG_DONTWAIT;
+#endif
+#ifdef MSG_NOSIGNAL
+    flags |= MSG_NOSIGNAL;
+#endif
+    if (length <= 0) return -1;
+    while (sent < length) {
+#if !defined(WIN32) && defined(MSG_DONTWAIT)
+        struct pollfd descriptor = {sock, POLLOUT, 0};
+        int64_t now = monotonic_milliseconds();
+        if (now < start || now - start >= write_timeout_ms) return -1;
+        int ready = poll(&descriptor, 1, write_timeout_ms - (int)(now - start));
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready <= 0 || !(descriptor.revents & POLLOUT)) return -1;
+#endif
+        int written = send(sock, data + sent, length - sent, flags);
+#if !defined(WIN32) && defined(MSG_DONTWAIT)
+        if (written < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
+            continue;
+#endif
+        if (written <= 0 || written > length - sent ||
+                (type == SOCK_DGRAM && written != length)) return -1;
+        sent += written;
+    }
+    return sent;
+}
+
 /* Send the SPA data via UDP packet.
 */
 static int
 send_spa_packet_tcp_or_udp(const char *spa_data, const int sd_len,
-    const fko_cli_options_t *options)
+    const fko_cli_options_t *options, const char *peer_host, int peer_port)
 {
     int     sock=-1, sock_success=0, res=0, error;
     struct  addrinfo *result=NULL, *rp, hints;
@@ -116,7 +164,8 @@ send_spa_packet_tcp_or_udp(const char *spa_data, const int sd_len,
         hints.ai_protocol = IPPROTO_TCP;
     }
 
-    snprintf(port_str, MAX_PORT_STR_LEN+1, "%d", options->spa_dst_port);
+    if (!complete_format(port_str, sizeof(port_str), "%d", peer_port))
+        return -1;
 
 #if AFL_FUZZING
     /* Make sure to never send SPA packets under AFL fuzzing cycles
@@ -126,7 +175,7 @@ send_spa_packet_tcp_or_udp(const char *spa_data, const int sd_len,
     return res;
 #endif
 
-    error = getaddrinfo(options->spa_server_str, port_str, &hints, &result);
+    error = getaddrinfo(peer_host, port_str, &hints, &result);
 
     if (error != 0)
     {
@@ -175,19 +224,9 @@ send_spa_packet_tcp_or_udp(const char *spa_data, const int sd_len,
         return -1;
     }
 
-    res = send(sock, spa_data, sd_len, 0);
-
-    if(res < 0)
-    {
-        log_msg(LOG_VERBOSITY_ERROR, "send_spa_packet_tcp_or_udp: write error: ", strerror(errno));
-    }
-    else if(res != sd_len)
-    {
-        log_msg(LOG_VERBOSITY_WARNING,
-            "[#] Warning: bytes sent (%i) not spa data length (%i).",
-            res, sd_len
-        );
-    }
+    res = send_complete_payload(sock, spa_data, sd_len, hints.ai_socktype);
+    if (res < 0)
+        log_msg(LOG_VERBOSITY_ERROR, "Complete local transmission not confirmed");
 
 #ifdef WIN32
     closesocket(sock);
@@ -230,6 +269,8 @@ send_spa_packet_tcp_raw(const char *spa_data, const int sd_len,
         return res;
     }
 
+    if (sd_len <= 0 || (size_t)sd_len > sizeof(pkt_data) - (size_t)hdrlen)
+        return -1;
     sock = socket (PF_INET, SOCK_RAW, IPPROTO_RAW);
     if (sock < 0)
     {
@@ -303,6 +344,7 @@ send_spa_packet_tcp_raw(const char *spa_data, const int sd_len,
             "[#] Warning: bytes sent (%i) not spa data length (%i).",
             res, sd_len
         );
+        res = -1;
     }
 
     close(sock);
@@ -344,6 +386,8 @@ send_spa_packet_udp_raw(const char *spa_data, const int sd_len,
         return res;
     }
 
+    if (sd_len <= 0 || (size_t)sd_len > sizeof(pkt_data) - (size_t)hdrlen)
+        return -1;
     sock = socket (PF_INET, SOCK_RAW, IPPROTO_RAW);
     if (sock < 0)
     {
@@ -403,6 +447,7 @@ send_spa_packet_udp_raw(const char *spa_data, const int sd_len,
             "[#] Warning: bytes sent (%i) not spa data length (%i).",
             res, sd_len
         );
+        res = -1;
     }
 
     close(sock);
@@ -443,6 +488,8 @@ send_spa_packet_icmp(const char *spa_data, const int sd_len,
         return res;
     }
 
+    if (sd_len <= 0 || (size_t)sd_len > sizeof(pkt_data) - (size_t)hdrlen)
+        return -1;
     sock = socket (PF_INET, SOCK_RAW, IPPROTO_RAW);
 
     if (sock < 0)
@@ -507,6 +554,7 @@ send_spa_packet_icmp(const char *spa_data, const int sd_len,
     {
         log_msg(LOG_VERBOSITY_WARNING, "[#] Warning: bytes sent (%i) not spa data length (%i).",
             res, sd_len);
+        res = -1;
     }
 
     close(sock);
@@ -523,8 +571,23 @@ send_spa_packet_http(const char *spa_data, const int sd_len,
     fko_cli_options_t *options)
 {
     char http_buf[HTTP_MAX_REQUEST_LEN] = {0}, *spa_data_copy = NULL;
-    char *ndx = options->http_proxy;
-    int  i, proxy_port = 0, is_err;
+    const char *peer = options->spa_server_str;
+    const char *proxy = options->http_proxy;
+    int via_proxy = *proxy != 0;
+    char proxy_host[sizeof(options->http_proxy)];
+    char authority[sizeof(options->spa_server_str) + MAX_PORT_STR_LEN + 2];
+    int i, peer_port = options->spa_dst_port, complete;
+
+    if (!options->spa_server_str[0] ||
+        !is_valid_hostname(options->spa_server_str, strlen(options->spa_server_str)) ||
+        strpbrk(options->http_user_agent, "\r\n"))
+        return -1;
+    if (options->spa_dst_port == 80)
+        complete = complete_format(authority, sizeof(authority), "%s", options->spa_server_str);
+    else
+        complete = complete_format(authority, sizeof(authority), "%s:%d",
+                options->spa_server_str, options->spa_dst_port);
+    if (!complete) return -1;
 
     spa_data_copy = malloc(sd_len+1);
     if (spa_data_copy == NULL)
@@ -546,60 +609,31 @@ send_spa_packet_http(const char *spa_data, const int sd_len,
         }
     }
 
-    if(options->http_proxy[0] == 0x0)
-    {
-        snprintf(http_buf, HTTP_MAX_REQUEST_LEN,
-            "GET /%s HTTP/1.1\r\nUser-Agent: %s\r\nAccept: */*\r\n"
-            "Host: %s\r\nConnection: close\r\n\r\n",
-            spa_data_copy,
-            options->http_user_agent,
-            options->spa_server_str  /* hostname or IP */
-        );
-    }
-    else /* we are sending the SPA packet through an HTTP proxy */
-    {
-        /* Extract the hostname if it was specified as a URL. Actually,
-         * we just move the start of the hostname to the beginning of the
-         * original string.
-        */
-        if(strncasecmp(ndx, "http://", 7) == 0)
-            memmove(ndx, ndx+7, strlen(ndx)+1);
-
-        /* If there is a colon assume the proxy hostname or IP is on the left
-         * and the proxy port is on the right. So we make the : a \0 and
-         * extract the port value.
-        */
-        ndx = strchr(options->http_proxy, ':');
-        if(ndx)
-        {
-            *ndx = '\0';
-            proxy_port = strtol_wrapper(ndx+1, 1, MAX_PORT, NO_EXIT_UPON_ERR, &is_err);
-            if(is_err != FKO_SUCCESS)
-            {
-                log_msg(LOG_VERBOSITY_ERROR,
-                    "[-] proxy port value is invalid, must be in [%d-%d]",
-                    1, MAX_PORT);
-                free(spa_data_copy);
-                return -1;
-            }
+    if (via_proxy) {
+        const char *colon;
+        size_t length;
+        if (strncasecmp(proxy, "http://", 7) == 0) proxy += 7;
+        colon = strchr(proxy, ':');
+        length = colon ? (size_t)(colon - proxy) : strlen(proxy);
+        if (!length || length >= sizeof(proxy_host) ||
+                !is_valid_hostname(proxy, (int)length)) goto invalid_http;
+        memcpy(proxy_host, proxy, length);
+        proxy_host[length] = '\0';
+        if (colon) {
+            int error;
+            if (!colon[1] || strspn(colon + 1, "0123456789") != strlen(colon + 1))
+                goto invalid_http;
+            peer_port = strtol_wrapper(colon + 1, 1, MAX_PORT, NO_EXIT_UPON_ERR, &error);
+            if (error != FKO_SUCCESS) goto invalid_http;
         }
-
-        /* If we have a valid port value, use it.
-        */
-        if(proxy_port)
-            options->spa_dst_port = proxy_port;
-
-        snprintf(http_buf, HTTP_MAX_REQUEST_LEN,
-            "GET http://%s/%s HTTP/1.1\r\nUser-Agent: %s\r\nAccept: */*\r\n"
-            "Host: %s\r\nConnection: close\r\n\r\n",
-            options->spa_server_str,
-            spa_data_copy,
-            options->http_user_agent,
-            options->http_proxy  /* hostname or IP */
-        );
-        strlcpy(options->spa_server_str, options->http_proxy,
-                sizeof(options->spa_server_str));
+        peer = proxy_host;
     }
+    complete = complete_format(http_buf, sizeof(http_buf),
+            "GET %s%s/%s HTTP/1.1\r\nUser-Agent: %s\r\nAccept: */*\r\n"
+            "Host: %s\r\nConnection: close\r\n\r\n",
+            via_proxy ? "http://" : "", via_proxy ? authority : "", spa_data_copy,
+            options->http_user_agent, authority);
+    if (!complete) goto invalid_http;
     free(spa_data_copy);
 
     if (options->test)
@@ -614,7 +648,11 @@ send_spa_packet_http(const char *spa_data, const int sd_len,
     /* In AFL fuzzing mode, the following function will not send
      * the SPA packet.
     */
-    return send_spa_packet_tcp_or_udp(http_buf, strlen(http_buf), options);
+    return send_spa_packet_tcp_or_udp(http_buf, (int)strlen(http_buf), options, peer, peer_port);
+invalid_http:
+    log_msg(LOG_VERBOSITY_ERROR, "Invalid proxy or incomplete HTTP request");
+    free(spa_data_copy);
+    return -1;
 }
 
 /* Function used to send the SPA data.
@@ -666,7 +704,8 @@ send_spa_packet(fko_ctx_t ctx, fko_cli_options_t *options)
 
     if (options->spa_proto == FKO_PROTO_TCP || options->spa_proto == FKO_PROTO_UDP)
     {
-        res = send_spa_packet_tcp_or_udp(spa_data, sd_len, options);
+        res = send_spa_packet_tcp_or_udp(spa_data, sd_len, options,
+                options->spa_server_str, options->spa_dst_port);
     }
     else if (options->spa_proto == FKO_PROTO_HTTP)
     {

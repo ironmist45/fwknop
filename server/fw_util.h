@@ -1,7 +1,7 @@
 /**
  * \file server/fw_util.h
  *
- * \brief Header file for fw_util.c.
+ * \brief Common firewall backend interface and configuration constants.
  */
 
 /*  Fwknop is developed primarily by the people listed in the file 'AUTHORS'.

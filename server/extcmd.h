@@ -86,6 +86,10 @@ enum {
 
 
 
+#if FIREWALL_IPTABLES
+int run_expiry_command(char *const argv[], char *output, size_t capacity, int timeout_ms);
+#endif
+
 /**
  * \brief Runs an external command
  *

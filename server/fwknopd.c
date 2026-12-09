@@ -167,8 +167,13 @@ main(int argc, char **argv)
 
         if(opts.fw_list == 1 || opts.fw_list_all == 1)
         {
+#if FIREWALL_IPTABLES
+            int list_status = fw_dump_rules(&opts);
+            clean_exit(&opts, NO_FW_CLEANUP, list_status ? EXIT_FAILURE : EXIT_SUCCESS);
+#else
             fw_dump_rules(&opts);
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+#endif
         }
 
         if(opts.fw_flush == 1)

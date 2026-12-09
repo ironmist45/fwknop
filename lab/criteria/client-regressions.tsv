@@ -1,0 +1,11 @@
+id	area	requirement	status
+CR01	Input and formatting	Preserve complete accepted input or reject before downstream processing; check formatting results	DESIGN_ONLY
+CR02	Message setters	Reject invalid command and access messages; propagate setter errors; retain protocol limits	DESIGN_ONLY
+CR03	NAT composition	Verify physical capacity and intended prefix semantics before appending	DESIGN_ONLY
+CR04	NAT port and numeric conversion	Validate complete numeric fields before narrowing; propagate random port failures; preserve intentional prefix behavior separately	DESIGN_ONLY
+CR05	SPA finalization	Propagate encoding encryption HMAC and getter errors; no transport on failure	DESIGN_ONLY
+CR06	HTTP framing	Validate entire direct and proxy request before transport; preserve protocol compatibility	DESIGN_ONLY
+CR07	Proxy parsing	Validate source span and authority; preserve intended destination; handle parsing failures without partial success	DESIGN_ONLY
+CR08	Stream I/O	Use isolated mock I/O to distinguish complete writes incomplete writes and failures; bound completion; no delivery claims	DESIGN_ONLY
+CR09	Datagram and raw I/O	Require complete datagram result or failure; separately qualify raw profile	DESIGN_ONLY
+CR10	Result reporting	Distinguish intentional no-send mode from successful full local transmission and error; no remote confirmation claim	DESIGN_ONLY

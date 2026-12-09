@@ -1,0 +1,13 @@
+id	scope	dependencies	related_risks	regressions	design_boundary	status
+M01	Dev substvar	NONE	RISK-025	PR04;PR05	Remove only unused dev stanza substitution; other dependency stanzas byte-identical.	PROPOSED
+M02	Numeric contracts	NONE	RISK-050	CR04;R09	Range and full-field checks before narrowing; preserve deliberate prefix parsing; audit caller semantics before any shared helper change.	PROPOSED
+M03	Server capacity	M02	RISK-029;RISK-035	R09	Separate DC01/DC02 from warnings; validate physical capacity before copying, preserve protocol limits.	PROPOSED
+M04	Configuration/input preservation	M02	RISK-033;RISK-060;RISK-023;RISK-024	R01;CR01	Check original CLI/RC and chain fields; no broad parser rewrite; qualify precedence and paths separately.	PROPOSED
+M05	External execution outcome	NONE	RISK-017;RISK-032	R02;R05;R06	Establish unambiguous completion/absence/error and complete output before caller conversion; preserve API/ABI unless independently approved.	PROPOSED
+M06	Server search/probes/initialization	M04;M05	RISK-022;RISK-017;RISK-028;RISK-032	R01;R02;R03;R04	Check format results and propagate outcomes; readiness and cleanup only on confirmed owned state; preserve existing firewall policy.	PROPOSED
+M07	Server listing/cleanup/expiry	M03;M05;M06	RISK-022;RISK-017;RISK-019;RISK-020;RISK-032	R01;R05;R06;R08	Do not report partial diagnostics as complete; preserve confirmed state and propagate failures; crash recovery is a separate qualification gate.	PROPOSED
+M08	Server rule construction	M03;M04;M05;M06	RISK-022;RISK-017	R01;R07	Check intermediate and final formatting and helper outcomes; define partial-operation policy.	PROPOSED
+M09	Client messages/NAT	M02;M04	RISK-023;RISK-051;RISK-050	CR01;CR02;CR03;CR04;CR05	W001–003: preserve input, guard physical capacity, formalize local fit W003, preserve library and SPA protocol limits.	PROPOSED
+M10	Client HTTP/proxy	M04	RISK-024;RISK-057	CR01;CR06;CR07	Require complete framing and validated proxy parsing before transport; preserve intended destination.	PROPOSED
+M11	Client transport/reporting	M10	RISK-054	CR08;CR09;CR10	Distinguish complete local transmission, error and no-send mode; bounded stream completion; raw profile separately qualified.	PROPOSED
+M12	Build/package and compatibility verification	M01;M02;M03;M04;M05;M06;M07;M08;M09;M10;M11	RISK-011;RISK-027;RISK-018;RISK-020;RISK-021;RISK-031	PR01;PR02;PR03;PR05;R10	No automatic code changes; assess separate historical open items; alternative NFQUEUE/shell/IPFilter remain separate, R10 deferred.	GATE_ONLY
