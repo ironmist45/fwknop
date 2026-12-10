@@ -44,6 +44,10 @@
   #include "pcap_capture.h"
 #endif
 
+#ifndef FWKNOP_BUILD_SUFFIX
+#define FWKNOP_BUILD_SUFFIX ""
+#endif
+
 /* Prototypes
 */
 static int check_dir_path(const char * const path,
@@ -569,7 +573,7 @@ static void setup_pid(fko_srv_options_t *opts)
             }
         }
 
-        log_msg(LOG_INFO, "Starting %s", MY_NAME);
+        log_msg(LOG_INFO, "Starting " MY_NAME FWKNOP_BUILD_SUFFIX);
     }
     else
     {
