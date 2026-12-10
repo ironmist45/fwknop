@@ -2072,6 +2072,12 @@ check_firewall_rules(const fko_srv_options_t * const opts, const int chk_rm_all)
             log_msg(status == EXPIRY_BATCH_PENDING ? LOG_DEBUG : LOG_WARNING,
                     "Expiration pending in %s/%s: %s", chain->table, chain->to_chain,
                     reason[status]);
+            if (status != EXPIRY_BATCH_PENDING)
+                chain->expiry_warning_active = 1;
+        } else if (status == EXPIRY_COMPLETE && chain->expiry_warning_active) {
+            log_msg(LOG_INFO, "Expiration check recovered in %s/%s",
+                    chain->table, chain->to_chain);
+            chain->expiry_warning_active = 0;
         }
         chain->expiry_retry = status;
     }

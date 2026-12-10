@@ -11,7 +11,7 @@ static enum scenario mode;
 static unsigned reads, writes;
 static const char **expected_tokens;
 static const char *table;
-static unsigned removals_logged, warnings, batch_messages;
+static unsigned removals_logged, warnings, batch_messages, recoveries;
 static char last_warning[256];
 void log_msg(int level, char *message, ...)
 {
@@ -29,6 +29,11 @@ void log_msg(int level, char *message, ...)
     if (level == LOG_DEBUG && strstr(line, "batch limit reached")) ++batch_messages;
     if (level != LOG_INFO) return;
     char prefix[128];
+    snprintf(prefix, sizeof(prefix), "Expiration check recovered in %s/fixture", table);
+    if (!strcmp(line, prefix)) {
+        ++recoveries;
+        return;
+    }
     snprintf(prefix, sizeof(prefix), "Removed expired rule from %s/fixture: ", table);
     assert(strncmp(line, prefix, strlen(prefix)) == 0);
     if (mode == INSERT) assert(strcmp(line + strlen(prefix), EXPIRED) == 0);
@@ -150,11 +155,27 @@ int main(void)
     mode = BURST;
     check_firewall_rules(&opts, 1);
     assert(writes == EXPIRY_BATCH_LIMIT && chain->active_rules == 1 && chain->expiry_retry);
+    assert(recoveries == 0);
     check_firewall_rules(&opts, 0);
     assert(writes == EXPIRY_BATCH_LIMIT + 1 && !chain->active_rules && !chain->expiry_retry);
     assert(removals_logged == writes && warnings == 2 && batch_messages == 1);
+    assert(recoveries == 1);
+    check_firewall_rules(&opts, 1);
+    assert(recoveries == 1);
+
+    /* A fresh batch with no preceding warning completes quietly. */
+    writes = 0;
+    check_firewall_rules(&opts, 1);
+    check_firewall_rules(&opts, 0);
+    assert(writes == EXPIRY_BATCH_LIMIT + 1 && batch_messages == 2 && recoveries == 1);
+
     mode = MALFORMED;
     check_firewall_rules(&opts, 1);
     assert(warnings == 3 && chain->expiry_retry == EXPIRY_INVALID_LIST);
+    mode = BURST;
+    check_firewall_rules(&opts, 0);
+    check_firewall_rules(&opts, 1);
+    assert(recoveries == 2);
+    puts("PASS expiry recovery logged once per warning episode");
     puts("PASS expiry selection, peer insertion/removal, unknown outcomes, duplicates, framing, same timestamp and exact NAT argv");
 }

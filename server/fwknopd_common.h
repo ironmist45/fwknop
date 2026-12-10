@@ -560,6 +560,7 @@ typedef struct cmd_cycle_list
       int     rule_pos;
       int     active_rules;
       enum expiry_status expiry_retry;
+      unsigned char expiry_warning_active;
       time_t  next_expire;
   };
 
