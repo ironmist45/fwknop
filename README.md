@@ -4,7 +4,7 @@
 
 ## English
 
-**Branch status.** `audit/bionic4-warning-remediation` is the development branch for the proposed **bionic4** update on Ubuntu 18.04 amd64. The Debian packages built here still carry version `2.6.11-0+local.bionic3`. Use the source commit recorded in the Actions artifact to identify the build. The release decision follows testing in a Bionic VM.
+**Branch status.** `backport/bionic` targets Ubuntu 18.04 amd64. The current release candidate is `2.6.11-0+local.bionic4`. Match the source commit and CI run to the Actions artifact before testing the packages in a Bionic VM. [Build and qualification](docs/bionic/BUILD.md)
 
 **What changes for operators.** When a temporary SPA access rule expires, the iptables backend reads the chain and deletes the rule by its full specification. An insertion by another firewall manager can move the rule to a different position without changing which rule fwknopd selects. After a successful delete and a fresh listing confirming absence, the daemon logs `Removed expired rule` with the table, chain and rule. If the outcome is uncertain, it schedules another check. The branch also checks command sizes before applying a firewall request and handles client-side NAT formatting, HTTP proxy destinations and short TCP writes.
 
@@ -18,7 +18,7 @@ FWKNOP_TEST_NETNS=1 bash lab/run-bionic.sh
 
 ## Русский
 
-**Статус ветки.** В `audit/bionic4-warning-remediation` готовится обновление **bionic4** для fwknop 2.6.11 на Ubuntu 18.04 amd64. У собираемых Debian-пакетов пока остаётся версия `2.6.11-0+local.bionic3`. Конкретную сборку можно определить по SHA исходного коммита в артефакте Actions. Решение о выпуске принимается после испытаний в Bionic VM.
+**Статус ветки.** В `backport/bionic` готовится выпуск `2.6.11-0+local.bionic4` для Ubuntu 18.04 amd64. Перед испытаниями пакетов в Bionic VM сверьте SHA исходного коммита и номер запуска CI с данными артефакта Actions. [Сборка и проверки](docs/bionic/BUILD.md)
 
 **Что изменилось на сервере и клиенте.** Когда срок доступа по SPA истекает, fwknopd читает цепочку iptables и удаляет правило по полной спецификации. Если другой процесс успел вставить строку выше, демон по-прежнему выбирает нужное правило. После успешного удаления и повторного чтения цепочки в журнале появляется `Removed expired rule` с таблицей, цепочкой и самим правилом. Если результат неясен, демон планирует повторную проверку. Добавлены также проверки длины команд до применения запроса и обработка ошибок на клиенте при формировании NAT-запросов, передаче через HTTP-прокси и неполной записи TCP.
 

@@ -1,3 +1,19 @@
+fwknop (2.6.11-0+local.bionic4) bionic; urgency=medium
+
+  * Tighten numeric conversion, configuration parsing and command handling.
+  * Improve iptables initialization, rule lookup and expiry handling.
+    Report confirmed rule removal and recovery after pending checks.
+  * Fix client request formatting, proxy handling and short TCP writes.
+    Resolve compiler warnings in the client, server and libfko.
+  * Fix the CUnit build dependency and enable maintainer rules for Git
+    builds. Drop the unused shlibs dependency from libfko3-dev.
+  * Run package policy, ELF hardening, regression, CUnit and -Wextra
+    checks on the Bionic release branch.
+  * Log the CI build number and source commit at daemon startup and
+    verify the embedded message in the packaged binary.
+
+ -- Local Backport Maintainers <274739068+ironmist45@users.noreply.github.com>  Fri, 11 Dec 2026 23:50:00 +0000
+
 fwknop (2.6.11-0+local.bionic3) bionic; urgency=medium
 
   * Fix undefined signed left shift in Base64 decoding (RISK-065).

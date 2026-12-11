@@ -9,8 +9,8 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.0.4"
-readonly PACKAGE_VERSION="2.6.11-0+local.bionic3"
+readonly SCRIPT_VERSION="1.0.5"
+readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
 readonly WORK_ROOT="/work"

@@ -160,13 +160,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          qualify=0
-          if [[ $GITHUB_REF == refs/heads/audit/bionic4-warning-remediation ]]; then
-            qualify=1
-          fi
-
           docker create \
-            --env "FWKNOP_QUALIFY_AUDIT=$qualify" \
+            --env "FWKNOP_QUALIFY_AUDIT=1" \
             --name "$CONTAINER_NAME" \
             --platform linux/amd64 \
             --network none \

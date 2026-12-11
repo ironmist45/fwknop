@@ -2,6 +2,11 @@
 
 ## Status
 
+The release candidate on `backport/bionic` is `2.6.11-0+local.bionic4`.
+CI and Bionic VM acceptance are pending for the release commit.
+
+## Previous qualification
+
 The original bionic3 artifacts passed build and scoped qualification.
 The accepted source and artifact identities are recorded in
 [ACCEPTANCE.md](ACCEPTANCE.md). Subsequent documentation commits
@@ -20,7 +25,7 @@ That record does not change bionic3 acceptance or authorize a new release.
 - GCC: 7.
 - Autoconf: 2.69.
 - Debhelper compatibility level: 10.
-- Package version: 2.6.11-0+local.bionic3.
+- Package version: 2.6.11-0+local.bionic4.
 
 ## Source baseline
 
@@ -60,6 +65,27 @@ The bionic3 six-job qualification matrix passed (run 47429758984).
 The production build passed (run 47432281735); the artifact was
 subsequently subjected to a binary static audit. See ACCEPTANCE.md
 and KNOWN-ISSUES.md.
+
+The bionic4 packaging adds `0004-fix-cunit-library-build-dependency.patch`
+for the separate CUnit build.
+
+## CI qualification for bionic4
+
+The build workflow enables `FWKNOP_QUALIFY_AUDIT=1` on both
+`backport/bionic` and `audit/bionic4-warning-remediation`. It compares the
+five packages with the accepted [bionic3 policy](../../ci/bionic3/README.md),
+checks ELF hardening and runs model, product, sanitizer and CUnit tests.
+Review `wextra-warnings.txt` from the separate warning build. The workflow
+checks that representative compile commands include `-Wextra`.
+
+CI builds the network namespace test with `--build-only`. Run the
+kernel-backed test and verify installation in a Bionic VM before release.
+
+Record the Actions run ID, attempt, source SHA and package hashes.
+The packaged daemon embeds the workflow run number and the first 12
+characters of the source SHA. Verify the startup message in the VM:
+
+    Starting fwknopd build #<run-number> commit <short-sha>
 
 ## Build architecture
 
