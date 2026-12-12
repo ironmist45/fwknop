@@ -6,6 +6,8 @@
 
 **Branch status.** `backport/bionic` targets Ubuntu 18.04 amd64. The current release candidate is `2.6.11-0+local.bionic4`. Match the source commit and CI run to the Actions artifact before testing the packages in a Bionic VM. [Build and qualification](docs/bionic/BUILD.md)
 
+**VM results · 12 December 2026.** The installed client (reported Build 21) and server (Build 24, `93c7861a27ba`) worked together in an Ubuntu 18.04 amd64 VM. A loopback SPA request added one temporary IPv4 rule. In three timed trials the rule disappeared while the daemon remained running. The digest cache retained its contents across a restart. The test programme is still open. These results cover the tested pair and configuration only. [Test results and limitations](TESTING.md#english)
+
 **What changes for operators.** When a temporary SPA access rule expires, the iptables backend reads the chain and deletes the rule by its full specification. An insertion by another firewall manager can move the rule to a different position without changing which rule fwknopd selects. After a successful delete and a fresh listing confirming absence, the daemon logs `Removed expired rule` with the table, chain and rule. If the outcome is uncertain, it schedules another check. The branch also checks command sizes before applying a firewall request and handles client-side NAT formatting, HTTP proxy destinations and short TCP writes.
 
 **What CI covers.** A push to this branch builds Debian packages in an Ubuntu 18.04 container, checks the artifacts and runs model and product regression tests. The concurrent-writer regression uses a simulated firewall. The build configuration also addresses the archive-tool warning about the redundant `u` modifier by setting both libtool and Automake archive flags to `cr`. [Build workflow](.github/workflows/build-bionic.yml) · [Debian changelog](debian/changelog)
@@ -19,6 +21,8 @@ FWKNOP_TEST_NETNS=1 bash lab/run-bionic.sh
 ## Русский
 
 **Статус ветки.** В `backport/bionic` готовится выпуск `2.6.11-0+local.bionic4` для Ubuntu 18.04 amd64. Перед испытаниями пакетов в Bionic VM сверьте SHA исходного коммита и номер запуска CI с данными артефакта Actions. [Сборка и проверки](docs/bionic/BUILD.md)
+
+**Испытания в VM · 12 декабря 2026 года.** Установленный клиент (Build 21 по данным сопровождающего) и сервер (Build 24, `93c7861a27ba`) успешно отработали вместе в VM с Ubuntu 18.04 amd64. После SPA-запроса через loopback появилось одно временное правило IPv4. В трёх прогонах с измерением времени правило исчезло при работающем демоне. Содержимое файла digest-кэша сохранилось после перезапуска. Программа испытаний остаётся открытой. Выводы относятся только к проверенной паре сборок и конфигурации. [Результаты и ограничения](TESTING.md#русский)
 
 **Что изменилось на сервере и клиенте.** Когда срок доступа по SPA истекает, fwknopd читает цепочку iptables и удаляет правило по полной спецификации. Если другой процесс успел вставить строку выше, демон по-прежнему выбирает нужное правило. После успешного удаления и повторного чтения цепочки в журнале появляется `Removed expired rule` с таблицей, цепочкой и самим правилом. Если результат неясен, демон планирует повторную проверку. Добавлены также проверки длины команд до применения запроса и обработка ошибок на клиенте при формировании NAT-запросов, передаче через HTTP-прокси и неполной записи TCP.
 
