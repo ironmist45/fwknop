@@ -256,6 +256,18 @@ build_main() {
         bash ci/check-bionic-packages.sh "$OUT" "$PACKAGE_VERSION" "$OUT"
 
         printf '\n--- BIONIC AUDIT REGRESSIONS ---\n'
+        printf '%s\n' '--- B4-BE-001 SIGCHLD regression ---'
+        "${CC:-gcc}" -O2 -Wall -Wextra -DHAVE_CONFIG_H \
+            -I. -Iserver -Icommon -Ilib -ffunction-sections \
+            -Wl,--gc-sections,--wrap=fork,--wrap=waitpid \
+            ci/check-extcmd-sigchld.c server/extcmd.c server/sig_handler.c \
+            common/fko_util.c common/strlcpy.c common/strlcat.c \
+            -o "$BUILD_ROOT/check-extcmd-sigchld"
+        timeout -k 5s 60s "$BUILD_ROOT/check-extcmd-sigchld" \
+            | tee "$BUILD_ROOT/check-extcmd-sigchld.log"
+        grep -Fxq 'PASS B4-BE-001' "$BUILD_ROOT/check-extcmd-sigchld.log" ||
+            fail "Missing B4-BE-001 success marker"
+
         CSTD=c99 bash lab/check-models.sh
         CSTD=c11 bash lab/check-models.sh
         bash lab/check-product.sh
