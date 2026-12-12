@@ -213,17 +213,46 @@ valid_command(const char *cmd)
     return have_arg;
 }
 
+/* The single-threaded daemon's SIGCHLD handler calls waitpid(-1).
+ * Keep synchronous children private until their status has been collected.
+ * Restore the caller's exact mask in the child before running any command. */
+static pid_t
+fork_command(sigset_t *previous)
+{
+    sigset_t blocked;
+    pid_t pid;
+
+    if(sigemptyset(&blocked) != 0 || sigaddset(&blocked, SIGCHLD) != 0 ||
+            sigprocmask(SIG_BLOCK, &blocked, previous) != 0)
+        return -1;
+
+    pid = fork();
+    if(pid == 0)
+    {
+        if(sigprocmask(SIG_SETMASK, previous, NULL) != 0)
+            _exit(126);
+    }
+    else if(pid < 0)
+    {
+        int saved_errno = errno;
+        if(sigprocmask(SIG_SETMASK, previous, NULL) == 0)
+            errno = saved_errno;
+    }
+    return pid;
+}
+
 static int
-wait_command(pid_t pid, int *status)
+wait_command(pid_t pid, int *status, const sigset_t *previous)
 {
     pid_t waited;
     int raw;
     do {
         waited = waitpid(pid, &raw, 0);
     } while(waited < 0 && errno == EINTR);
-    if(waited != pid)
+    if(waited == pid)
+        *status = raw;
+    if(sigprocmask(SIG_SETMASK, previous, NULL) != 0 || waited != pid)
         return EXTCMD_EXECUTION_ERROR;
-    *status = raw;
     if(!WIFEXITED(raw) || WEXITSTATUS(raw) != 0)
         return EXTCMD_EXECUTION_ERROR;
     return EXTCMD_SUCCESS_ALL_OUTPUT;
@@ -367,6 +396,7 @@ _run_extcmd(uid_t uid, gid_t gid, const char *cmd, char *so_buf,
     char *argv_new[MAX_CMDLINE_ARGS] = {0};
     int argc_new = 0, fd[2], capture, retval = 0, match = 0;
     pid_t pid;
+    sigset_t previous;
     (void)timeout;
     if(pid_status == NULL)
         return EXTCMD_ARGV_ERROR;
@@ -387,7 +417,7 @@ _run_extcmd(uid_t uid, gid_t gid, const char *cmd, char *so_buf,
         free_argv(argv_new, &argc_new);
         return EXTCMD_PIPE_ERROR;
     }
-    pid = fork();
+    pid = fork_command(&previous);
     if(pid == 0)
     {
         if(capture)
@@ -415,7 +445,7 @@ _run_extcmd(uid_t uid, gid_t gid, const char *cmd, char *so_buf,
                 substr_search, &match);
         close(fd[0]);
     }
-    retval |= wait_command(pid, pid_status);
+    retval |= wait_command(pid, pid_status, &previous);
     if(opts != NULL && opts->verbose > 1)
         log_msg(LOG_INFO, "run_extcmd(): returning %d, raw pid_status: %d",
                 retval, *pid_status);
@@ -688,6 +718,7 @@ int _run_extcmd_write(const char *cmd, const char *cmd_write, int *pid_status,
     char *argv_new[MAX_CMDLINE_ARGS] = {0};
     int argc_new = 0, fd[2], retval, wait_result;
     pid_t pid;
+    sigset_t previous;
     if(pid_status == NULL) return EXTCMD_ARGV_ERROR;
     *pid_status = -1;
 #if AFL_FUZZING
@@ -702,7 +733,7 @@ int _run_extcmd_write(const char *cmd, const char *cmd_write, int *pid_status,
         free_argv(argv_new, &argc_new);
         return EXTCMD_PIPE_ERROR;
     }
-    pid = fork();
+    pid = fork_command(&previous);
     if(pid == 0)
     {
         close(fd[1]);
@@ -720,7 +751,7 @@ int _run_extcmd_write(const char *cmd, const char *cmd_write, int *pid_status,
     close(fd[0]);
     retval = write_complete(fd[1], cmd_write);
     close(fd[1]);
-    wait_result = wait_command(pid, pid_status);
+    wait_result = wait_command(pid, pid_status, &previous);
     if(retval == 0) retval = wait_result;
     if(opts != NULL && opts->verbose > 1)
         log_msg(LOG_INFO, "run_extcmd_write(): returning %d, raw pid_status: %d",
