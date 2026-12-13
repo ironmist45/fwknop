@@ -83,6 +83,38 @@ kernel-backed test and verify installation in a Bionic VM before release.
 
 Record the Actions run ID, attempt, source SHA and package hashes.
 
+### Reading the CI summary (build script 1.1.0)
+
+The two package builds can report zero Automake tests. The separate
+CUnit configuration runs the server Automake tests and three CUnit
+binaries. See `packages/cunit.log` for the counts. This workflow does
+not run Debian autopkgtest.
+
+Each model suite runs 16 model binaries and 35 synthetic mutants.
+The suite label selects the standard for the model binaries. The
+mutation scripts retain their own compiler flags. An expected rejection
+requires SIGABRT and the exact assertion location and expression in
+`lab/models/expected-assertions.tsv`. Plan cases also check their own
+diagnostic. Review changes to test locations before updating the catalog.
+Child status 134 is the shell representation of SIGABRT. The checking
+script must still exit zero.
+
+Lintian checks all five binary packages. Errors and tool failures fail
+CI. Warnings need review and block readiness. Consult the per-package
+logs for all tags. A clean report covers only the checks in the builder's
+Lintian version. The build regenerates the Info manual from Texinfo and
+compares it with the build output and the copy in libfko3-dev.
+
+`runner/build-diff.txt` compares Git paths and package SHA-256 records
+with the previous successful run on this branch. An unavailable archive
+leaves the comparison incomplete. Changed package bytes can reflect build
+metadata alone. The comparison is informational.
+
+`packages/test-summary.txt` records the container checks. CI readiness
+covers those checks only. The release verdict stays NOT READY until a
+separate review accepts installation and runtime results for the exact
+candidate packages. A green workflow cannot supply that approval.
+
 ## Daemon startup message
 
 The startup message includes the upstream version. Bionic CI builds also

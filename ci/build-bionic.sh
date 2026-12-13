@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.0.6"
+readonly SCRIPT_VERSION="1.1.0"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
@@ -81,17 +81,121 @@ collect_diagnostics() {
     done
 }
 
+# Set a provisional failure before a command so errexit preserves partial results.
+record() {
+    printf '%s\n' "$2" > "$OUT/$1.status"
+}
+
+annotate_automake() {
+    sed -u '/^# TOTAL:[[:space:]]*0[[:space:]]*$/a\[INFO] Automake testsuite: 0 (package build). Separate server and CUnit procedure: cunit.log when run.'
+}
+
+check_info() {
+    local fresh="$BUILD_ROOT/info-check" file
+    local packaged="$BUILD_ROOT/info-package"
+    mkdir "$fresh"
+    cp doc/*.texi "$fresh/"
+    cp doc/version.texi "$OUT/version.texi"
+    # version.texi is generated, not tracked. Retain the actual input and diff.
+    diff -u /dev/null doc/version.texi > "$OUT/version.texi.diff" || test "$?" -eq 1
+    cat "$OUT/version.texi.diff"
+    (cd "$fresh" && makeinfo -I . -o libfko.info libfko.texi)
+    test -s "$fresh/libfko.info"
+    for file in "$fresh"/libfko.info* doc/libfko.info*; do
+        cmp "$fresh/${file##*/}" "doc/${file##*/}"
+    done
+    dpkg-deb -x "$OUT/libfko3-dev_${PACKAGE_VERSION}_amd64.deb" "$packaged"
+    file="$packaged/usr/share/info/libfko.info"
+    if [[ -f "$file.gz" ]]; then
+        gzip -dc "$file.gz" | cmp - "$fresh/libfko.info"
+    else
+        cmp "$file" "$fresh/libfko.info"
+    fi
+    printf '[PASS] Built and packaged libfko.info match fresh makeinfo output.\n'
+}
+
+check_lintian() {
+    local deb log rc e w i state overall=PASS
+    local -a packages=("$OUT"/*.deb)
+    [[ ${#packages[@]} == 5 ]] || fail "Lintian expects five binary packages"
+    printf '\n--- LINTIAN ---\n'
+    lintian --version
+    for deb in "${packages[@]}"; do
+        log="$OUT/lintian-${deb##*/}.log"
+        rc=0
+        lintian -I --no-tag-display-limit "$deb" > "$log" 2>&1 || rc=$?
+        read -r e w i < <(awk '
+            /^E:/ {e++} /^W:/ {w++} /^I:/ {i++}
+            END {print e+0,w+0,i+0}' "$log")
+        state=PASS
+        if (( rc || e )); then
+            state=FAIL
+            overall=FAIL
+        elif (( w )) || grep -qvE '^(I:|[[:space:]]*$)' "$log"; then
+            state=WARN
+            if [[ $overall == PASS ]]; then overall=WARN; fi
+        fi
+        printf '[%s] %s (E:%s W:%s I:%s exit:%s)\n' "$state" "${deb##*/}" "$e" "$w" "$i" "$rc"
+        if [[ $state != PASS ]]; then cat "$log"; fi
+    done
+    record lintian "$overall"
+}
+
+test_summary() {
+    local key value label reason='' verdict=READY skipped=0
+    printf '\n=== TEST SUMMARY ===\n'
+    while IFS='|' read -r key label; do
+        value='NOT RUN'
+        if [[ -s "$OUT/$key.status" ]]; then value=$(<"$OUT/$key.status"); fi
+        printf '%-28s %s\n' "$label" "$value"
+        if [[ $value == 'NOT RUN' ]]; then
+            skipped=$((skipped+1))
+        elif [[ $value != PASS && $value != 'PASS ('* ]]; then
+            reason="${reason:+$reason, }$label $value"
+        fi
+    done <<'CHECKS'
+packages|Packages and versions
+info|Texinfo freshness
+policy|Package policy and ELF
+sigchld|B4-BE-001 SIGCHLD
+models-c99|Model suite (c99)
+mutants-c99|Synthetic mutants (c99)
+models-c11|Model suite (c11)
+mutants-c11|Synthetic mutants (c11)
+product|Product tests
+sanitized|ASan and UBSan
+expiry-build|Expiry (compile only)
+server-check|Server Automake
+cunit|CUnit (separate)
+wextra|Compiler warning audit
+lintian|Lintian
+CHECKS
+    printf 'Autopkgtest                  NOT RUN (separate from CUnit)\n'
+    printf 'Build exit code              %s\n' "$build_status"
+    if (( skipped )); then reason="${reason:+$reason, }$skipped checks not run"; fi
+    if (( build_status )); then reason="${reason:+$reason, }build failed"; fi
+    if [[ -n $reason ]]; then verdict='NOT READY'; fi
+    printf '=== CI CHECKS: %s ===\n' "$verdict"
+    # This workflow never installs or runs the packages in the acceptance VM.
+    printf '=== RELEASE READINESS: NOT READY (%sinstallation and runtime acceptance pending) ===\n' \
+        "${reason:+$reason, }"
+}
+
 check_models() {
     local std=$1 log="$OUT/models-$1.log" count
-    local status="$OUT/models-$1.status"
+    local passed
     printf '\n--- Model suite %s | synthetic mutants must trigger assertions ---\n' "$std"
-    printf 'FAIL\n' > "$status"
+    record "models-$std" FAIL
+    record "mutants-$std" INCOMPLETE
     # Count only validated mutant results. Keep pipefail and the full test log.
     CSTD="$std" bash lab/check-models.sh 2>&1 | tee "$log"
     count=$(awk '/^\[EXPECTED\] SIGABRT / && !seen[$NF]++ { n++ } END { print n+0 }' "$log")
     [[ "$count" == 35 ]] || fail "$std expected 35 distinct assertion rejections, got $count"
-    printf '[PASS] %s model suite | %s/35 expected SIGABRT events verified\n' "$std" "$count"
-    printf 'PASS\n' > "$status"
+    passed=$(awk '/^PASS .*\.c$/ && !seen[$2]++ { n++ } END { print n+0 }' "$log")
+    [[ $passed == 16 ]] || fail "$std expected 16 model binaries, got $passed"
+    record "models-$std" "PASS ($passed/16 model binaries)"
+    record "mutants-$std" "PASS ($count/35 expected SIGABRT)"
+    printf '[PASS] %s models %s/16 | %s/35 expected SIGABRT events verified\n' "$std" "$passed" "$count"
 }
 
 build_main() {
@@ -199,7 +303,8 @@ build_main() {
 
     export DEB_BUILD_OPTIONS="parallel=2"
 
-    dpkg-buildpackage -b -us -uc -j2
+    record packages FAIL
+    dpkg-buildpackage -b -us -uc -j2 2>&1 | annotate_automake
 
     printf '\n--- EXPECTED PACKAGE INVENTORY ---\n'
 
@@ -285,9 +390,16 @@ build_main() {
         printf '[OK] %s\n' "$(basename "$artifact")"
     done
 
+    record packages PASS
     if [[ ${FWKNOP_QUALIFY_AUDIT:-0} == 1 ]]; then
+        record info FAIL
+        check_info
+        record info PASS
+        record policy FAIL
         printf '\n--- BIONIC BINARY PACKAGE CHECKS ---\n'
         bash ci/check-bionic-packages.sh "$OUT" "$PACKAGE_VERSION" "$OUT"
+        record policy PASS
+        record sigchld FAIL
 
         printf '\n--- BIONIC AUDIT REGRESSIONS ---\n'
         printf '%s\n' '--- B4-BE-001 SIGCHLD regression ---'
@@ -302,13 +414,21 @@ build_main() {
         grep -Fxq 'PASS B4-BE-001' "$BUILD_ROOT/check-extcmd-sigchld.log" ||
             fail "Missing B4-BE-001 success marker"
 
+        record sigchld PASS
         check_models c99
         check_models c11
+        record product FAIL
         bash lab/check-product.sh
+        record product PASS
+        record sanitized FAIL
         ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 bash lab/check-product.sh
+        record sanitized PASS
+        record expiry-build FAIL
         bash lab/check-expiry-netns.sh --build-only
+        record expiry-build PASS
 
         printf '\n--- BIONIC SERVER AND CUNIT TESTS ---\n'
+        record server-check FAIL
         mkdir "$BUILD_ROOT/cunit"
         tar -xf "$SOURCE" -C "$BUILD_ROOT/cunit"
         (
@@ -317,21 +437,26 @@ build_main() {
             dh_autoreconf
             debian/rules override_dh_auto_configure FWKNOP_TEST_CONFIGURE_FLAGS=--enable-c-unit-tests
             make -j2
-            bash lab/check-cunit.sh "$OUT"
+            bash lab/check-cunit.sh "$OUT" 2>&1 | tee "$OUT/cunit.log"
         )
 
         printf '\n--- BIONIC PACKAGE WARNING AUDIT (-Wextra) ---\n'
+        record wextra FAIL
         mkdir -p "$BUILD_ROOT/warnings/source"
         tar -xf "$SOURCE" -C "$BUILD_ROOT/warnings/source"
         (
             cd "$BUILD_ROOT/warnings/source"
             export DEB_CFLAGS_MAINT_APPEND=-Wextra
-            dpkg-buildpackage -b -us -uc -j2 2>&1 | tee "$OUT/wextra-build.log"
+            dpkg-buildpackage -b -us -uc -j2 2>&1 | annotate_automake | tee "$OUT/wextra-build.log"
             awk '/:[0-9]+(:[0-9]+)?: warning:/ { print }' "$OUT/wextra-build.log" \
                 > "$OUT/wextra-warnings.txt"
             printf 'Compiler warning lines: %s\n' "$(wc -l < "$OUT/wextra-warnings.txt")"
             awk -f ci/check-wextra.awk "$OUT/wextra-build.log"
         )
+        record wextra PASS
+        record lintian FAIL
+        check_lintian
+        [[ $(<"$OUT/lintian.status") != FAIL ]] || fail "Lintian failed"
     fi
 
     printf '\n[PASS] Binary package build completed.\n'
@@ -363,6 +488,8 @@ fi
 
 printf '%s\n' "$build_status" > "$OUT/BUILD_EXIT_CODE"
 
+test_summary | tee "$OUT/test-summary.txt" >> "$OUT/build.log"
+
 # Generate the manifest outside the artifact directory.
 # This prevents concurrent reading and writing of SHA256SUMS.
 manifest_tmp="$(mktemp "${WORK_ROOT}/.SHA256SUMS.XXXXXX")"
@@ -390,8 +517,10 @@ printf '\nBuild exit code: %s\n' "$build_status"
 printf 'Artifacts: %s\n' "$OUT"
 
 if [[ "$build_status" -ne 0 ]]; then
+    cat "$OUT/test-summary.txt"
     printf '[FAIL] Build failed. Diagnostic evidence retained.\n' >&2
     exit "$build_status"
 fi
 
 printf '[PASS] Build artifacts and checksums generated.\n'
+cat "$OUT/test-summary.txt"

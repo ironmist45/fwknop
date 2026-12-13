@@ -12,6 +12,14 @@ for test in fwk_budget_utests fwk_scalar_utests fwk_clock_utests; do
     }
 done
 
+awk '
+    $2 == "TOTAL:" {total=$3; t++}
+    $2 == "PASS:" {passed=$3; p++}
+    END {exit !(t==1 && p==1 && total==3 && passed==total)}
+' "$logs/server-check.log"
+echo 'PASS (3/3 Automake)' > "$logs/server-check.status"
+echo FAIL > "$logs/cunit.status"
+total=0
 for binary in lib/fko_utests client/fwknop_utests server/fwknopd_utests; do
     log="$logs/${binary##*/}.log"
     "./$binary" | tee "$log"
@@ -23,4 +31,7 @@ for binary in lib/fko_utests client/fwknop_utests server/fwknopd_utests; do
         }
         END { exit (bad || !seen["tests"] || !seen["asserts"]) }
     ' "$log" || { echo "Incomplete or failing CUnit summary: $binary" >&2; exit 1; }
+    n=$(awk '$1 == "tests" {print $2}' "$log")
+    total=$((total+n))
 done
+printf 'PASS (%s/%s tests)\n' "$total" "$total" > "$logs/cunit.status"

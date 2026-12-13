@@ -51,6 +51,7 @@ RUN set -eu; \
         libgpgme11-dev \
         libpcap0.8-dev \
         libtool \
+        lintian \
         pkg-config \
         python3 \
         quilt \
