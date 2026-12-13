@@ -82,10 +82,18 @@ CI builds the network namespace test with `--build-only`. Run the
 kernel-backed test and verify installation in a Bionic VM before release.
 
 Record the Actions run ID, attempt, source SHA and package hashes.
-The packaged daemon embeds the workflow run number and the first 12
-characters of the source SHA. Verify the startup message in the VM:
 
-    Starting fwknopd build #<run-number> commit <short-sha>
+## Daemon startup message
+
+The startup message includes the upstream version. Bionic CI builds also
+include the workflow run number and the first 12 characters of the source
+SHA. Verify the startup message in the VM.
+
+    Starting fwknopd 2.6.11 (build #<run-number> commit <short-sha>)
+
+Builds without CI metadata log only the name and version.
+
+    Starting fwknopd 2.6.11
 
 ## Build architecture
 

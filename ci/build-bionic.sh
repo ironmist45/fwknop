@@ -170,7 +170,7 @@ build_main() {
     printf '[OK] Build dependencies satisfied.\n'
 
     # Keep build metadata outside the source archive and use it in both package builds.
-    printf '#define FWKNOP_BUILD_SUFFIX " build #%s commit %s"\n' \
+    printf '#define FWKNOP_BUILD_SUFFIX " (build #%s commit %s)"\n' \
         "$BUILD_NUMBER" "${SOURCE_COMMIT:0:12}" > "$BUILD_ROOT/fwknop-build.h"
     export DEB_CPPFLAGS_MAINT_APPEND="${DEB_CPPFLAGS_MAINT_APPEND:+$DEB_CPPFLAGS_MAINT_APPEND }-include $BUILD_ROOT/fwknop-build.h"
 
@@ -219,7 +219,7 @@ build_main() {
 
         if [[ "$package" == fwknop-server ]]; then
             local unpacked="$BUILD_ROOT/server-package"
-            local expected="Starting fwknopd build #$BUILD_NUMBER commit ${SOURCE_COMMIT:0:12}"
+            local expected="Starting fwknopd ${PACKAGE_VERSION%%-*} (build #$BUILD_NUMBER commit ${SOURCE_COMMIT:0:12})"
             dpkg-deb -x "$artifact" "$unpacked"
             strings -a "$unpacked/usr/sbin/fwknopd" | grep -Fx -- "$expected" ||
                 fail "Packaged fwknopd is missing the expected startup message: $expected"
