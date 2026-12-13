@@ -49,6 +49,11 @@ The package must not silently replace modified conffiles.
 The candidate uses dh_installinit --no-scripts.
 
 This suppresses service lifecycle snippets from dh_installinit.
+The package keeps /etc/init.d/fwknop-server for compatibility and leaves
+service registration and ordering to the administrator. Build script
+1.2.0 checks a path-specific Lintian override for this decision.
+The override changes reporting only. It does not unregister an existing
+service or change startup settings on an upgraded machine.
 
 Generated package scripts and scripts belonging to the
 previously installed version must still be audited.

@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.1.0"
+readonly SCRIPT_VERSION="1.2.0"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
@@ -114,30 +114,75 @@ check_info() {
     printf '[PASS] Built and packaged libfko.info match fresh makeinfo output.\n'
 }
 
+# Compare both the shipped exceptions and the actual O: tags independently.
+# The preceding package policy check pins the payload paths of all five debs.
 check_lintian() {
-    local deb log rc e w i state overall=PASS
+    local deb pkg log rc e w i o state overall=PASS expected applied
+    local total_e=0 total_w=0 total_i=0 total_o=0
+    local work="$BUILD_ROOT/lintian"
     local -a packages=("$OUT"/*.deb)
     [[ ${#packages[@]} == 5 ]] || fail "Lintian expects five binary packages"
+    mkdir "$work"
+    : > "$work/none"
+    cat > "$work/approved" <<'POLICY'
+non-standard-file-perm etc/fwknop/access.conf 0600 != 0644
+non-standard-file-perm etc/fwknop/fwknopd.conf 0600 != 0644
+script-in-etc-init.d-not-registered-via-update-rc.d etc/init.d/fwknop-server
+POLICY
     printf '\n--- LINTIAN ---\n'
     lintian --version
     for deb in "${packages[@]}"; do
+        pkg=${deb##*/}
+        pkg=${pkg%%_*}
         log="$OUT/lintian-${deb##*/}.log"
         rc=0
-        lintian -I --no-tag-display-limit "$deb" > "$log" 2>&1 || rc=$?
-        read -r e w i < <(awk '
-            /^E:/ {e++} /^W:/ {w++} /^I:/ {i++}
-            END {print e+0,w+0,i+0}' "$log")
+        # Quiet suppresses override comments, not tags. Never trust a count alone.
+        lintian --quiet -I --color never --show-overrides --no-tag-display-limit \
+            "$deb" > "$log" 2>&1 || rc=$?
+        read -r e w i o < <(awk '
+            /^E:/ {e++} /^W:/ {w++} /^I:/ {i++} /^O:/ {o++}
+            END {print e+0,w+0,i+0,o+0}' "$log")
+        total_e=$((total_e + e))
+        total_w=$((total_w + w))
+        total_i=$((total_i + i))
+        total_o=$((total_o + o))
         state=PASS
-        if (( rc || e )); then
+        expected="$work/none"
+        if [[ $pkg == fwknop-server ]]; then
+            expected="$work/approved"
+            dpkg-deb --fsys-tarfile "$deb" |
+                tar -xOf - ./usr/share/lintian/overrides/fwknop-server |
+                awk 'NF && !/^[[:space:]]*#/' | sort > "$work/shipped"
+            if ! diff -u "$expected" "$work/shipped"; then
+                printf '[FAIL] Unexpected packaged Lintian policy\n'
+                state=FAIL
+            fi
+        fi
+        sed "s/^/O: $pkg: /" "$expected" > "$work/expected"
+        applied="$work/$pkg.applied"
+        awk '/^O:/' "$log" | sort > "$applied"
+        if ! diff -u "$work/expected" "$applied"; then
+            printf '[FAIL] Override mismatch for %s\n' "$pkg"
+            state=FAIL
+        fi
+        if (( rc || e )) || [[ $state == FAIL ]]; then
             state=FAIL
             overall=FAIL
-        elif (( w )) || grep -qvE '^(I:|[[:space:]]*$)' "$log"; then
+        elif (( w )) || grep -qvE "^([IO]: $pkg: .+|[[:space:]]*)$" "$log"; then
             state=WARN
             if [[ $overall == PASS ]]; then overall=WARN; fi
         fi
-        printf '[%s] %s (E:%s W:%s I:%s exit:%s)\n' "$state" "${deb##*/}" "$e" "$w" "$i" "$rc"
-        if [[ $state != PASS ]]; then cat "$log"; fi
+        printf '[%s] %s (E:%s W:%s I:%s O:%s exit:%s)\n' \
+            "$state" "${deb##*/}" "$e" "$w" "$i" "$o" "$rc"
+        if [[ $state != PASS ]]; then cat "$log"; else cat "$applied"; fi
     done
+    if [[ $overall == PASS ]]; then overall='PASS WITH OVERRIDES'; fi
+    {
+        printf 'Lintian packages checked     %s/5\n' "${#packages[@]}"
+        printf 'Lintian totals               E:%s W:%s I:%s O:%s\n' \
+            "$total_e" "$total_w" "$total_i" "$total_o"
+        cat "$work"/*.applied
+    } > "$OUT/lintian-summary.txt"
     record lintian "$overall"
 }
 
@@ -148,7 +193,9 @@ test_summary() {
         value='NOT RUN'
         if [[ -s "$OUT/$key.status" ]]; then value=$(<"$OUT/$key.status"); fi
         printf '%-28s %s\n' "$label" "$value"
-        if [[ $value == 'NOT RUN' ]]; then
+        if [[ $key == lintian && $value == 'PASS WITH OVERRIDES' ]]; then
+            continue
+        elif [[ $value == 'NOT RUN' ]]; then
             skipped=$((skipped+1))
         elif [[ $value != PASS && $value != 'PASS ('* ]]; then
             reason="${reason:+$reason, }$label $value"
@@ -170,6 +217,7 @@ cunit|CUnit (separate)
 wextra|Compiler warning audit
 lintian|Lintian
 CHECKS
+    if [[ -s "$OUT/lintian-summary.txt" ]]; then cat "$OUT/lintian-summary.txt"; fi
     printf 'Autopkgtest                  NOT RUN (separate from CUnit)\n'
     printf 'Build exit code              %s\n' "$build_status"
     if (( skipped )); then reason="${reason:+$reason, }$skipped checks not run"; fi

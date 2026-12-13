@@ -83,7 +83,7 @@ kernel-backed test and verify installation in a Bionic VM before release.
 
 Record the Actions run ID, attempt, source SHA and package hashes.
 
-### Reading the CI summary (build script 1.1.0)
+### Reading the CI summary (build script 1.2.0)
 
 The two package builds can report zero Automake tests. The separate
 CUnit configuration runs the server Automake tests and three CUnit
@@ -99,10 +99,25 @@ diagnostic. Review changes to test locations before updating the catalog.
 Child status 134 is the shell representation of SIGABRT. The checking
 script must still exit zero.
 
-Lintian checks all five binary packages. Errors and tool failures fail
-CI. Warnings need review and block readiness. Consult the per-package
-logs for all tags. A clean report covers only the checks in the builder's
-Lintian version. The build regenerates the Info manual from Texinfo and
+Lintian checks all five binary packages with `--show-overrides`.
+The summary lists active errors (E), warnings (W), informational tags (I)
+and applied overrides (O). See `packages/lintian-summary.txt` and the
+individual `packages/lintian-*.log` files.
+
+The only accepted exceptions belong to fwknop-server. Two retain mode
+0600 on access.conf and fwknopd.conf. The third covers the retained
+SysV script and administrator-managed registration described in
+[DEPLOYMENT.md](DEPLOYMENT.md). The build independently checks the
+packaged declarations and the observed tags against the exact CI list.
+Order is immaterial. Missing, duplicate or unexpected overrides, active
+errors and tool failures fail the build. Active warnings or unfamiliar
+diagnostics require review and block CI readiness. Informational tags
+alone do not block readiness.
+
+`PASS WITH OVERRIDES` accepts only this local policy. It does not imply
+full Debian Policy compliance or grant release approval.
+
+The build regenerates the Info manual from Texinfo and
 compares it with the build output and the copy in libfko3-dev.
 
 `runner/build-diff.txt` compares Git paths and package SHA-256 records
