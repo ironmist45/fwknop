@@ -4,9 +4,13 @@
 
 ## English
 
-**12 December 2026 · Passed within the tested scope.** The installed fwknop client
-and fwknopd server worked together in an Ubuntu 18.04.6 LTS amd64 VM under
-QEMU/KVM. The test programme remains open. Release acceptance is pending.
+**6E.15D · 13 December 2026.** Server Build 24 and the installed client
+(Build 21 according to the maintainer) worked together in an Ubuntu 18.04.6
+LTS amd64 VM under QEMU/KVM. Eight criteria passed, three passed with
+limitations and one remains partial. This checkpoint closes the review
+of the recorded trials. Release approval is pending.
+
+[Requirements](#requirements) · [Builds and measurements](#evidence) · [Archives](#archives)
 
 ### What worked
 
@@ -49,28 +53,76 @@ They did not measure a TCP connection, external reachability, end-to-end
 latency or the number of packets on the wire. The 382 samples came from
 three runs with different objectives. Stage 6E.11 reanalysed those runs.
 
-**B4-OBS-EXP-01 remains open.** The source at the tested revision reads
-whole seconds from the server clock and adds the timeout. All three markers
-also equal the whole second of client launch plus 30. Client launch and
-server processing are distinct events. A marker computed this way can leave
-less than 30 seconds from insertion. Two measured upper bounds were below
-30 seconds. No removal interval lay entirely before its marker. Whether the
-timeout should guarantee a minimum lifetime remains a separate question.
+**B4-OBS-EXP-01 · Closed with documented limitations on 13 December 2026
+(6E.14B).** For bionic4 we accept a nominal timeout in whole seconds.
+The server reads the clock before inserting the rule and adds the effective
+timeout to that whole-second timestamp. The marker determines when the
+rule becomes eligible for removal. The actual removal time also depends
+on when the daemon checks the rule and completes the operation.
 
-### Remaining work
+Two of the three measured upper bounds were below 30 seconds. No removal
+interval lay entirely before its marker. These trials establish neither a
+minimum nor a maximum lifetime from insertion. The source review found
+the same timing logic in Builds 24 and 28. The measurements are from
+Build 24. No runtime change was required.
 
-Confirm client and library build provenance, assess resource use over a
-longer run, test package installation and upgrades, and review the remaining
-acceptance criteria. Multi-user coverage is deferred. See the
-[build guide](docs/bionic/BUILD.md) and [lab guide](lab/README.md) for the
-separate build and kernel regression procedures.
+### Stability and resource use
+
+In 6E.12 the daemon ran idle for one hour. RSS reached 4,548 KiB by the
+five-minute observation and stayed there at subsequent five-minute checks.
+In 6E.12B the client completed 420 cycles in seven hours. The cache grew by
+90 bytes per cycle, from 66 to 37,866 bytes. RSS rose from 4,648 KiB at
+minute 15 to 4,736 KiB at the end. This run does not establish the cause
+of that increase or predict longer-term memory use.
+
+**6E.12B · REVIEW → PASS AFTER REVIEW.** The test worker returned 1 after
+observing one zombie child in sample 640 at 6,400 seconds. The daemon
+exited normally with status 0. Both adjacent samples and the last 30 were
+clear. No accumulation was observed. The ten-second samples did not track
+individual child PIDs or establish the exact duration. Stages 6E.12C–D
+retained the original result and recorded the review.
+
+### Scope of the decision
+
+The [matrix](#requirements) uses the criteria reconstructed in 6E.15A.
+The foreign-state trial (6E.15C.3) covered startup, ten seconds of steady
+operation and shutdown with three control chains and eight rules. No client
+ran. The review used the VM console report and recorded manifest hash.
+The VM files were not reverified on Arch.
+
+For GAP-01, historical M06 R3 evidence showed 200 matching before/after
+table pairs. Of 92 intermediate snapshots, 38 differed from the initial
+state. The other 108 were unavailable. Final equality cannot establish
+which cleanup steps the daemon performed independently. Later source
+changes also limit transfer of those results to Build 24.
+
+The PID file and digest cache observations (`B4-OBS-PID-01` and
+`B4-OBS-DIGEST-01`) are closed. The client created its initial files
+during a version check. We closed `OBS-6E-02` after correcting the test
+assumption. The original harness exit code of 1 remains on record.
+
+### CI and remaining work
+
+[Build 32](https://github.com/ironmist45/fwknop/actions/runs/49135203711)
+passed CI. The server, client, common and library source trees matched
+Build 28. Build 32 used build script 1.2.1 with three documented Lintian
+overrides. The VM measurements below belong to Build 24.
+
+Before release, verify the provenance and hashes of the exact candidate
+packages, test installation, upgrade and runtime behaviour in Bionic,
+and review the remaining limits. The historical client and library build
+origins were not independently established. Multi-user tests are deferred.
+See the [build guide](docs/bionic/BUILD.md) and [lab guide](lab/README.md).
 
 ## Русский
 
-**12 декабря 2026 года · Испытания пройдены в проверенном объёме.**
-Установленные клиент fwknop и сервер fwknopd успешно отработали вместе
-в VM с Ubuntu 18.04.6 LTS amd64 под QEMU/KVM. Программа испытаний остаётся
-открытой. Решение о выпуске ещё предстоит принять.
+**6E.15D · 13 декабря 2026 года.** Сервер Build 24 и установленный клиент
+(Build 21 по данным сопровождающего) успешно работали вместе в VM
+с Ubuntu 18.04.6 LTS amd64 под QEMU/KVM. Восемь критериев подтверждены,
+три приняты с ограничениями, один подтверждён частично. Разбор проведённых
+испытаний завершён. Решение о выпуске отложено.
+
+[Критерии](#requirements) · [Сборки и измерения](#evidence) · [Архивы](#archives)
 
 ### Что подтвердили
 
@@ -116,22 +168,88 @@ IPv4 и IPv6 совпали с эталонами в контрольных то
 задержку и количество сетевых пакетов не проверяли. Всего сделали 382 замера
 в трёх прогонах с разными задачами. На этапе 6E.11 повторно обработали эти данные.
 
-**B4-OBS-EXP-01 остаётся открытым.** В проверенной версии сервер берёт
-время в целых секундах и прибавляет тайм-аут. Во всех трёх опытах метка
-также совпала с целой секундой запуска клиента плюс 30. Запуск клиента
-и обработка запроса сервером происходят в разные моменты. При таком расчёте
-после вставки правила до метки может оставаться меньше 30 секунд. В двух
-опытах верхняя граница времени жизни оказалась меньше 30 секунд. Ни один
-интервал удаления не лежал целиком до метки. Остаётся уточнить, должен ли
-тайм-аут гарантировать минимальную длительность доступа.
+**B4-OBS-EXP-01 · Закрыто с указанием ограничений 13 декабря 2026 года
+(6E.14B).** Для bionic4 принят номинальный тайм-аут в целых секундах.
+До установки правила сервер считывает время в целых секундах и прибавляет
+действующий тайм-аут. По достижении этой метки правило подлежит удалению.
+Фактический момент удаления зависит также от того, когда демон проверит
+правило и завершит операцию.
 
-### Что осталось проверить
+В двух из трёх опытов верхняя граница времени жизни оказалась меньше
+30 секунд. Ни один интервал удаления не лежал целиком до метки. Испытания
+не устанавливают минимальную или максимальную длительность с момента
+установки правила. В Build 24 и Build 28 логика расчёта и проверки срока
+совпадает. Измерения относятся к Build 24. Изменений кода не потребовалось.
 
-Уточнить происхождение сборок клиента и библиотеки, измерить потребление
-ресурсов при длительной работе, проверить установку и обновление пакетов,
-пересмотреть оставшиеся критерии приёмки. Многопользовательские испытания
-отложены. Отдельные процедуры описаны в [руководстве по сборке](docs/bionic/BUILD.md)
-и [руководстве лаборатории](lab/README.md).
+### Стабильность и потребление ресурсов
+
+В 6E.12 демон работал час без запросов. К пятой минуте RSS достиг 4 548 КиБ
+и оставался на этом уровне во всех последующих пятиминутных отчётах.
+В 6E.12B клиент завершил 420 циклов за семь часов. Кэш вырос с 66 до
+37 866 байт, по 90 байт за цикл. RSS увеличился с 4 648 КиБ на 15-й минуте
+до 4 736 КиБ к завершению. По этому прогону нельзя установить причину
+прироста или предсказать потребление памяти при более длительной работе.
+
+**6E.12B · REVIEW → PASS AFTER REVIEW.** На отметке 6 400 секунд в замере
+с индексом 640 обнаружен один дочерний процесс в состоянии zombie.
+Из-за этого проверяющий процесс завершился с кодом 1. Сам демон штатно
+завершился с кодом 0. В двух соседних и последних 30 замерах zombie
+отсутствовали. Накопления не наблюдали. При опросе каждые десять секунд
+PID отдельных дочерних процессов не отслеживали, точная длительность
+состояния неизвестна. В 6E.12C–D сохранили исходный результат и решение
+по итогам разбора.
+
+### Границы решения
+
+[Матрица](#requirements) основана на критериях, восстановленных в 6E.15A.
+В 6E.15C.3 проверили сохранность трёх контрольных цепочек и восьми правил
+при запуске, в течение десяти секунд работы и при остановке. Клиент не
+запускали. Для оценки использовали отчёт консоли VM и зафиксированный хеш
+манифеста. Файлы этого прогона на Arch повторно не проверяли.
+
+По GAP-01 в историческом прогоне M06 R3 совпали 200 пар начальных и
+конечных снимков таблиц. Из 92 доступных промежуточных снимков 38 отличались
+от начального состояния. Ещё 108 снимков отсутствовали. По конечному
+совпадению нельзя установить, какую часть очистки демон выполнил
+самостоятельно. Последующие изменения исходников также ограничивают
+применимость этих результатов к Build 24.
+
+Наблюдения по PID-файлу и digest-кэшу (`B4-OBS-PID-01` и
+`B4-OBS-DIGEST-01`) закрыты. При проверке версии клиент создал начальные
+файлы. Наблюдение `OBS-6E-02` закрыли после исправления ошибочного ожидания
+в тесте. В протоколе сохранили исходный код завершения теста 1.
+
+### CI и оставшиеся проверки
+
+[Build 32](https://github.com/ironmist45/fwknop/actions/runs/49135203711)
+прошёл CI. Содержимое каталогов server, client, common и lib совпало
+с Build 28. Использовался сборочный скрипт 1.2.1 с тремя документированными
+исключениями Lintian. Приведённые ниже измерения в VM относятся к Build 24.
+
+До выпуска нужно сверить происхождение и хеши финальных пакетов, проверить
+установку, обновление и работу в Bionic, затем оценить оставшиеся ограничения.
+Происхождение исторических сборок клиента и библиотеки независимо не
+подтверждено. Многопользовательские испытания отложены.
+См. [руководство по сборке](docs/bionic/BUILD.md) и [руководство лаборатории](lab/README.md).
+
+## Requirements
+
+**6E.15D · Final decisions / Итоговые решения**
+
+| ID | Result / Решение | Evidence / Основание | Scope / Объём проверки |
+|---|---|---|---|
+| FUNC-01 | PASS | 6E.5F.3C, 6E.7D.1–2 | Server identity, PID lock and event loop / Идентичность сервера, блокировка PID и основной цикл |
+| FUNC-02 | PASS | 6E.7D.3–5, 6E.12B | Successful client request and 420 cycles / Успешный запрос клиента и 420 циклов |
+| FUNC-03 | PASS | 6E.7D.3–5, 6E.10 | Server events and rule changes / События сервера и изменения правил |
+| FUNC-04 | PASS WITH LIMITATIONS | 6E.15C.4 | Selected fields matched the lab template. No independent policy approval. / Выбранные поля совпали с шаблоном стенда. Независимой приёмки политики не было. |
+| FUNC-05 | PASS | 6E.7D.4–5 | One addition, no deletions in the single-request trial / В одиночном опыте одна запись добавлена, ни одна не удалена при запросе |
+| FUNC-06 | PASS | 6E.8–11, 6E.14B | Whole-second expiry marker / Метка истечения с точностью до целой секунды |
+| FUNC-07 | PASS WITH LIMITATIONS | 6E.15C.4 | Order and restoration on a minimal baseline. No request with foreign rules. / Порядок и восстановление в минимальной конфигурации. Запрос со сторонними правилами не проверяли. |
+| FUNC-08 | PASS | 6E.9, 6E.12B | Cache growth and persistence / Прирост и сохранность кэша |
+| FUNC-09 | PASS | 6E.12, 6E.12B–D | Process continuity after review / Непрерывность работы подтверждена после разбора |
+| FUNC-10 | PASS | 6E.7E, 6E.10, 6E.12B | No unexpected markers in reviewed logs / Неожиданных признаков ошибок в проверенных журналах не выявлено |
+| GAP-01 | PARTIAL | 6E.15C.5 | INIT-03 · Historical backend checks only / Только исторические проверки возможностей backend |
+| GAP-02 | PASS WITH LIMITATIONS | 6E.15C.3 | INIT-08 · Control rules preserved without a client / Контрольные правила сохранены в опыте без клиента |
 
 ## Evidence
 
@@ -144,6 +262,14 @@ IPv4 и IPv6 совпали с эталонами в контрольных то
 | Source / Исходники | [`93c7861a27baa9127313f420e5219600d578339c`](https://github.com/ironmist45/fwknop/commit/93c7861a27baa9127313f420e5219600d578339c) |
 | Client / Клиент | Build 21 · maintainer report / данные сопровождающего · expected commit / ожидаемый коммит `7c82f1c33969eb3a26e7e6146662a32b54417b14` |
 | Expiry calculation / Расчёт метки | [Server clock / Часы сервера](https://github.com/ironmist45/fwknop/blob/93c7861a27baa9127313f420e5219600d578339c/server/fw_util_iptables.c#L1773-L1781) · [Addition / Сложение](https://github.com/ironmist45/fwknop/blob/93c7861a27baa9127313f420e5219600d578339c/server/fwk_budget.c#L29-L39) |
+| Build 32 · CI | [`d751ac7ea748afceb534b3c9fbe2caeeaffeee3a`](https://github.com/ironmist45/fwknop/commit/d751ac7ea748afceb534b3c9fbe2caeeaffeee3a) · [Run 49135203711](https://github.com/ironmist45/fwknop/actions/runs/49135203711) |
+
+### Resource samples / Замеры ресурсов
+
+| Run / Прогон | Duration / Время | Samples / Замеры | FD range / Дескрипторы | Samples with zombies / Замеры с zombie | Mean daemon CPU / Средняя загрузка CPU демоном |
+|---|---|---:|---|---:|---:|
+| 6E.12 · Idle / Простой | 1 h / 1 ч | 361 | 5–6 | 0 | 0.1153% |
+| 6E.12B · 420/420 cycles / циклов | 7 h / 7 ч | 2521 | 5–6 | 1 | 0.1205% |
 
 ### Timing / Время жизни
 
@@ -160,16 +286,27 @@ available. A range spanning zero leaves the order of removal and marker uncertai
 обнаружением правила, если он был. Когда интервал включает ноль, порядок
 удаления и наступления метки определить нельзя.
 
-### Archived results / Архивы результатов
+## Archives
 
-The maintainer verified all three archives on Arch Linux. The archives are
-held separately from the repository. Counts include repeated references across archives.
+The maintainer verified five input archives on Arch Linux. Their 854 records
+include repeated references. The separate 6E.15D checkpoint contains these
+archives and the review files. Its 32 records are counted at the outer level.
+Archives are stored outside the repository.
 
-Все три архива проверены на Arch Linux и хранятся отдельно от репозитория.
-Количество записей включает повторяющиеся материалы в разных архивах.
+На Arch Linux проверены пять входных архивов. В 854 записях встречаются
+повторные ссылки. Сводный архив 6E.15D включает эти архивы и материалы
+разбора. Его 32 записи подсчитаны на внешнем уровне. Архивы хранятся
+отдельно от репозитория.
 
 | Stage / Этап | Bytes / Байт | Records / Записи | SHA-256 (.tar.gz) |
 |---|---:|---:|---|
 | 6E.5F | 30393 | 287 | `82344e01d4486c4472af94e99ecf8226e355feabed87424f1e5d696e4d96bef3` |
 | 6E.7 | 54855 | 415 | `91010c83c6c35d92bbb606fddb573527ee33bde785623cc38b86a2aa0a52c458` |
 | 6E.8–11 | 27340 | 102 | `7fafd31fbc0b0c5cc31cffc61f5613f94ccfb4c5fb15e3ca53d3bdb60d011b32` |
+| 6E.12 | 119457 | 44 | `29867d38e90fe97354dfa3a449bab1c580812118c443b105155359fe24b27edb` |
+| 6E.14B | 10339 | 6 | `e501ce79bfdbdee5e5283b5169fc55e630967f03abffc916853516e9bad48db9` |
+| **6E.15D** | **286252** | **32** | `e8e8b069be02216ed084e290cd0d7dddcc026f00bcbdcdadf2fd833105a87e93` |
+
+- Checkpoint / Сводный архив — `fwknop-B4-06.8D.6E.15D.tar.gz`
+- 6E.15D · SHA-256 · `SHA256SUMS` — `1e60c422234e9dfded58409d6cdf52eaf4ca22ab6bfb4730897d213288151b6e`
+- 6E.15C.3 · VM manifest, console only / манифест VM по данным консоли — `e4ea283846e3e573ab6e594e8e1e8cf4bf0184944de4c10a9f1e337169112219`
