@@ -573,7 +573,7 @@ static void setup_pid(fko_srv_options_t *opts)
             }
         }
 
-        log_msg(LOG_INFO, "Starting " MY_NAME FWKNOP_BUILD_SUFFIX);
+        log_msg(LOG_INFO, "Starting " MY_NAME " " MY_VERSION FWKNOP_BUILD_SUFFIX);
     }
     else
     {

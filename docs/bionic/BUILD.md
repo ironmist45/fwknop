@@ -61,6 +61,18 @@ The production build passed (run 47432281735); the artifact was
 subsequently subjected to a binary static audit. See ACCEPTANCE.md
 and KNOWN-ISSUES.md.
 
+## Daemon startup message
+
+The startup message includes the upstream version. Bionic CI builds also
+include the workflow run number and the first 12 characters of the source
+SHA. Verify the startup message in the VM.
+
+    Starting fwknopd 2.6.11 (build #<run-number> commit <short-sha>)
+
+Builds without CI metadata log only the name and version.
+
+    Starting fwknopd 2.6.11
+
 ## Build architecture
 
 The GitHub Actions workflow uses a modern Linux runner
