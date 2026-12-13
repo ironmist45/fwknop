@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.2.0"
+readonly SCRIPT_VERSION="1.2.1"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
@@ -87,7 +87,10 @@ record() {
 }
 
 annotate_automake() {
-    sed -u '/^# TOTAL:[[:space:]]*0[[:space:]]*$/a\[INFO] Automake testsuite: 0 (package build). Separate server and CUnit procedure: cunit.log when run.'
+    # Keep the Automake table intact. Only annotate a completed zero-test block.
+    sed -u '/^# TOTAL:[[:space:]]*0[[:space:]]*$/,/^=\+$/ {
+        /^=\+$/a\[INFO] Automake testsuite: 0 (package build). Server and CUnit tests run separately when enabled (cunit.log).
+    }'
 }
 
 check_info() {
@@ -150,9 +153,11 @@ POLICY
         expected="$work/none"
         if [[ $pkg == fwknop-server ]]; then
             expected="$work/approved"
+            # Bionic mawk lacks POSIX bracket classes. Inspect the first field
+            # for a comment marker and keep each declaration intact for diff.
             dpkg-deb --fsys-tarfile "$deb" |
                 tar -xOf - ./usr/share/lintian/overrides/fwknop-server |
-                awk 'NF && !/^[[:space:]]*#/' | sort > "$work/shipped"
+                awk 'NF && $1 !~ /^#/' | sort > "$work/shipped"
             if ! diff -u "$expected" "$work/shipped"; then
                 printf '[FAIL] Unexpected packaged Lintian policy\n'
                 state=FAIL
