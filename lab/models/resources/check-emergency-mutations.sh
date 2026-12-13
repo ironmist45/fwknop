@@ -18,13 +18,7 @@ for control in coarse_stop emergency_stop global_overwrite emergency_overwrite d
     if cmp -s src/emergency-retention-model.c "$build/mutant.c"; then exit 1; fi
     gcc -std=c99 -O1 -g -Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow -Wstrict-prototypes \
         -DFWK_SYNTHETIC_TEST_ONLY -Isrc src/request-plan-model.c src/attempt-obligation-model.c "$build/mutant.c" tests/check-emergency-retention.c -o "$build/check"
-    if "$build/check" > "$build/result" 2>&1; then
-        printf 'MUTATION=%s SURVIVED\n' "$control"; exit 1
-    else
-        rc=$?
-    fi
-    test "$rc" -eq 134
-    grep -i 'Assertion.*failed' "$build/result"
+    python3 -I ../expect-assert.py "$build/check" "${0##*/}/$control"
     printf 'MUTATION=%s COMPILED_AND_ASSERTION_REJECTED\n' "$control"
 done
 printf 'EMERGENCY_RETENTION_MUTATIONS=6/6\n'

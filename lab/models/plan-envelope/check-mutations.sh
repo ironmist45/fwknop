@@ -6,7 +6,7 @@ trap 'rm -rf -- "$build"' EXIT
 ulimit -c 0
 count=0
 mutate() {
-    local label=$1 old=$2 new=$3 expected=$4 rc
+    local label=$1 old=$2 new=$3 expected=$4
     awk -v old="$old" -v new="$new" '
         { p = index($0, old); if (p) { n++; print substr($0,1,p-1) new substr($0,p+length(old)); } else print }
         END { if (n != 1) exit 2 }
@@ -14,15 +14,7 @@ mutate() {
     gcc -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Werror \
         -Wconversion -Wshadow -Wstrict-prototypes -Iheaders -Isrc \
         "$build/mutant.c" tests/check-plan-envelope.c -o "$build/check"
-    rc=0
-    "$build/check" > "$build/result.log" 2>&1 || rc=$?
-    if [[ $rc != 134 ]] || ! grep -Fq "$expected expected=" "$build/result.log" ||
-        ! grep -Fq 'Assertion `actual == wanted' "$build/result.log"; then
-        cat "$build/result.log"
-        printf 'FAIL %s rc=%s\n' "$label" "$rc" >&2
-        return 1
-    fi
-    grep -F "$expected expected=" "$build/result.log"
+    python3 -I ../expect-assert.py "$build/check" "plan-envelope/$label" "$expected"
     printf 'PASS %s COMPILED_ASSERTION_REJECTED\n' "$label"
     count=$((count+1))
 }

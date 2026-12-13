@@ -277,6 +277,31 @@ jobs:
             printf '\n[PASS] Package artifacts verified.\n'
           fi
 
+      - name: Summarize expected assertion failures
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo '### Synthetic model mutation tests'
+            echo 'Only a mutant terminated by SIGABRT with matching assertion output counts as expected.'
+            echo
+            echo '| Model suite | Result | Verified expected SIGABRT |'
+            echo '| --- | --- | --- |'
+            for std in c99 c11; do
+              status="$ARTIFACT_ROOT/packages/models-$std.status"
+              result='NOT RUN / UNAVAILABLE'
+              count='—'
+              if [[ -f "$status" ]]; then
+                result='FAIL / INCOMPLETE'
+                if grep -Fxq PASS "$status"; then
+                  result=PASS
+                  count='35/35'
+                fi
+              fi
+              printf '| %s | %s | %s |\n' "$std" "$result" "$count"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Verify source checkout remains unchanged
         if: steps.package_build.outcome == 'success'
         run: |

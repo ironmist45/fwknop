@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.0.5"
+readonly SCRIPT_VERSION="1.0.6"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
@@ -79,6 +79,19 @@ collect_diagnostics() {
             cp "$BUILD_ROOT/source/$file" "$OUT/$file" || true
         fi
     done
+}
+
+check_models() {
+    local std=$1 log="$OUT/models-$1.log" count
+    local status="$OUT/models-$1.status"
+    printf '\n--- Model suite %s | synthetic mutants must trigger assertions ---\n' "$std"
+    printf 'FAIL\n' > "$status"
+    # Count only validated mutant results. Keep pipefail and the full test log.
+    CSTD="$std" bash lab/check-models.sh 2>&1 | tee "$log"
+    count=$(awk '/^\[EXPECTED\] SIGABRT / && !seen[$NF]++ { n++ } END { print n+0 }' "$log")
+    [[ "$count" == 35 ]] || fail "$std expected 35 distinct assertion rejections, got $count"
+    printf '[PASS] %s model suite | %s/35 expected SIGABRT events verified\n' "$std" "$count"
+    printf 'PASS\n' > "$status"
 }
 
 build_main() {
@@ -289,8 +302,8 @@ build_main() {
         grep -Fxq 'PASS B4-BE-001' "$BUILD_ROOT/check-extcmd-sigchld.log" ||
             fail "Missing B4-BE-001 success marker"
 
-        CSTD=c99 bash lab/check-models.sh
-        CSTD=c11 bash lab/check-models.sh
+        check_models c99
+        check_models c11
         bash lab/check-product.sh
         ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 bash lab/check-product.sh
         bash lab/check-expiry-netns.sh --build-only

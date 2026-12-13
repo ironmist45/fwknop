@@ -17,13 +17,7 @@ for control in mismatch fence escalation duplicate close; do
     if cmp -s src/attempt-obligation-model.c "$build/mutant.c"; then exit 1; fi
     gcc -std=c99 -O1 -g -Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow -Wstrict-prototypes \
         -DFWK_SYNTHETIC_TEST_ONLY -Isrc src/request-plan-model.c "$build/mutant.c" tests/check-attempt-obligation.c -o "$build/check"
-    if "$build/check" > "$build/result" 2>&1; then
-        printf 'MUTATION=%s SURVIVED\n' "$control"; exit 1
-    else
-        rc=$?
-    fi
-    test "$rc" -eq 134
-    grep -i 'Assertion.*failed' "$build/result"
+    python3 -I ../expect-assert.py "$build/check" "${0##*/}/$control"
     printf 'MUTATION=%s COMPILED_AND_ASSERTION_REJECTED\n' "$control"
 done
 printf 'ATTEMPT_REGISTRY_MUTATIONS=5/5\n'
