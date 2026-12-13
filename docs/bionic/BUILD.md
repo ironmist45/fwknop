@@ -95,6 +95,17 @@ Builds without CI metadata log only the name and version.
 
     Starting fwknopd 2.6.11
 
+## Client version
+
+Both `fwknop -V` and `fwknop --version` print the client and protocol
+versions on separate lines. Bionic CI checks both forms against the
+packaged client and library with a private home directory.
+
+    fwknop client 2.6.11 (build #<run-number> commit <short-sha>)
+    FKO protocol version 3.0.0
+
+Without CI metadata the first line reads `fwknop client 2.6.11`.
+
 ## Build architecture
 
 The GitHub Actions workflow uses a modern Linux runner

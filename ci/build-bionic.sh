@@ -228,6 +228,27 @@ build_main() {
         printf '[OK] %s\n' "$(basename "$artifact")"
     done
 
+    # Exercise the packaged client with the matching library and a private HOME.
+    local client_root="$BUILD_ROOT/client-version"
+    local client_home="$BUILD_ROOT/client-home"
+    mkdir -m 700 "$client_root" "$client_home"
+    dpkg-deb -x "$BUILD_ROOT/fwknop-client_${PACKAGE_VERSION}_amd64.deb" "$client_root"
+    dpkg-deb -x "$BUILD_ROOT/libfko3_${PACKAGE_VERSION}_amd64.deb" "$client_root"
+    local client_lib="$client_root/usr/lib/x86_64-linux-gnu"
+    [[ -f "$client_lib/libfko.so.3" ]] || fail "Missing packaged libfko.so.3"
+    printf 'fwknop client %s (build #%s commit %s)\nFKO protocol version 3.0.0\n' \
+        "${PACKAGE_VERSION%%-*}" "$BUILD_NUMBER" "${SOURCE_COMMIT:0:12}" \
+        > "$BUILD_ROOT/client-version.expected"
+    local flag
+    for flag in -V --version; do
+        HOME="$client_home" LD_LIBRARY_PATH="$client_lib" \
+            "$client_root/usr/bin/fwknop" --no-rc-file --no-save-args "$flag" \
+            > "$BUILD_ROOT/client-version.actual" ||
+            fail "Packaged fwknop $flag failed"
+        diff -u "$BUILD_ROOT/client-version.expected" "$BUILD_ROOT/client-version.actual" ||
+            fail "Unexpected packaged fwknop $flag output"
+    done
+
     printf '\n--- COLLECT BUILD ARTIFACTS ---\n'
 
     shopt -s nullglob
