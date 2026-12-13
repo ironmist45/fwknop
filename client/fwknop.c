@@ -36,6 +36,10 @@
 #include <fcntl.h>
 #include "spa_request_format.h"
 
+#ifndef FWKNOP_BUILD_SUFFIX
+#define FWKNOP_BUILD_SUFFIX ""
+#endif
+
 
 /* prototypes
 */
@@ -135,8 +139,8 @@ main(int argc, char **argv)
     {
         fko_get_version(ctx, &version);
 
-        fprintf(stdout, "fwknop client %s, FKO protocol version %s\n",
-            MY_VERSION, version);
+        fprintf(stdout, "fwknop client %s%s\nFKO protocol version %s\n",
+            MY_VERSION, FWKNOP_BUILD_SUFFIX, version);
 
         clean_exit(ctx, &options, key, &key_len,
             hmac_key, &hmac_key_len, EXIT_SUCCESS);
