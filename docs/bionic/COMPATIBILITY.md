@@ -43,8 +43,13 @@ The following administrator-managed paths must be preserved:
 
 - /etc/fwknop/access.conf
 - /etc/fwknop/fwknopd.conf
-- /etc/default/fwknop-server
 - /etc/systemd/system/fwknop-server.service
+
+Bionic4 retires the SysV script and /etc/default/fwknop-server.
+Follow the [migration procedure](DEPLOYMENT.md#service-lifecycle) to retain
+local options and boot policy. Test clean install, upgrade with edited and
+unedited defaults, a local full unit, drop-ins, disabled and enabled units,
+abort recovery, removal and purge in the Bionic VM.
 
 Runtime directory and persistent digest cache paths must
 remain consistent with the administrator's configuration.

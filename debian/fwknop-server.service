@@ -1,0 +1,21 @@
+[Unit]
+Description=fwknop Single Packet Authorization Server
+Documentation=man:fwknopd(8)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+UMask=0077
+RuntimeDirectory=fwknop
+RuntimeDirectoryMode=0700
+ExecStart=/usr/sbin/fwknopd --foreground
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=30s
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=multi-user.target

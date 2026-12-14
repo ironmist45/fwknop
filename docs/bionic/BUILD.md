@@ -83,7 +83,7 @@ kernel-backed test and verify installation in a Bionic VM before release.
 
 Record the Actions run ID, attempt, source SHA and package hashes.
 
-### Reading the CI summary (build script 1.2.0)
+### Reading the CI summary (build script 1.3.0)
 
 The two package builds can report zero Automake tests. The separate
 CUnit configuration runs the server Automake tests and three CUnit
@@ -105,9 +105,12 @@ and applied overrides (O). See `packages/lintian-summary.txt` and the
 individual `packages/lintian-*.log` files.
 
 The only accepted exceptions belong to fwknop-server. Two retain mode
-0600 on access.conf and fwknopd.conf. The third covers the retained
-SysV script and administrator-managed registration described in
-[DEPLOYMENT.md](DEPLOYMENT.md). The build independently checks the
+0600 on access.conf and fwknopd.conf. The bionic4 reference in
+`ci/bionic4/package-policy.txt` pins the native unit path and permissions,
+the three migration script hashes and the remaining conffiles. CI also
+compares the packaged unit with its source and rejects a direct lsb-base
+dependency. The bionic3 reference remains available for older packages.
+The build independently checks the
 packaged declarations and the observed tags against the exact CI list.
 Order is immaterial. Missing, duplicate or unexpected overrides, active
 errors and tool failures fail the build. Active warnings or unfamiliar

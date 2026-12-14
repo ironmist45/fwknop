@@ -5,7 +5,12 @@ export LC_ALL=C
 packages=${1:?package directory}
 version=${2:?expected Debian package version}
 report=${3:?evidence directory}
-baseline=$(dirname "$0")/bionic3/package-policy.txt
+ci_dir=$(dirname "$0")
+case $version in
+    2.6.11-0+local.bionic3) baseline=$ci_dir/bionic3/package-policy.txt ;;
+    2.6.11-0+local.bionic4) baseline=$ci_dir/bionic4/package-policy.txt ;;
+    *) echo "No package policy for $version" >&2; exit 1 ;;
+esac
 mkdir -p "$report"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -25,8 +30,11 @@ inspect_elf() {
     local elf="$tmp/elf" log="$report/$1.elf.txt"
     tar -xOf "$tmp/data.tar" "./$path" > "$elf"
     readelf -Whld "$elf" > "$log"
-    grep -Eq 'Class: +ELF64$' "$log" && grep -Eq 'Machine: +Advanced Micro Devices X86-64$' "$log" &&
-        grep -Eq 'Type: +DYN ' "$log" || fail "$package: expected amd64 ET_DYN"
+    if ! grep -Eq 'Class: +ELF64$' "$log" ||
+       ! grep -Eq 'Machine: +Advanced Micro Devices X86-64$' "$log" ||
+       ! grep -Eq 'Type: +DYN ' "$log"; then
+        fail "$package: expected amd64 ET_DYN"
+    fi
     grep -Eq '^ +GNU_RELRO ' "$log" || fail "$package: missing GNU_RELRO"
     awk '$1=="GNU_STACK" && $7=="RW" { ok=1 } END { exit !ok }' "$log" ||
         fail "$package: expected a non-executable stack"
@@ -62,6 +70,14 @@ for pkg in fwknop-client fwknop-server libfko-doc libfko3 libfko3-dev; do
     sha256sum "$deb"
     dpkg-deb --fsys-tarfile "$deb" > "$tmp/data.tar"
     dpkg-deb --ctrl-tarfile "$deb" > "$tmp/control.tar"
+    if [[ $pkg == fwknop-server && $version == 2.6.11-0+local.bionic4 ]]; then
+        unit=fwknop-server.service
+        tar -xOf "$tmp/data.tar" "./lib/systemd/system/$unit" > "$tmp/unit"
+        cmp "$ci_dir/../debian/$unit" "$tmp/unit" || fail "packaged unit differs"
+        deps=$(dpkg-deb -f "$deb" Depends)
+        [[ $deps != *lsb-base* ]] || fail "obsolete lsb-base dependency"
+        echo '[PASS] Native fwknop-server unit and dependency check'
+    fi
     {
         echo "[$pkg payload]"
         inventory < "$tmp/data.tar"

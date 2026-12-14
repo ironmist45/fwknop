@@ -15,8 +15,12 @@ stop, restart or enable operations.
 The administrator must manage the service lifecycle
 explicitly during installation, upgrade and removal.
 
-Existing administrator-managed systemd units are not
-included in or replaced by this package.
+Bionic4 ships /lib/systemd/system/fwknop-server.service.
+Local units under /etc take precedence. Before upgrading back up the
+retired SysV script and /etc/default/fwknop-server. Review any .dpkg-bak
+files before purge. Migrate DAEMON_ARGS manually to a systemd drop-in.
+START_DAEMON is ignored. Reload systemd and review boot enablement
+and local ordering before starting the service.
 
 Python and Perl bindings and the optional AppArmor
 profile are outside the scope of this backport.

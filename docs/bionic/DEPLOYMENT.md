@@ -46,14 +46,30 @@ The package must not silently replace modified conffiles.
 
 ## Service lifecycle
 
-The candidate uses dh_installinit --no-scripts.
+Bionic4 ships only `/lib/systemd/system/fwknop-server.service` for systemd 237.
+Compat 10 installs it through `dh_installinit --no-scripts`. Empty overrides
+skip `dh_systemd_enable` and `dh_systemd_start`. The new package performs
+no automatic enable, disable, start, stop or restart. Keep the existing
+local unit under /etc and all drop-ins. A full local unit takes precedence.
 
-This suppresses service lifecycle snippets from dh_installinit.
-The package keeps /etc/init.d/fwknop-server for compatibility and leaves
-service registration and ordering to the administrator. Build script
-1.2.0 checks a path-specific Lintian override for this decision.
-The override changes reporting only. It does not unregister an existing
-service or change startup settings on an upgraded machine.
+Before upgrading, back up both /etc/init.d/fwknop-server and
+/etc/default/fwknop-server if present, including any previous .dpkg-bak
+copies. Review local ordering, SysV boot links and overrides. Stop the old
+service explicitly before replacing the packages. A generated SysV unit
+does not transfer its boot policy to the native unit automatically.
+The migration also covers earlier builds at the same bionic4 version.
+dpkg-maintscript-helper retires unchanged files and keeps edits under
+.dpkg-bak on successful configuration. Purge can remove these backups.
+On an aborted unpack verify restoration before retrying.
+
+Review the new unit and any local overrides before startup. START_DAEMON
+has no effect. Reconcile boot enablement explicitly. Translate DAEMON_ARGS
+to a reviewed systemd drop-in if needed, clearing ExecStart before replacing
+it and retaining foreground operation. Never source legacy shell settings
+as part of the migration. Reload systemd after the transaction, check
+FragmentPath, DropInPaths and enablement, then verify the effective command.
+Stop the daemon before removal and review local unit files and boot links
+separately. A rollback requires the previous packages and saved settings.
 
 Generated package scripts and scripts belonging to the
 previously installed version must still be audited.

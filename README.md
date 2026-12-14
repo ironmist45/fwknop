@@ -9,6 +9,11 @@ Ubuntu 18.04 amd64. The candidate package version is `2.6.11-0+local.bionic4`.
 Installation and upgrade testing of the final packages and a release decision
 are still pending.
 
+**Service migration.** Bionic4 ships a native systemd unit only. Back up
+the old init script and defaults before upgrading. Review `DAEMON_ARGS`
+and boot enablement manually. The package leaves service actions to the
+administrator. See [migration steps](docs/bionic/DEPLOYMENT.md#service-lifecycle).
+
 **VM results.** Server Build 24 and the installed client completed all
 420 loopback cycles in seven hours. The maintainer identified the client
 as Build 21. The tests
@@ -39,6 +44,16 @@ For the kernel test, follow the VM lab guide and run
 готовится выпуск `2.6.11-0+local.bionic4` для Ubuntu 18.04 amd64.
 Предстоит проверить установку финальных пакетов и обновление до этой
 версии, затем принять решение о выпуске.
+
+**Переход на systemd.** В bionic4 службой управляет только systemd.
+До обновления сохраните копии `/etc/init.d/fwknop-server` и
+`/etc/default/fwknop-server`. Изменённые файлы dpkg сохраняет с суффиксом
+`.dpkg-bak` до полной очистки пакета. Перенесите нужные параметры
+`DAEMON_ARGS` вручную в drop-in. Параметр `START_DAEMON` больше не действует.
+Локальный юнит в `/etc` сохраняет приоритет. После обновления выполните
+`systemctl daemon-reload` и проверьте зависимости и автозагрузку.
+Администратор сам останавливает и запускает службу.
+[Порядок перехода](docs/bionic/DEPLOYMENT.md#service-lifecycle).
 
 **Результаты в VM.** Сервер Build 24 и установленный клиент завершили
 все 420 циклов за семь часов. По данным сопровождающего, клиент собран

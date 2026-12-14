@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.2.1"
+readonly SCRIPT_VERSION="1.3.0"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
@@ -130,7 +130,6 @@ check_lintian() {
     cat > "$work/approved" <<'POLICY'
 non-standard-file-perm etc/fwknop/access.conf 0600 != 0644
 non-standard-file-perm etc/fwknop/fwknopd.conf 0600 != 0644
-script-in-etc-init.d-not-registered-via-update-rc.d etc/init.d/fwknop-server
 POLICY
     printf '\n--- LINTIAN ---\n'
     lintian --version

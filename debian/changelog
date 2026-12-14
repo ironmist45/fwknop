@@ -1,5 +1,7 @@
 fwknop (2.6.11-0+local.bionic4) bionic; urgency=medium
 
+  * Ship a native fwknop-server unit for systemd. Retire the SysV script
+    and defaults file. Leave service actions to the administrator.
   * Tighten numeric conversion, configuration parsing and command handling.
   * Improve iptables initialization, rule lookup and expiry handling.
     Report confirmed rule removal and recovery after pending checks.

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+# Include earlier, same-version bionic4 candidates in the migration.
+dpkg-maintscript-helper rm_conffile /etc/init.d/fwknop-server 2.6.11-0+local.bionic4 fwknop-server -- "$@"
+dpkg-maintscript-helper rm_conffile /etc/default/fwknop-server 2.6.11-0+local.bionic4 fwknop-server -- "$@"
+
+#DEBHELPER#
+
+exit 0

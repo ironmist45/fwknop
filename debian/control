@@ -85,7 +85,7 @@ Description: FireWall KNock OPerator - documentation
 Package: fwknop-server
 Architecture: linux-any
 Depends: ${shlibs:Depends}, ${misc:Depends}, libfko3 (= ${binary:Version}),
- iptables, lsb-base (>= 3.0-6)
+ iptables
 Description: FireWall KNock OPerator server side - C version
  The FireWall KNock OPerator implements an authorization scheme called
  Single Packet Authorization (SPA), based on Netfilter and libpcap.
