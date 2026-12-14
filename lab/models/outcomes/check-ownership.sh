@@ -8,7 +8,7 @@ trap 'rm -rf -- "$work"' EXIT
 ulimit -c 0
 flags=(-Wall -Wextra -Werror -pedantic -D_POSIX_C_SOURCE=200809L -DFWK_SYNTHETIC_TEST_ONLY -Iheaders -Itests)
 sources=(tests/constructor-model.c tests/pin-model.c tests/synthetic-proof.c tests/admission-model.c tests/lifecycle-model.c)
-wrap=(-Wl,--wrap=malloc,--wrap=free)
+wrap=("-Wl,--wrap=malloc,--wrap=free")
 export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
 export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 run() {
@@ -52,4 +52,4 @@ for mutation in missing_exact_binding missing_publish duplicate_instance missing
     printf 'MUTATION=%s REJECTED rc=%s\n' "$mutation" "$rc"
     tail -n 1 "$work/mutant.log"
 done
-printf 'STATUS=C1F3C5R1_SCOPED_MODEL_PASS; FREEZE=BLOCKED\n'
+printf 'STATUS=C1F3C5R1_SCOPED_MODEL_PASS\n'

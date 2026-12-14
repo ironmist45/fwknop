@@ -185,6 +185,7 @@ int main(void)
     move_matrix(); dispose_matrix(); regressions(); extra_controls(); emergency();
     assert(alloc_calls==free_calls);
     printf("ALLOC_FREE=%u/%u\n",alloc_calls,free_calls);
-    puts("CROSS_MATRIX=24/24 PASS; REGRESSIONS=4/4 PASS; FREEZE=BLOCKED");
+    puts("CROSS_MATRIX=24/24 PASS; REGRESSIONS=4/4 PASS");
+    puts("STATUS=REMEDIATION_MODEL_PASS");
     return 0;
 }
