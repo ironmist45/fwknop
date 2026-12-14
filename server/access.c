@@ -1184,7 +1184,7 @@ set_acc_defaults(fko_srv_options_t *opts)
             acc->max_fw_timeout = DEF_MAX_FW_TIMEOUT;
 
         if(acc->max_fw_timeout < acc->fw_access_timeout)
-            log_msg(LOG_INFO,
+            log_msg(LOG_WARNING,
                 "Warning: MAX_FW_TIMEOUT < FW_ACCESS_TIMEOUT, honoring MAX_FW_TIMEOUT for stanza source: '%s' (#%d)",
                 acc->source, i
             );
@@ -1201,7 +1201,7 @@ set_acc_defaults(fko_srv_options_t *opts)
             {
                 if (acc->gpg_disable_sig)
                 {
-                    log_msg(LOG_INFO,
+                    log_msg(LOG_WARNING,
                         "Warning: GPG_REQUIRE_SIG should really be enabled for stanza source: '%s' (#%d)",
                         acc->source, i
                     );
@@ -1217,7 +1217,7 @@ set_acc_defaults(fko_srv_options_t *opts)
             {
                 if (acc->gpg_disable_sig)
                 {
-                    log_msg(LOG_INFO,
+                    log_msg(LOG_WARNING,
                         "Warning: GPG_REQUIRE_SIG and GPG_DISABLE_SIG are both set, will check sigs (stanza source: '%s' #%d)",
                         acc->source, i
                     );
@@ -1230,7 +1230,7 @@ set_acc_defaults(fko_srv_options_t *opts)
             if(! acc->gpg_disable_sig
                     && (acc->gpg_remote_id == NULL && acc->gpg_remote_fpr == NULL))
             {
-                log_msg(LOG_INFO,
+                log_msg(LOG_WARNING,
                     "Warning: Must have either sig ID's or fingerprints to check via GPG_REMOTE_ID or GPG_FINGERPRINT_ID (stanza source: '%s' #%d)",
                     acc->source, i
                 );
@@ -1287,7 +1287,7 @@ acc_data_is_valid(fko_srv_options_t *opts,
         if((acc->encryption_mode == FKO_ENC_MODE_CBC_LEGACY_IV)
                 && (acc->key_len > 16))
         {
-            log_msg(LOG_INFO,
+            log_msg(LOG_WARNING,
                 "Warning: truncating encryption key in legacy mode to 16 bytes for access stanza source: '%s'",
                 acc->source
             );
@@ -1346,7 +1346,7 @@ acc_data_is_valid(fko_srv_options_t *opts,
 
     if(acc->require_source_address == 0)
     {
-        log_msg(LOG_INFO,
+        log_msg(LOG_WARNING,
             "Warning: REQUIRE_SOURCE_ADDRESS not enabled for access stanza source: '%s'",
             acc->source
         );
