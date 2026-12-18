@@ -88,14 +88,18 @@ my_passphrase_cb(
   void *pw, const char *uid_hint, const char *passphrase_info,
   int prev_was_bad, int fd)
 {
+    (void)uid_hint;
+    (void)passphrase_info;
+
     /* We only need to try once as it is fed by the program
      * (for now --DSS).
     */
     if(prev_was_bad)
         return(GPG_ERR_CANCELED);
 
-    if(write(fd, (const char*)pw, strlen((const char*)pw))
-      != strlen((const char*)pw))
+    size_t len = strlen((const char *)pw);
+    ssize_t written = write(fd, pw, len);
+    if(written < 0 || (size_t)written != len)
         return(GPG_ERR_SYSTEM_ERROR); /* Must be a GPG error, but which one? */
 
     if(write(fd, "\n", 1) != 1)

@@ -462,6 +462,7 @@ typedef struct cmd_cycle_list
     char                   *close_cmd;
     time_t                  expire;
     int                     stanza_num;
+    int                     close_failed; /* unresolved; no automatic retry */
     struct cmd_cycle_list  *next;
 } cmd_cycle_list_t;
 
@@ -533,6 +534,19 @@ typedef struct cmd_cycle_list
       NUM_FWKNOP_ACCESS_TYPES  /* Leave this entry last */
   };
 
+  enum expiry_status {
+      EXPIRY_COMPLETE = 0,
+      EXPIRY_BATCH_PENDING,
+      EXPIRY_NO_MEMORY,
+      EXPIRY_LIST_UNAVAILABLE,
+      EXPIRY_INVALID_LIST,
+      EXPIRY_SPEC_TOO_LONG,
+      EXPIRY_INVALID_RULE,
+      EXPIRY_DUPLICATE,
+      EXPIRY_STILL_PRESENT,
+      EXPIRY_INVALID_ARGS
+  };
+
   /* Structure to define an fwknop firewall chain configuration.
   */
   struct fw_chain {
@@ -545,6 +559,8 @@ typedef struct cmd_cycle_list
       char    to_chain[MAX_CHAIN_NAME_LEN];
       int     rule_pos;
       int     active_rules;
+      enum expiry_status expiry_retry;
+      unsigned char expiry_warning_active;
       time_t  next_expire;
   };
 
@@ -745,6 +761,9 @@ typedef struct fko_srv_options
  * \param exit_status Exit status to return when closing the program
  *
  */
+#if defined(__GNUC__)
+__attribute__((__noreturn__))
+#endif
 void clean_exit(fko_srv_options_t *opts,
         unsigned int fw_cleanup_flag, unsigned int exit_status);
 

@@ -1,0 +1,26 @@
+id	scope	requirement	evidence_status	workstreams
+R01	All active formatting sites	Reject incomplete or failed formatting before dispatch; check each intermediate result	DESIGN_ONLY	M04;M06;M07;M08
+R02	Existence and search	Distinguish confirmed presence, confirmed absence and operation failure; do not infer existence from ambiguous status	DESIGN_ONLY	M05;M06
+R03	Capability probes	Confirm probe setup and verification; cleanup only confirmed owned test state; report failures	DESIGN_ONLY	M06
+R04	Chain and jump initialization	Do not declare readiness unless required operations are confirmed; propagate failure	DESIGN_ONLY	M06
+R05	Diagnostic listing	Report incomplete or failed listing explicitly; do not claim a complete listing	DESIGN_ONLY	M05;M07
+R06	Lifecycle cleanup	Keep failure visible through cleanup and initialization; preserve independently confirmed state	DESIGN_ONLY	M05;M07
+R07	Rule construction and request handling	Reject incomplete intermediate data; propagate failure across helper boundaries; define partial-operation policy	DESIGN_ONLY	M08
+R08	Expiry processing	Update counters and scheduling only on confirmed outcomes; keep unresolved cleanup eligible for reconciliation	DESIGN_ONLY	M07
+R09	DC01 and DC02	Validate destination capacity before copying; reject invalid lengths; keep numeric and capacity contracts separate	DESIGN_ONLY	M02;M03
+R10	Alternative profile	Separate build and regression qualification for NFQUEUE and shell	DEFERRED_PROFILE	M12
+CR01	Input and formatting	Preserve complete accepted input or reject before downstream processing; check formatting results	DESIGN_ONLY	M04;M09;M10
+CR02	Message setters	Reject invalid command and access messages; propagate setter errors; retain protocol limits	DESIGN_ONLY	M09
+CR03	NAT composition	Verify physical capacity and intended prefix semantics before appending	DESIGN_ONLY	M09
+CR04	NAT port and numeric conversion	Validate complete numeric fields before narrowing; propagate random port failures; preserve intentional prefix behavior separately	DESIGN_ONLY	M02;M09
+CR05	SPA finalization	Propagate encoding encryption HMAC and getter errors; no transport on failure	DESIGN_ONLY	M09
+CR06	HTTP framing	Validate entire direct and proxy request before transport; preserve protocol compatibility	DESIGN_ONLY	M10
+CR07	Proxy parsing	Validate source span and authority; preserve intended destination; handle parsing failures without partial success	DESIGN_ONLY	M10
+CR08	Stream I/O	Use isolated mock I/O to distinguish complete writes incomplete writes and failures; bound completion; no delivery claims	DESIGN_ONLY	M11
+CR09	Datagram and raw I/O	Require complete datagram result or failure; separately qualify raw profile	DESIGN_ONLY	M11
+CR10	Result reporting	Distinguish intentional no-send mode from successful full local transmission and error; no remote confirmation claim	DESIGN_ONLY	M11
+PR01	Staging	Keep DESTDIR; no host install or libtool finish on host; preserve install order and files.	DESIGN_ONLY	M12
+PR02	ELF and ABI	Preserve SONAME libfko.so.3, 69 exported symbols, needed libraries, loader paths, hardening and GLIBC requirements; compare artifacts.	DESIGN_ONLY	M12
+PR03	Package layout	Check symlink targets, static archive contents, no unexpected .la payload, isolated shared/static linking and Bionic install.	DESIGN_ONLY	M12
+PR04	Substitution	Remove only unused shlibs:Depends from libfko3-dev stanza; verify warning absent and exact runtime dependency preserved.	DESIGN_ONLY	M01
+PR05	Package regression	Compare binary package controls and dependency resolution; preserve runtime shlibs and misc dependencies; fresh Bionic build and isolated upgrade checks.	DESIGN_ONLY	M01;M12

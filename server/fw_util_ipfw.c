@@ -36,6 +36,7 @@
 #include "log_msg.h"
 #include "extcmd.h"
 #include "access.h"
+#include <limits.h>
 
 static struct fw_config fwc;
 static char   cmd_buf[CMD_BUFSIZE];
@@ -378,7 +379,7 @@ fw_initialize(const fko_srv_options_t * const opts)
 
         if(isdigit(*ndx))
         {
-            curr_rule = strtol_wrapper(ndx, 0, -1, NO_EXIT_UPON_ERR, &is_err);
+            curr_rule = strtol_prefix_wrapper(ndx, 0, USHRT_MAX, " \t\r\n", &is_err);
 
             if(is_err == FKO_SUCCESS)
             {
@@ -740,7 +741,7 @@ check_firewall_rules(const fko_srv_options_t * const opts,
 
             strlcpy(rule_num_str, rn_start, (rn_end - rn_start)+1);
 
-            curr_rule = strtol_wrapper(rule_num_str, 0, -1, NO_EXIT_UPON_ERR, &is_err);
+            curr_rule = strtol_wrapper(rule_num_str, 0, USHRT_MAX, NO_EXIT_UPON_ERR, &is_err);
 
             if(is_err == FKO_SUCCESS)
             {
@@ -886,7 +887,7 @@ ipfw_purge_expired_rules(const fko_srv_options_t *opts)
             */
             if(isdigit(*ndx))
             {
-                curr_rule = strtol_wrapper(ndx, 0, -1, NO_EXIT_UPON_ERR, &is_err);
+                curr_rule = strtol_prefix_wrapper(ndx, 0, USHRT_MAX, " \t\r\n", &is_err);
 
                 if(is_err == FKO_SUCCESS)
                 {

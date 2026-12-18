@@ -1,0 +1,55 @@
+id	area	precondition_or_stimulus	expected_status	required_post_state	canonical_route
+MO-01	constructor	owner slot NULL; valid bounded envelope; all allocations succeed	OK	publish one complete owner; used counts zero; prior retained	API-36 FI01
+MO-02	constructor	owner slot already live	INVALID	owner unchanged; zero alloc/free	API-36
+MO-03	constructor	NULL out	INVALID	no publication or allocation	API-36
+MO-04	constructor	fail each allocation ordinal before publication	NOMEM	out NULL; free exactly constructed objects; restore quota	API-34 API-36 FI01
+MO-05	allocation	count times element size exceeds SIZE_MAX	OVERFLOW	no allocation; layout zero	API-34 CAD-02
+MO-06	allocation	component sum overflows SIZE_MAX	OVERFLOW	no allocation; layout zero	API-34 CAD-02
+MO-07	allocation	one object exceeds PTRDIFF_MAX	LIMIT	no allocation; layout zero	API-34
+MO-08	allocation	requested total exactly equals cap	OK	exact checked total; no rounding claim	API-34
+MO-09	allocation	requested total exceeds cap by 1	LIMIT	no allocation; layout zero	API-34
+MO-10	allocation	diagnostic capacity zero	OK	no diagnostic array allocation; fixed core present	API-16 API-38
+MO-11	allocation	insufficient runtime reservation credit	LIMIT	no launch; existing owners and credits intact	API-34 AR-13
+MO-12	config	candidate deep-copy allocation fails	NOMEM	active config and pins unchanged	API-17 API-19
+MO-13	request	normalized request copy then source overwritten or disposed	OK	owned bytes unchanged; no secret fields	API-21 API-22 API-23 API-24
+MO-14	pin	valid object and free ticket slot	OK	one unique ticket; exact count plus 1	API-25 API-26
+MO-15	pin	pin table full	LIMIT	no ticket; existing pins unchanged	API-25
+MO-16	pin	ticket serial exhaustion	OVERFLOW	no wrap/reuse; existing pins unchanged	CAD-02 API-25
+MO-17	pin	wrong pool incarnation or retired/reused object identity	STALE	no dereference; no ticket	API-27
+MO-18	pin	valid ticket released then copied token released again	STALE	count decremented exactly once; second token unchanged	API-27 API-37
+MO-19	pin	retired immutable object with existing live pin	OK	view bytes retained; no implicit current applicability	API-18 API-26
+MO-20	pin	retired object without owner eligibility for new pin	BUSY	no new pin; old pins unaffected	API-18
+MO-21	pin	retirement/rebuild while pinned	OK	new identity; old arena not moved; existing view lifetime retained	API-26 API-27
+MO-22	view	offset equals extent; length zero	OK	NULL data and zero length	API-25
+MO-23	view	offset exceeds extent or length exceeds extent-offset	INVALID	output empty; no pointer arithmetic outside object	API-25 API-28
+MO-24	view	released ticket or foreign pool	STALE	output empty; no access	API-27
+MO-25	dispose	NULL owner slot content	OK	no free, no other effect	API-37 API-45
+MO-26	dispose	live untransferred outcome	BUSY	owner unchanged; obligation/child/fence unchanged	API-30 API-45
+MO-27	dispose	unadmitted draft or settled/transferred outcome	OK	sole owner NULL; matched free; no mutation or closure	API-37 API-45
+MO-28	outcome	required capacity 1; first significant event stored	OK	primary and inline fact retained; required_used=1; cursor=1	API-15 API-38
+MO-29	outcome	required capacity 0 fault fixture; first valid significant event	LIMIT	primary EVENT preserved; cursor advances; required_loss/order_lost; dropped=1; unresolved	API-16 API-38
+MO-30	outcome	full required array; later preservation violation	LIMIT	primary unchanged; ever_preservation_violation=true; required loss; no eviction	API-16 API-38
+MO-31	outcome	full required array; valid neutral required proof; no prior/primary	LIMIT	ORDER_UNAVAILABLE; loss latched; cursor advances; unresolved	API-16 API-38
+MO-32	outcome	full required array; prior code 7	LIMIT	PRIMARY_PRIOR code 7 unchanged; unresolved	API-15 API-38
+MO-33	outcome	diagnostic capacity 0; proven optional neutral event	LIMIT	cursor advances; diagnostic omitted; no required loss; no primary	API-16 API-38
+MO-34	outcome	optional class with anomaly or known failure flag	CONTRADICTION	no cursor advance; order lost; no untrusted facts folded	API-16 API-38
+MO-35	outcome	foreign key or duplicate/gap	MISMATCH or ORDER_LOST	no cursor advance; prior/primary preserved; loss latched	API-15 API-38
+MO-36	outcome	admit another event after order lost	ORDER_LOST	no new trusted fold or primary replacement	API-15 API-38
+MO-37	outcome	retain independently validated later required fact after order lost; sequence=0; room	OK	UNORDERED tag; historical flag retained; cursor unchanged	API-16 API-38
+MO-38	outcome	retain independently validated later required fact after order lost; sequence=0; full	LIMIT	historical flag retained; required dropped increments; no eviction	API-16 API-38
+MO-39	outcome	unordered retention with invalid correlation	MISMATCH	no facts folded; no cursor change	API-15 API-38
+MO-40	counter	increment UINT64_MAX-1	OK	value MAX; saturated=false	API-38 CAD-02
+MO-41	counter	increment UINT64_MAX then repeat	OK	value MAX; saturated=true; never wrap	API-38 CAD-02
+MO-42	classification	all current goals satisfied; required evidence lost	INCOMPLETE_UNRESOLVED	prior/primary and known violation retained	I03 I04 API-16
+MO-43	classification	all current goals satisfied; only optional diagnostic omitted	COMPLETE_CLEAN eligible	no required loss; omission visible; all other I03 conditions still required	I03 API-38
+MO-44	classification	historical known violation; new applicable current proof	GOAL_VERIFIED_WITH_ANOMALY eligible	history retained; no automatic current false; no old outcome rewrite	I19 I20 I03
+MO-45	reserve	postlaunch required representation fails	LIMIT or NOMEM	preserve prior intent/attempt; escalation requested; no fence release	API-35 AR-13 LC-11
+MO-46	reserve	unknown footprint or scope fallback exhausted	FENCED at owner boundary	global admission fence; if fallback fails stop admission/escalate	AR-13 LC-11
+MO-47	lifetime	plan destroyed while attempt outstanding	OK	registry identity/fence/obligation retained	API-30 API-33
+MO-48	lifetime	retired generation pins zero but durable authority context absent	BUSY	generation retained; no automatic free	API-18 API-20
+MO-49	fd	close reports error on previously owned numeric fd	owner diagnosis	no blind retry; no clean inference	API-49
+MO-50	observation	read-at index equals used count	INVALID	clear output; no array access	API-25 API-38
+MO-51	observation	read-at valid unordered index	OK	copy tag and fact; no trusted order claim	API-38
+MO-52	reserve	no free request-specific fixed core	LIMIT	refuse new request; do not overwrite existing primary or emergency latch	API-34 API-38 AR-13
+MO-53	pin	acquire with already nonempty output ticket	INVALID	old ticket preserved; no acquisition or lost pin	API-25 API-37
+MO-54	outcome	unordered retention with nonzero sequence or no order-loss state	CONTRADICTION	no fabricated order or new primary; no facts folded	I04 API-38

@@ -34,279 +34,88 @@
 #include "cmd_cycle.h"
 #include "access.h"
 
-static char cmd_buf[CMD_CYCLE_BUFSIZE];
+#include <inttypes.h>
+
 static char err_buf[CMD_CYCLE_BUFSIZE];
+static int pid_status;
 
-static void
-zero_cmd_buffers(void)
+enum build_status { BUILD_FAILED, BUILD_OK, BUILD_TOO_LONG };
+
+static enum build_status
+build_cmd(char out[CMD_CYCLE_BUFSIZE], spa_data_t *spadat,
+        const char *template, unsigned int timeout)
 {
-    memset(cmd_buf, 0x0, CMD_CYCLE_BUFSIZE);
-    memset(err_buf, 0x0, CMD_CYCLE_BUFSIZE);
-    return;
-}
-
-static int pid_status = 0;
-
-static int
-is_var(const char * const var, const char * const cmd_str)
-{
-    int i;
-    for(i=0; i < strlen(var); i++)
-    {
-        if(cmd_str[i] != var[i])
-            return 0;
-    }
-    return 1;
-}
-
-static int
-build_cmd(spa_data_t *spadat, const char * const cmd_cycle_str, int timer)
-{
-    char             port_str[MAX_PORT_STR_LEN+1]   = {0};
-    char             proto_str[MAX_PROTO_STR_LEN+1] = {0};
-    char             timestamp_str[20] = {0};
-    char             client_timeout_str[10] = {0};
-    acc_port_list_t *port_list = NULL;
-    int              i=0, buf_idx=0;
+    char port[32], proto[32], timestamp[32], duration[32];
+    acc_port_list_t *ports = NULL;
+    size_t used = 0;
+    enum build_status status = BUILD_FAILED;
 
 #if HAVE_LIBFIU
-    fiu_return_on("cmd_cycle_build_err", 0);
+    fiu_return_on("cmd_cycle_build_err", BUILD_FAILED);
 #endif
+    if(expand_acc_port_list(&ports, spadat->spa_message_remain) != 1 || !ports)
+        goto done;
 
-    if(expand_acc_port_list(&port_list, spadat->spa_message_remain) != 1)
-    {
-        free_acc_port_list(port_list);
-        return 0;
-    }
-
-    /* We only look at the first port/proto combination for command
-     * open/close cycles even if the SPA message had multiple ports
-     * and protocols set.
-    */
-    snprintf(port_str, MAX_PORT_STR_LEN+1, "%d", port_list->port);
-    snprintf(proto_str, MAX_PROTO_STR_LEN+1, "%d", port_list->proto);
-
-    zero_cmd_buffers();
-
-    /* Look for the following variables for substitution:
-     * IP, SRC, PKT_SRC, DST, PORT, and PROTO
-    */
-    for(i=0; i < strnlen(cmd_cycle_str, CMD_CYCLE_BUFSIZE); i++)
-    {
-        if(cmd_cycle_str[i] == '$')
-        {
-            /* Found the start of a variable, now validate it and
-             * swap in the IP/port/proto.
-            */
-            if(is_var("IP", (cmd_cycle_str+i+1)))
-            {
-                strlcat(cmd_buf, spadat->use_src_ip,
-                        CMD_CYCLE_BUFSIZE);
-                i += strlen("IP");
-                buf_idx += strlen(spadat->use_src_ip);
+    /* Only the first port/protocol pair is used for command cycles. */
+    snprintf(port, sizeof(port), "%d", ports->port);
+    snprintf(proto, sizeof(proto), "%d", ports->proto);
+    snprintf(duration, sizeof(duration), "%u", timeout);
+    const struct { const char *name, *value; } vars[] = {
+        {"IP", spadat->use_src_ip}, {"SRC", spadat->use_src_ip},
+        {"PKT_SRC", spadat->pkt_source_ip}, {"DST", spadat->pkt_destination_ip},
+        {"PORT", port}, {"PROTO", proto}, {"CLIENT_TIMEOUT", duration}
+    };
+    while (*template) {
+        const char *part = template++;
+        size_t len = 1;
+        if (*part == '$') {
+            /* Historically an unrecognised '$' is skipped. */
+            len = 0;
+            if (strncmp(template, "TIMEOUT", 7) == 0) {
+                intmax_t start = (intmax_t)spadat->timestamp;
+                if (start > INTMAX_MAX - timeout) goto done;
+                snprintf(timestamp, sizeof(timestamp), "%" PRIdMAX, start + timeout);
+                part = timestamp;
+                len = strlen(part);
+                template += 7;
+            } else {
+                for (size_t i = 0; i < sizeof(vars)/sizeof(vars[0]); ++i) {
+                    size_t n = strlen(vars[i].name);
+                    if (strncmp(template, vars[i].name, n) == 0) {
+                        part = vars[i].value;
+                        len = strlen(part);
+                        template += n;
+                        break;
+                    }
+                }
             }
-            /* SRC is a synonym for IP
-            */
-            else if(is_var("SRC", (cmd_cycle_str+i+1)))
-            {
-                strlcat(cmd_buf, spadat->use_src_ip,
-                        CMD_CYCLE_BUFSIZE);
-                i += strlen("SRC");
-                buf_idx += strlen(spadat->use_src_ip);
-            }
-            /* Special case for the SPA packet source IP in
-             * the IP header (i.e. not from the decrypted SPA
-             * payload) if the user really wants this.
-            */
-            else if(is_var("PKT_SRC", (cmd_cycle_str+i+1)))
-            {
-                strlcat(cmd_buf, spadat->pkt_source_ip,
-                        CMD_CYCLE_BUFSIZE);
-                i += strlen("PKT_SRC");
-                buf_idx += strlen(spadat->pkt_source_ip);
-            }
-            else if(is_var("DST", (cmd_cycle_str+i+1)))
-            {
-                strlcat(cmd_buf, spadat->pkt_destination_ip,
-                        CMD_CYCLE_BUFSIZE);
-                i += strlen("DST");
-                buf_idx += strlen(spadat->pkt_destination_ip);
-            }
-            else if (is_var("PORT", (cmd_cycle_str+i+1)))
-            {
-                strlcat(cmd_buf, port_str, CMD_CYCLE_BUFSIZE);
-                i += strlen("PORT");
-                buf_idx += strlen(port_str);
-            }
-            else if (is_var("PROTO", (cmd_cycle_str+i+1)))
-            {
-                strlcat(cmd_buf, proto_str, CMD_CYCLE_BUFSIZE);
-                i += strlen("PROTO");
-                buf_idx += strlen(proto_str);
-            }
-            else if (is_var("TIMEOUT", (cmd_cycle_str+i+1)))
-            {
-                snprintf(timestamp_str, sizeof(timestamp_str), "%lli",
-                        (long long)spadat->timestamp +
-                        (spadat->client_timeout == 0 ? timer :
-                        spadat->client_timeout));
-                strlcat(cmd_buf, timestamp_str, CMD_CYCLE_BUFSIZE);
-                i += strlen("TIMEOUT");
-                buf_idx += strlen(timestamp_str);
-            }
-            else if (is_var("CLIENT_TIMEOUT", (cmd_cycle_str+i+1)))
-            {
-                snprintf(client_timeout_str, sizeof(client_timeout_str), "%u",
-                         spadat->client_timeout == 0 ? timer :
-                         spadat->client_timeout);
-                strlcat(cmd_buf, client_timeout_str, CMD_CYCLE_BUFSIZE);
-                i += strlen("CLIENT_TIMEOUT");
-                buf_idx += strlen(client_timeout_str);
-            }
-            continue;
         }
-        if(cmd_cycle_str[i] != '\0')
-            cmd_buf[buf_idx++] = cmd_cycle_str[i];
-        if(buf_idx == CMD_CYCLE_BUFSIZE)
-        {
-            free_acc_port_list(port_list);
-            return 0;
+        if (len >= CMD_CYCLE_BUFSIZE - used) {
+            status = BUILD_TOO_LONG;
+            goto done;
         }
+        memcpy(out + used, part, len);
+        used += len;
     }
-
-    free_acc_port_list(port_list);
-    return 1;
+    out[used] = '\0';
+    status = BUILD_OK;
+done:
+    free_acc_port_list(ports);
+    return status;
 }
 
 static int
-cmd_open(fko_srv_options_t *opts, acc_stanza_t *acc,
-        spa_data_t *spadat, const int stanza_num)
+build_cycle_command(char out[CMD_CYCLE_BUFSIZE], spa_data_t *spa,
+        const char *template, unsigned int timeout, const char *name, int stanza)
 {
-    /* CMD_CYCLE_OPEN: Build the open command by taking care of variable
-     * substitutions if necessary.
-    */
-    if(build_cmd(spadat, acc->cmd_cycle_open, acc->cmd_cycle_timer))
-    {
-        log_msg(LOG_INFO, "[%s] (stanza #%d) Running CMD_CYCLE_OPEN command: %s",
-                spadat->pkt_source_ip, stanza_num, cmd_buf);
-
-        /* Run the open command
-        */
-        run_extcmd(cmd_buf, err_buf, CMD_CYCLE_BUFSIZE,
-                WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    }
-    else
-    {
-        log_msg(LOG_ERR,
-            "[%s] (stanza #%d) Could not build CMD_CYCLE_OPEN command.",
-            spadat->pkt_source_ip, stanza_num
-        );
-        return 0;
-    }
-    return 1;
-}
-
-static int
-add_cmd_close(fko_srv_options_t *opts, acc_stanza_t *acc,
-        spa_data_t *spadat, const int stanza_num)
-{
-    cmd_cycle_list_t   *last_clist=NULL, *new_clist=NULL, *tmp_clist=NULL;
-    time_t              now;
-    int                 cmd_close_len = 0;
-
-    /* CMD_CYCLE_CLOSE: Build the close command, but don't execute it until
-     * the expiration timer has passed.
-    */
-    if(build_cmd(spadat, acc->cmd_cycle_close, acc->cmd_cycle_timer))
-    {
-        /* Now the corresponding close command is now in cmd_buf
-         * for later execution when the timer expires.
-        */
-        cmd_close_len = strnlen(cmd_buf, CMD_CYCLE_BUFSIZE-1)+1;
-        log_msg(LOG_INFO,
-                "[%s] (stanza #%d) Running CMD_CYCLE_CLOSE command in %d seconds: %s",
-                spadat->pkt_source_ip, stanza_num,
-                (spadat->client_timeout == 0 ? acc->cmd_cycle_timer :
-                spadat->client_timeout), cmd_buf);
-    }
-    else
-    {
-        log_msg(LOG_ERR,
-            "[%s] (stanza #%d) Could not build CMD_CYCLE_CLOSE command.",
-            spadat->pkt_source_ip, stanza_num
-        );
-        return 0;
-    }
-
-    /* Add the corresponding close command - to be executed after the
-     * designated timer has expired.
-    */
-    if((new_clist = calloc(1, sizeof(cmd_cycle_list_t))) == NULL)
-    {
-        log_msg(LOG_ERR,
-            "[*] Fatal memory allocation error creating string list entry"
-        );
-        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
-    }
-
-    if(opts->cmd_cycle_list == NULL)
-    {
-        opts->cmd_cycle_list = new_clist;
-    }
-    else
-    {
-        tmp_clist = opts->cmd_cycle_list;
-
-        do {
-            last_clist = tmp_clist;
-        } while((tmp_clist = tmp_clist->next));
-
-        last_clist->next = new_clist;
-    }
-
-    /* Set the source IP
-    */
-    strlcpy(new_clist->src_ip, spadat->use_src_ip,
-            sizeof(new_clist->src_ip));
-
-    /* Set the expiration timer
-    */
-    time(&now);
-    new_clist->expire = now + (spadat->client_timeout == 0 ?
-            acc->cmd_cycle_timer : spadat->client_timeout);
-
-    /* Set the close command
-    */
-    if((new_clist->close_cmd = calloc(1, cmd_close_len)) == NULL)
-    {
-        log_msg(LOG_ERR,
-            "[*] Fatal memory allocation error creating command close string"
-        );
-        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
-    }
-    strlcpy(new_clist->close_cmd, cmd_buf, cmd_close_len);
-
-    /* Set the access.conf stanza number
-    */
-    new_clist->stanza_num = stanza_num;
-
-    return 1;
-}
-
-/* This is the main driver for open/close command cycles
-*/
-int
-cmd_cycle_open(fko_srv_options_t *opts, acc_stanza_t *acc,
-        spa_data_t *spadat, const int stanza_num, int *res)
-{
-    if(! cmd_open(opts, acc, spadat, stanza_num))
-        return 0;
-
-    if(acc->cmd_cycle_do_close)
-        if(! add_cmd_close(opts, acc, spadat, stanza_num))
-            return 0;
-
-     return 1;
+    enum build_status status = build_cmd(out, spa, template, timeout);
+    if (status == BUILD_TOO_LONG)
+        log_msg(LOG_ERR, "[%s] (stanza #%d) Expanded %s exceeds %u bytes; OPEN not run",
+                spa->pkt_source_ip, stanza, name, (unsigned int)(CMD_CYCLE_BUFSIZE - 1));
+    else if (status == BUILD_FAILED)
+        log_msg(LOG_ERR, "[%s] (stanza #%d) Could not build %s command; OPEN not run",
+                spa->pkt_source_ip, stanza, name);
+    return status == BUILD_OK;
 }
 
 static void
@@ -321,62 +130,107 @@ free_cycle_list_node(cmd_cycle_list_t *list_node)
     return;
 }
 
+/* Keep a fallback deadline ready before running OPEN. Normally the timer
+ * starts after OPEN returns, as in the original command-cycle behavior. */
+static int
+close_deadline(unsigned int timeout, time_t *deadline)
+{
+    time_t now = time(NULL);
+    if (now == (time_t)-1 || (uintmax_t)now > INTMAX_MAX - (uintmax_t)timeout)
+        return 0;
+    intmax_t end = (intmax_t)now + timeout;
+    if ((intmax_t)(time_t)end != end) return 0;
+    *deadline = (time_t)end;
+    return 1;
+}
+
+int
+cmd_cycle_open(fko_srv_options_t *opts, acc_stanza_t *acc,
+        spa_data_t *spadat, const int stanza_num, int *res)
+{
+    char open_cmd[CMD_CYCLE_BUFSIZE], close_cmd[CMD_CYCLE_BUFSIZE];
+    unsigned int timeout = spadat->client_timeout ? spadat->client_timeout :
+        (unsigned int)acc->cmd_cycle_timer;
+    cmd_cycle_list_t *pending = NULL;
+    (void)res;
+
+    if (!build_cycle_command(open_cmd, spadat, acc->cmd_cycle_open, timeout,
+                "CMD_CYCLE_OPEN", stanza_num))
+        return 0;
+    if (acc->cmd_cycle_do_close) {
+        if (!build_cycle_command(close_cmd, spadat, acc->cmd_cycle_close, timeout,
+                    "CMD_CYCLE_CLOSE", stanza_num))
+            return 0;
+        if (!(pending = calloc(1, sizeof(*pending))) ||
+                !(pending->close_cmd = strdup(close_cmd)) ||
+                !close_deadline(timeout, &pending->expire)) {
+            free_cycle_list_node(pending);
+            log_msg(LOG_ERR, "[%s] (stanza #%d) Could not prepare CMD_CYCLE_CLOSE; OPEN not run",
+                    spadat->pkt_source_ip, stanza_num);
+            return 0;
+        }
+        strlcpy(pending->src_ip, spadat->use_src_ip, sizeof(pending->src_ip));
+        pending->stanza_num = stanza_num;
+    }
+
+    log_msg(LOG_INFO, "[%s] (stanza #%d) Running CMD_CYCLE_OPEN command: %s",
+            spadat->pkt_source_ip, stanza_num, open_cmd);
+    memset(err_buf, 0, sizeof(err_buf));
+    int status = run_extcmd(open_cmd, err_buf, sizeof(err_buf), WANT_STDERR,
+            NO_TIMEOUT, &pid_status, opts);
+    if (!EXTCMD_NOERROR(status, pid_status)) {
+        free_cycle_list_node(pending);
+        log_msg(LOG_ERR, "CMD_CYCLE_OPEN outcome not confirmed; side effects may remain");
+        return -1;
+    }
+    if (pending) {
+        if (!close_deadline(timeout, &pending->expire))
+            log_msg(LOG_WARNING, "Using CMD_CYCLE_CLOSE deadline recorded before OPEN");
+        cmd_cycle_list_t **tail = &opts->cmd_cycle_list;
+        while (*tail) tail = &(*tail)->next;
+        *tail = pending;
+        log_msg(LOG_INFO, "[%s] (stanza #%d) Scheduled CMD_CYCLE_CLOSE command: %s",
+                spadat->pkt_source_ip, stanza_num, pending->close_cmd);
+    }
+    return 1;
+}
+
 /* Run all close commands based on the expiration timer
 */
 void
 cmd_cycle_close(fko_srv_options_t *opts)
 {
-    cmd_cycle_list_t   *curr=NULL, *prev=NULL;
-    int                 do_delete=1;
-    time_t              now;
+    cmd_cycle_list_t **link = &opts->cmd_cycle_list, *curr;
+    time_t now;
+    int res;
 
     time(&now);
-
-    if(opts->cmd_cycle_list == NULL)
+    while((curr = *link) != NULL)
     {
-        return; /* No active command cycles */
-    }
-    else
-    {
-        while(do_delete)
+        if(curr->close_failed || curr->expire > now)
         {
-            do_delete = 0;
-
-            /* Keep going through the command list for as long as
-             * there are commands to be executed (and expired).
-            */
-            for(curr = opts->cmd_cycle_list;
-                    curr != NULL;
-                    prev = curr, curr=curr->next)
-            {
-                if(curr->expire <= now)
-                {
-                    log_msg(LOG_INFO,
-                            "[%s] (stanza #%d) Timer expired, running CMD_CYCLE_CLOSE command: %s",
-                            curr->src_ip, curr->stanza_num,
-                            curr->close_cmd);
-
-                    zero_cmd_buffers();
-
-                    /* Run the close command
-                    */
-                    run_extcmd(curr->close_cmd, err_buf, CMD_CYCLE_BUFSIZE,
-                            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-
-                    if(prev == NULL)
-                        opts->cmd_cycle_list = curr->next;
-                    else
-                        prev->next = curr->next;
-
-                    free_cycle_list_node(curr);
-                    do_delete = 1;
-                    break;
-                }
-            }
+            link = &curr->next;
+            continue;
         }
+        log_msg(LOG_INFO,
+                "[%s] (stanza #%d) Timer expired, running CMD_CYCLE_CLOSE command: %s",
+                curr->src_ip, curr->stanza_num, curr->close_cmd);
+        memset(err_buf, 0, sizeof(err_buf));
+        res = run_extcmd(curr->close_cmd, err_buf, CMD_CYCLE_BUFSIZE,
+                WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+        if(!EXTCMD_IS_SUCCESS(res))
+        {
+            /* An arbitrary command may already have side effects. Keep the
+             * unresolved node until shutdown; do not retry it automatically. */
+            curr->close_failed = 1;
+            log_msg(LOG_ERR, "[%s] (stanza #%d) CMD_CYCLE_CLOSE unresolved: result=%d, wait status=%d; manual reconciliation required",
+                    curr->src_ip, curr->stanza_num, res, pid_status);
+            link = &curr->next;
+            continue;
+        }
+        *link = curr->next;
+        free_cycle_list_node(curr);
     }
-
-    return;
 }
 
 void

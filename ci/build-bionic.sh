@@ -9,8 +9,8 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.0.2"
-readonly PACKAGE_VERSION="2.6.11-0+local.bionic3"
+readonly SCRIPT_VERSION="1.3.0"
+readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
 readonly WORK_ROOT="/work"
@@ -53,6 +53,9 @@ fail() {
 [[ "${SOURCE_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] ||
     fail "Missing or invalid SOURCE_COMMIT"
 
+[[ "${BUILD_NUMBER:-}" =~ ^[0-9]+$ ]] ||
+    fail "Missing or invalid BUILD_NUMBER"
+
 [[ "${SOURCE_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] ||
     fail "Missing or invalid SOURCE_SHA256"
 
@@ -76,6 +79,175 @@ collect_diagnostics() {
             cp "$BUILD_ROOT/source/$file" "$OUT/$file" || true
         fi
     done
+}
+
+# Set a provisional failure before a command so errexit preserves partial results.
+record() {
+    printf '%s\n' "$2" > "$OUT/$1.status"
+}
+
+annotate_automake() {
+    # Keep the Automake table intact. Only annotate a completed zero-test block.
+    sed -u '/^# TOTAL:[[:space:]]*0[[:space:]]*$/,/^=\+$/ {
+        /^=\+$/a\[INFO] Automake testsuite: 0 (package build). Server and CUnit tests run separately when enabled (cunit.log).
+    }'
+}
+
+check_info() {
+    local fresh="$BUILD_ROOT/info-check" file
+    local packaged="$BUILD_ROOT/info-package"
+    mkdir "$fresh"
+    cp doc/*.texi "$fresh/"
+    cp doc/version.texi "$OUT/version.texi"
+    # version.texi is generated, not tracked. Retain the actual input and diff.
+    diff -u /dev/null doc/version.texi > "$OUT/version.texi.diff" || test "$?" -eq 1
+    cat "$OUT/version.texi.diff"
+    (cd "$fresh" && makeinfo -I . -o libfko.info libfko.texi)
+    test -s "$fresh/libfko.info"
+    for file in "$fresh"/libfko.info* doc/libfko.info*; do
+        cmp "$fresh/${file##*/}" "doc/${file##*/}"
+    done
+    dpkg-deb -x "$OUT/libfko3-dev_${PACKAGE_VERSION}_amd64.deb" "$packaged"
+    file="$packaged/usr/share/info/libfko.info"
+    if [[ -f "$file.gz" ]]; then
+        gzip -dc "$file.gz" | cmp - "$fresh/libfko.info"
+    else
+        cmp "$file" "$fresh/libfko.info"
+    fi
+    printf '[PASS] Built and packaged libfko.info match fresh makeinfo output.\n'
+}
+
+# Compare both the shipped exceptions and the actual O: tags independently.
+# The preceding package policy check pins the payload paths of all five debs.
+check_lintian() {
+    local deb pkg log rc e w i o state overall=PASS expected applied
+    local total_e=0 total_w=0 total_i=0 total_o=0
+    local work="$BUILD_ROOT/lintian"
+    local -a packages=("$OUT"/*.deb)
+    [[ ${#packages[@]} == 5 ]] || fail "Lintian expects five binary packages"
+    mkdir "$work"
+    : > "$work/none"
+    cat > "$work/approved" <<'POLICY'
+non-standard-file-perm etc/fwknop/access.conf 0600 != 0644
+non-standard-file-perm etc/fwknop/fwknopd.conf 0600 != 0644
+POLICY
+    printf '\n--- LINTIAN ---\n'
+    lintian --version
+    for deb in "${packages[@]}"; do
+        pkg=${deb##*/}
+        pkg=${pkg%%_*}
+        log="$OUT/lintian-${deb##*/}.log"
+        rc=0
+        # Quiet suppresses override comments, not tags. Never trust a count alone.
+        lintian --quiet -I --color never --show-overrides --no-tag-display-limit \
+            "$deb" > "$log" 2>&1 || rc=$?
+        read -r e w i o < <(awk '
+            /^E:/ {e++} /^W:/ {w++} /^I:/ {i++} /^O:/ {o++}
+            END {print e+0,w+0,i+0,o+0}' "$log")
+        total_e=$((total_e + e))
+        total_w=$((total_w + w))
+        total_i=$((total_i + i))
+        total_o=$((total_o + o))
+        state=PASS
+        expected="$work/none"
+        if [[ $pkg == fwknop-server ]]; then
+            expected="$work/approved"
+            # Bionic mawk lacks POSIX bracket classes. Inspect the first field
+            # for a comment marker and keep each declaration intact for diff.
+            dpkg-deb --fsys-tarfile "$deb" |
+                tar -xOf - ./usr/share/lintian/overrides/fwknop-server |
+                awk 'NF && $1 !~ /^#/' | sort > "$work/shipped"
+            if ! diff -u "$expected" "$work/shipped"; then
+                printf '[FAIL] Unexpected packaged Lintian policy\n'
+                state=FAIL
+            fi
+        fi
+        sed "s/^/O: $pkg: /" "$expected" > "$work/expected"
+        applied="$work/$pkg.applied"
+        awk '/^O:/' "$log" | sort > "$applied"
+        if ! diff -u "$work/expected" "$applied"; then
+            printf '[FAIL] Override mismatch for %s\n' "$pkg"
+            state=FAIL
+        fi
+        if (( rc || e )) || [[ $state == FAIL ]]; then
+            state=FAIL
+            overall=FAIL
+        elif (( w )) || grep -qvE "^([IO]: $pkg: .+|[[:space:]]*)$" "$log"; then
+            state=WARN
+            if [[ $overall == PASS ]]; then overall=WARN; fi
+        fi
+        printf '[%s] %s (E:%s W:%s I:%s O:%s exit:%s)\n' \
+            "$state" "${deb##*/}" "$e" "$w" "$i" "$o" "$rc"
+        if [[ $state != PASS ]]; then cat "$log"; else cat "$applied"; fi
+    done
+    if [[ $overall == PASS ]]; then overall='PASS WITH OVERRIDES'; fi
+    {
+        printf 'Lintian packages checked     %s/5\n' "${#packages[@]}"
+        printf 'Lintian totals               E:%s W:%s I:%s O:%s\n' \
+            "$total_e" "$total_w" "$total_i" "$total_o"
+        cat "$work"/*.applied
+    } > "$OUT/lintian-summary.txt"
+    record lintian "$overall"
+}
+
+test_summary() {
+    local key value label reason='' verdict=READY skipped=0
+    printf '\n=== TEST SUMMARY ===\n'
+    while IFS='|' read -r key label; do
+        value='NOT RUN'
+        if [[ -s "$OUT/$key.status" ]]; then value=$(<"$OUT/$key.status"); fi
+        printf '%-28s %s\n' "$label" "$value"
+        if [[ $key == lintian && $value == 'PASS WITH OVERRIDES' ]]; then
+            continue
+        elif [[ $value == 'NOT RUN' ]]; then
+            skipped=$((skipped+1))
+        elif [[ $value != PASS && $value != 'PASS ('* ]]; then
+            reason="${reason:+$reason, }$label $value"
+        fi
+    done <<'CHECKS'
+packages|Packages and versions
+info|Texinfo freshness
+policy|Package policy and ELF
+sigchld|B4-BE-001 SIGCHLD
+models-c99|Model suite (c99)
+mutants-c99|Synthetic mutants (c99)
+models-c11|Model suite (c11)
+mutants-c11|Synthetic mutants (c11)
+product|Product tests
+sanitized|ASan and UBSan
+expiry-build|Expiry (compile only)
+server-check|Server Automake
+cunit|CUnit (separate)
+wextra|Compiler warning audit
+lintian|Lintian
+CHECKS
+    if [[ -s "$OUT/lintian-summary.txt" ]]; then cat "$OUT/lintian-summary.txt"; fi
+    printf 'Autopkgtest                  NOT RUN (separate from CUnit)\n'
+    printf 'Build exit code              %s\n' "$build_status"
+    if (( skipped )); then reason="${reason:+$reason, }$skipped checks not run"; fi
+    if (( build_status )); then reason="${reason:+$reason, }build failed"; fi
+    if [[ -n $reason ]]; then verdict='NOT READY'; fi
+    printf '=== CI CHECKS: %s ===\n' "$verdict"
+    # This workflow never installs or runs the packages in the acceptance VM.
+    printf '=== RELEASE READINESS: NOT READY (%sinstallation and runtime acceptance pending) ===\n' \
+        "${reason:+$reason, }"
+}
+
+check_models() {
+    local std=$1 log="$OUT/models-$1.log" count
+    local passed
+    printf '\n--- Model suite %s | synthetic mutants must trigger assertions ---\n' "$std"
+    record "models-$std" FAIL
+    record "mutants-$std" INCOMPLETE
+    # Count only validated mutant results. Keep pipefail and the full test log.
+    CSTD="$std" bash lab/check-models.sh 2>&1 | tee "$log"
+    count=$(awk '/^\[EXPECTED\] SIGABRT / && !seen[$NF]++ { n++ } END { print n+0 }' "$log")
+    [[ "$count" == 35 ]] || fail "$std expected 35 distinct assertion rejections, got $count"
+    passed=$(awk '/^PASS .*\.c$/ && !seen[$2]++ { n++ } END { print n+0 }' "$log")
+    [[ $passed == 16 ]] || fail "$std expected 16 model binaries, got $passed"
+    record "models-$std" "PASS ($passed/16 model binaries)"
+    record "mutants-$std" "PASS ($count/35 expected SIGABRT)"
+    printf '[PASS] %s models %s/16 | %s/35 expected SIGABRT events verified\n' "$std" "$passed" "$count"
 }
 
 build_main() {
@@ -166,6 +338,11 @@ build_main() {
 
     printf '[OK] Build dependencies satisfied.\n'
 
+    # Keep build metadata outside the source archive and use it in both package builds.
+    printf '#define FWKNOP_BUILD_SUFFIX " (build #%s commit %s)"\n' \
+        "$BUILD_NUMBER" "${SOURCE_COMMIT:0:12}" > "$BUILD_ROOT/fwknop-build.h"
+    export DEB_CPPFLAGS_MAINT_APPEND="${DEB_CPPFLAGS_MAINT_APPEND:+$DEB_CPPFLAGS_MAINT_APPEND }-include $BUILD_ROOT/fwknop-build.h"
+
     printf '\n--- HARDENING FLAGS ---\n'
 
     DEB_BUILD_MAINT_OPTIONS=hardening=+all \
@@ -178,7 +355,8 @@ build_main() {
 
     export DEB_BUILD_OPTIONS="parallel=2"
 
-    dpkg-buildpackage -b -us -uc -j2
+    record packages FAIL
+    dpkg-buildpackage -b -us -uc -j2 2>&1 | annotate_automake
 
     printf '\n--- EXPECTED PACKAGE INVENTORY ---\n'
 
@@ -209,7 +387,36 @@ build_main() {
         [[ "$(dpkg-deb -f "$artifact" Architecture)" == "$architecture" ]] ||
             fail "Unexpected binary package architecture"
 
+        if [[ "$package" == fwknop-server ]]; then
+            local unpacked="$BUILD_ROOT/server-package"
+            local expected="Starting fwknopd ${PACKAGE_VERSION%%-*} (build #$BUILD_NUMBER commit ${SOURCE_COMMIT:0:12})"
+            dpkg-deb -x "$artifact" "$unpacked"
+            strings -a "$unpacked/usr/sbin/fwknopd" | grep -Fx -- "$expected" ||
+                fail "Packaged fwknopd is missing the expected startup message: $expected"
+        fi
+
         printf '[OK] %s\n' "$(basename "$artifact")"
+    done
+
+    # Exercise the packaged client with the matching library and a private HOME.
+    local client_root="$BUILD_ROOT/client-version"
+    local client_home="$BUILD_ROOT/client-home"
+    mkdir -m 700 "$client_root" "$client_home"
+    dpkg-deb -x "$BUILD_ROOT/fwknop-client_${PACKAGE_VERSION}_amd64.deb" "$client_root"
+    dpkg-deb -x "$BUILD_ROOT/libfko3_${PACKAGE_VERSION}_amd64.deb" "$client_root"
+    local client_lib="$client_root/usr/lib/x86_64-linux-gnu"
+    [[ -f "$client_lib/libfko.so.3" ]] || fail "Missing packaged libfko.so.3"
+    printf 'fwknop client %s (build #%s commit %s)\nFKO protocol version 3.0.0\n' \
+        "${PACKAGE_VERSION%%-*}" "$BUILD_NUMBER" "${SOURCE_COMMIT:0:12}" \
+        > "$BUILD_ROOT/client-version.expected"
+    local flag
+    for flag in -V --version; do
+        HOME="$client_home" LD_LIBRARY_PATH="$client_lib" \
+            "$client_root/usr/bin/fwknop" --no-rc-file --no-save-args "$flag" \
+            > "$BUILD_ROOT/client-version.actual" ||
+            fail "Packaged fwknop $flag failed"
+        diff -u "$BUILD_ROOT/client-version.expected" "$BUILD_ROOT/client-version.actual" ||
+            fail "Unexpected packaged fwknop $flag output"
     done
 
     printf '\n--- COLLECT BUILD ARTIFACTS ---\n'
@@ -235,8 +442,79 @@ build_main() {
         printf '[OK] %s\n' "$(basename "$artifact")"
     done
 
+    record packages PASS
+    if [[ ${FWKNOP_QUALIFY_AUDIT:-0} == 1 ]]; then
+        record info FAIL
+        check_info
+        record info PASS
+        record policy FAIL
+        printf '\n--- BIONIC BINARY PACKAGE CHECKS ---\n'
+        bash ci/check-bionic-packages.sh "$OUT" "$PACKAGE_VERSION" "$OUT"
+        record policy PASS
+        record sigchld FAIL
+
+        printf '\n--- BIONIC AUDIT REGRESSIONS ---\n'
+        printf '%s\n' '--- B4-BE-001 SIGCHLD regression ---'
+        "${CC:-gcc}" -O2 -Wall -Wextra -DHAVE_CONFIG_H \
+            -I. -Iserver -Icommon -Ilib -ffunction-sections \
+            -Wl,--gc-sections,--wrap=fork,--wrap=waitpid \
+            ci/check-extcmd-sigchld.c server/extcmd.c server/sig_handler.c \
+            common/fko_util.c common/strlcpy.c common/strlcat.c \
+            -o "$BUILD_ROOT/check-extcmd-sigchld"
+        timeout -k 5s 60s "$BUILD_ROOT/check-extcmd-sigchld" \
+            | tee "$BUILD_ROOT/check-extcmd-sigchld.log"
+        grep -Fxq 'PASS B4-BE-001' "$BUILD_ROOT/check-extcmd-sigchld.log" ||
+            fail "Missing B4-BE-001 success marker"
+
+        record sigchld PASS
+        check_models c99
+        check_models c11
+        record product FAIL
+        bash lab/check-product.sh
+        record product PASS
+        record sanitized FAIL
+        ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 bash lab/check-product.sh
+        record sanitized PASS
+        record expiry-build FAIL
+        bash lab/check-expiry-netns.sh --build-only
+        record expiry-build PASS
+
+        printf '\n--- BIONIC SERVER AND CUNIT TESTS ---\n'
+        record server-check FAIL
+        mkdir "$BUILD_ROOT/cunit"
+        tar -xf "$SOURCE" -C "$BUILD_ROOT/cunit"
+        (
+            cd "$BUILD_ROOT/cunit"
+            dpkg-source --before-build .
+            dh_autoreconf
+            debian/rules override_dh_auto_configure FWKNOP_TEST_CONFIGURE_FLAGS=--enable-c-unit-tests
+            make -j2
+            bash lab/check-cunit.sh "$OUT" 2>&1 | tee "$OUT/cunit.log"
+        )
+
+        printf '\n--- BIONIC PACKAGE WARNING AUDIT (-Wextra) ---\n'
+        record wextra FAIL
+        mkdir -p "$BUILD_ROOT/warnings/source"
+        tar -xf "$SOURCE" -C "$BUILD_ROOT/warnings/source"
+        (
+            cd "$BUILD_ROOT/warnings/source"
+            export DEB_CFLAGS_MAINT_APPEND=-Wextra
+            dpkg-buildpackage -b -us -uc -j2 2>&1 | annotate_automake | tee "$OUT/wextra-build.log"
+            awk '/:[0-9]+(:[0-9]+)?: warning:/ { print }' "$OUT/wextra-build.log" \
+                > "$OUT/wextra-warnings.txt"
+            printf 'Compiler warning lines: %s\n' "$(wc -l < "$OUT/wextra-warnings.txt")"
+            awk -f ci/check-wextra.awk "$OUT/wextra-build.log"
+        )
+        record wextra PASS
+        record lintian FAIL
+        check_lintian
+        [[ $(<"$OUT/lintian.status") != FAIL ]] || fail "Lintian failed"
+    fi
+
     printf '\n[PASS] Binary package build completed.\n'
-    printf '[PENDING] Binary package security audit.\n'
+    if [[ ${FWKNOP_QUALIFY_AUDIT:-0} != 1 ]]; then
+        printf '[PENDING] Binary package security audit.\n'
+    fi
     printf '[PENDING] Installation and runtime tests.\n'
 }
 
@@ -261,6 +539,8 @@ if [[ "$log_status" -ne 0 ]]; then
 fi
 
 printf '%s\n' "$build_status" > "$OUT/BUILD_EXIT_CODE"
+
+test_summary | tee "$OUT/test-summary.txt" >> "$OUT/build.log"
 
 # Generate the manifest outside the artifact directory.
 # This prevents concurrent reading and writing of SHA256SUMS.
@@ -289,8 +569,10 @@ printf '\nBuild exit code: %s\n' "$build_status"
 printf 'Artifacts: %s\n' "$OUT"
 
 if [[ "$build_status" -ne 0 ]]; then
+    cat "$OUT/test-summary.txt"
     printf '[FAIL] Build failed. Diagnostic evidence retained.\n' >&2
     exit "$build_status"
 fi
 
 printf '[PASS] Build artifacts and checksums generated.\n'
+cat "$OUT/test-summary.txt"

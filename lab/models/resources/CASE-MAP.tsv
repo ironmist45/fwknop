@@ -1,0 +1,13 @@
+id	fixture	expectation	per_profile
+C4-A01	live pin + otherwise qualified proof	BUSY, gate not called, view valid	1
+C4-A02	absent proof/expectation, unqualified/incomplete context	DENIED, no free or allocation	4
+C4-A03	stale epoch, stale/future revision	DENIED	3
+C4-A04	wrong generation/incarnation/active	DENIED	3
+C4-A05	internally matched but wrong target/active	DENIED	2
+C4-A06	zero expected epoch/revision	DENIED	2
+C4-A07	old proof after second retirement	DENIED	1
+C4-A08	qualified proof, zero pins	OK; neighboring generation and pin preserved	2
+C4-A09	active target, reclaimed ID	STATE/STALE	2
+C4-F01	fd 0 or 9, success/EIO/EINTR/EBADF/ENOSPC	one call, slot consumed, raw error retained; repeated release EMPTY	10
+C4-F02	malformed callback return	ADAPTER_ERROR, consumed	2
+C4-F03	invalid slot/callback	INVALID, no consumption	3

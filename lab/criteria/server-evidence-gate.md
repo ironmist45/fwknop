@@ -1,0 +1,10 @@
+# F-12.2.3C.5C.5 — FINAL EVIDENCE GATE
+
+Release: 947bc32b97d2c787f4a41fcecf90b2f74943550c; Bionic3 unchanged.
+
+Decision: GO_STATIC_WITH_LIMITATIONS for C.6 only. This is a review decision, not a release authorization or an approval to patch.
+All 21 active warnings retain OPEN_STATIC_CONDITIONAL, RISK-022. Four are DEFAULT_CONDITIONAL and 17 STORAGE_CONDITIONAL; neither category proves joint feasibility, severity, or exploitability. Seven alternative positions are excluded only for the Bionic3 profile. No warning is closed. DC01 and DC02 retain their separate static capacity qualifications and existing RISK-035/RISK-029 mapping. The historical F12-C01–C08 observations retain their original scope; RISK-017 confirmed in isolated probes; RISK-018/019/020 remain OPEN. No new risk IDs or changes to register status. RISK-064–067 and CI-F09 retain their scoped dispositions. Original historical TSV unavailable; original historical Markdown retained and verified in C5C4.
+
+Evidence tiers: 335 recorded historical assertions (H), 712 primitive assertions and 128 reference-model assertions in C5. Total 1175, not a measure of original caller coverage. 119 C5 cases, zero recorded mismatches. No new functional assertions; no old test binary execution. Original caller dynamic NOT_TESTED in C5. Reachability NOT_ESTABLISHED. G01–G08 remain limited as described in gap-gate.tsv. No Bionic qualification in C5. No claims of CVE, exploitation or production reproduction.
+
+All 11 complete checkpoints C3–C5C4 are pinned and checked. C2 and H full local verification recorded previously; the current gate only checks retained manifest/evidence bytes inside these checkpoints. A manifest match verifies bytes, not semantic correctness. C6 may classify static evidence and set future regression requirements; no additional generic reference tests required. Actual behavior and source-linked regression, admissible-input review and Bionic candidate qualification remain future gates. R01–R09 DESIGN_ONLY, R10 DEFERRED_PROFILE. No source changes, Git operations, external firewall commands, production access, package installs or remediation authorization.

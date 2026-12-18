@@ -1,4 +1,86 @@
-# fwknop - Single Packet Authorization
+# fwknop 2.6.11 for Ubuntu 18.04 Bionic
+
+[English](#english) · [Русский](#русский) · [Upstream fwknop documentation](#introduction)
+
+## English
+
+**Release candidate · 13 December 2026.** The `backport/bionic` branch targets
+Ubuntu 18.04 amd64. The candidate package version is `2.6.11-0+local.bionic4`.
+Installation and upgrade testing of the final packages and a release decision
+are still pending.
+
+**Service migration.** Bionic4 ships a native systemd unit only. Back up
+the old init script and defaults before upgrading. Review `DAEMON_ARGS`
+and boot enablement manually. The package leaves service actions to the
+administrator. See [migration steps](docs/bionic/DEPLOYMENT.md#service-lifecycle).
+
+**VM results.** Server Build 24 and the installed client completed all
+420 loopback cycles in seven hours. The maintainer identified the client
+as Build 21. The tests
+observed temporary IPv4 rules and their removal. They did not establish
+external connectivity. Of 12 criteria, eight passed, three passed with
+limitations and one remains partially verified.
+
+**What changed.** The iptables backend selects an expired rule by its full
+specification even if another insertion has shifted its position. The daemon
+checks the result and schedules another check when the outcome is uncertain.
+Timeouts use whole seconds. The client changes cover NAT request formatting,
+HTTP proxy destinations and short TCP writes.
+
+**Build 32** passed [CI](https://github.com/ironmist45/fwknop/actions/runs/49135203711).
+Use the source commit, run ID and package hashes to identify the binaries
+under review. Several builds share the same Debian version.
+CI uses a simulated firewall for the concurrent insertion test.
+For the kernel test, follow the VM lab guide and run
+`FWKNOP_TEST_NETNS=1 bash lab/run-bionic.sh` in a clean Bionic guest checkout.
+
+[Test results and limits](TESTING.md#english) · [Build guide](docs/bionic/BUILD.md) · [Workflow](.github/workflows/build-bionic.yml) ·
+[VM lab guide](lab/README.md) · [Rule expiry report](lab/M07-expiry-report.md) ·
+[Debian changelog](debian/changelog)
+
+## Русский
+
+**Кандидат в релиз · 13 декабря 2026 года.** В ветке `backport/bionic`
+готовится выпуск `2.6.11-0+local.bionic4` для Ubuntu 18.04 amd64.
+Предстоит проверить установку финальных пакетов и обновление до этой
+версии, затем принять решение о выпуске.
+
+**Переход на systemd.** В bionic4 службой управляет только systemd.
+До обновления сохраните копии `/etc/init.d/fwknop-server` и
+`/etc/default/fwknop-server`. Изменённые файлы dpkg сохраняет с суффиксом
+`.dpkg-bak` до полной очистки пакета. Перенесите нужные параметры
+`DAEMON_ARGS` вручную в drop-in. Параметр `START_DAEMON` больше не действует.
+Локальный юнит в `/etc` сохраняет приоритет. После обновления выполните
+`systemctl daemon-reload` и проверьте зависимости и автозагрузку.
+Администратор сам останавливает и запускает службу.
+[Порядок перехода](docs/bionic/DEPLOYMENT.md#service-lifecycle).
+
+**Результаты в VM.** Сервер Build 24 и установленный клиент завершили
+все 420 циклов за семь часов. По данным сопровождающего, клиент собран
+в Build 21. В испытаниях
+через loopback наблюдали появление и удаление временных правил IPv4.
+Доступность извне не проверяли. Из 12 критериев восемь подтверждены,
+три приняты с ограничениями, один подтверждён частично.
+
+**Что изменилось.** При истечении срока действия правила демон выбирает
+его по полной спецификации, даже если после вставки другого правила
+изменилась позиция в цепочке iptables. Демон проверяет результат удаления
+и при неопределённом исходе планирует повторную проверку. Тайм-аут задаётся
+в целых секундах. В клиенте изменена обработка NAT-запросов, адресов
+HTTP-прокси и неполной записи в TCP-соединение.
+
+**Build 32** прошёл [CI](https://github.com/ironmist45/fwknop/actions/runs/49135203711).
+У нескольких сборок одинаковая версия Debian-пакетов. Для идентификации
+проверяемых файлов сверяйте коммит, номер запуска CI и хеши пакетов.
+Параллельную вставку правила в CI проверяют на имитаторе. Для проверки
+с настоящим iptables подготовьте VM по руководству и выполните
+`FWKNOP_TEST_NETNS=1 bash lab/run-bionic.sh` в чистой копии репозитория внутри Bionic.
+
+[Результаты и ограничения](TESTING.md#русский) · [Сборка](docs/bionic/BUILD.md) · [Сценарий CI](.github/workflows/build-bionic.yml) ·
+[Испытания в VM](lab/README.md) · [Отчёт об удалении правил](lab/M07-expiry-report.md) ·
+[История пакетов](debian/changelog)
+
+---
 
 ## Introduction
 fwknop implements an authorization scheme known as Single Packet Authorization

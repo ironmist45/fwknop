@@ -258,7 +258,7 @@ parse_url(char *res_url, struct url* url)
     e_ndx = strchr(s_ndx, ':');
     if(e_ndx != NULL)
     {
-        port = strtol_wrapper(e_ndx+1, 1, MAX_PORT, NO_EXIT_UPON_ERR, &is_err);
+        port = strtol_prefix_wrapper(e_ndx+1, 1, MAX_PORT, "/", &is_err);
         if(is_err != FKO_SUCCESS)
         {
             log_msg(LOG_VERBOSITY_ERROR,

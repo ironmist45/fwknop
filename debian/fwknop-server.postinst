@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+# Include earlier, same-version bionic4 candidates in the migration.
+dpkg-maintscript-helper rm_conffile /etc/init.d/fwknop-server 2.6.11-0+local.bionic4 fwknop-server -- "$@"
+dpkg-maintscript-helper rm_conffile /etc/default/fwknop-server 2.6.11-0+local.bionic4 fwknop-server -- "$@"
+
+if [ "$1" = configure ] && [ -f /etc/default/fwknop-server.dpkg-bak ]; then
+    echo "fwknop-server: review /etc/default/fwknop-server.dpkg-bak before starting." >&2
+    echo "Migrate DAEMON_ARGS manually to a systemd drop-in. START_DAEMON is ignored." >&2
+fi
+
+#DEBHELPER#
+
+exit 0

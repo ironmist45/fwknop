@@ -2,7 +2,20 @@
 
 ## Status
 
-Development candidate. Build verification is pending.
+The release candidate on `backport/bionic` is `2.6.11-0+local.bionic4`.
+CI and Bionic VM acceptance are pending for the release commit.
+
+## Previous qualification
+
+The original bionic3 artifacts passed build and scoped qualification.
+The accepted source and artifact identities are recorded in
+[ACCEPTANCE.md](ACCEPTANCE.md). Subsequent documentation commits
+do not change the identity of those artifacts.
+
+For the subsequent M07 development branch, see
+[M07-P02.2-K13.md](M07-P02.2-K13.md) for the scoped numeric
+foundation qualification and four-patch source reconciliation.
+That record does not change bionic3 acceptance or authorize a new release.
 
 ## Target environment
 
@@ -12,7 +25,7 @@ Development candidate. Build verification is pending.
 - GCC: 7.
 - Autoconf: 2.69.
 - Debhelper compatibility level: 10.
-- Package version: 2.6.11-0+local.bionic3.
+- Package version: 2.6.11-0+local.bionic4.
 
 ## Source baseline
 
@@ -48,12 +61,104 @@ This patch uses an unsigned accumulator in b64_decode()
 to eliminate the confirmed signed-shift UB (RISK-065).
 Isolated regression passed with 529 independent vectors.
 
-Full bionic3 CI qualification and binary package acceptance
-remain pending.
+The bionic3 six-job qualification matrix passed (run 47429758984).
+The production build passed (run 47432281735); the artifact was
+subsequently subjected to a binary static audit. See ACCEPTANCE.md
+and KNOWN-ISSUES.md.
+
+The bionic4 packaging adds `0004-fix-cunit-library-build-dependency.patch`
+for the separate CUnit build.
+
+## CI qualification for bionic4
+
+The build workflow enables `FWKNOP_QUALIFY_AUDIT=1` on both
+`backport/bionic` and `audit/bionic4-warning-remediation`. It compares the
+five packages with the accepted [bionic3 policy](../../ci/bionic3/README.md),
+checks ELF hardening and runs model, product, sanitizer and CUnit tests.
+Review `wextra-warnings.txt` from the separate warning build. The workflow
+checks that representative compile commands include `-Wextra`.
+
+CI builds the network namespace test with `--build-only`. Run the
+kernel-backed test and verify installation in a Bionic VM before release.
+
+Record the Actions run ID, attempt, source SHA and package hashes.
+
+### Reading the CI summary (build script 1.3.0)
+
+The two package builds can report zero Automake tests. The separate
+CUnit configuration runs the server Automake tests and three CUnit
+binaries. See `packages/cunit.log` for the counts. This workflow does
+not run Debian autopkgtest.
+
+Each model suite runs 16 model binaries and 35 synthetic mutants.
+The suite label selects the standard for the model binaries. The
+mutation scripts retain their own compiler flags. An expected rejection
+requires SIGABRT and the exact assertion location and expression in
+`lab/models/expected-assertions.tsv`. Plan cases also check their own
+diagnostic. Review changes to test locations before updating the catalog.
+Child status 134 is the shell representation of SIGABRT. The checking
+script must still exit zero.
+
+Lintian checks all five binary packages with `--show-overrides`.
+The summary lists active errors (E), warnings (W), informational tags (I)
+and applied overrides (O). See `packages/lintian-summary.txt` and the
+individual `packages/lintian-*.log` files.
+
+The only accepted exceptions belong to fwknop-server. Two retain mode
+0600 on access.conf and fwknopd.conf. The bionic4 reference in
+`ci/bionic4/package-policy.txt` pins the native unit path and permissions,
+the three migration script hashes and the remaining conffiles. CI also
+compares the packaged unit with its source and rejects a direct lsb-base
+dependency. The bionic3 reference remains available for older packages.
+The build independently checks the
+packaged declarations and the observed tags against the exact CI list.
+Order is immaterial. Missing, duplicate or unexpected overrides, active
+errors and tool failures fail the build. Active warnings or unfamiliar
+diagnostics require review and block CI readiness. Informational tags
+alone do not block readiness.
+
+`PASS WITH OVERRIDES` accepts only this local policy. It does not imply
+full Debian Policy compliance or grant release approval.
+
+The build regenerates the Info manual from Texinfo and
+compares it with the build output and the copy in libfko3-dev.
+
+`runner/build-diff.txt` compares Git paths and package SHA-256 records
+with the previous successful run on this branch. An unavailable archive
+leaves the comparison incomplete. Changed package bytes can reflect build
+metadata alone. The comparison is informational.
+
+`packages/test-summary.txt` records the container checks. CI readiness
+covers those checks only. The release verdict stays NOT READY until a
+separate review accepts installation and runtime results for the exact
+candidate packages. A green workflow cannot supply that approval.
+
+## Daemon startup message
+
+The startup message includes the upstream version. Bionic CI builds also
+include the workflow run number and the first 12 characters of the source
+SHA. Verify the startup message in the VM.
+
+    Starting fwknopd 2.6.11 (build #<run-number> commit <short-sha>)
+
+Builds without CI metadata log only the name and version.
+
+    Starting fwknopd 2.6.11
+
+## Client version
+
+Both `fwknop -V` and `fwknop --version` print the client and protocol
+versions on separate lines. Bionic CI checks both forms against the
+packaged client and library with a private home directory.
+
+    fwknop client 2.6.11 (build #<run-number> commit <short-sha>)
+    FKO protocol version 3.0.0
+
+Without CI metadata the first line reads `fwknop client 2.6.11`.
 
 ## Build architecture
 
-The planned GitHub Actions workflow uses a modern Linux runner
+The GitHub Actions workflow uses a modern Linux runner
 to build packages inside an Ubuntu 18.04 amd64 container.
 
 The Bionic container supplies the target compiler, libraries,

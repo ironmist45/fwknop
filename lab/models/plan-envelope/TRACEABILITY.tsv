@@ -1,0 +1,9 @@
+range	canonical_route	status	remaining
+PE-01..04	E01; MUT-01; AD4-01; MPD-01	PASS_SCOPED_SHAPE	owner publication, namespace and semantic resolution deferred
+PE-05	MUT-28; AD4-04; MPD-07	PENDING_SEMANTIC	whole static envelope with independently resolved later specs
+PE-06	MUT-02; AD4-01; MPD-01	PENDING_SEMANTIC	canonical configured slot identities and overlap predicates
+PE-07	MUT-04; API-34; AD4-01	PASS_SCOPED_SHAPE	descriptor arrays only; full producer maxima, allocation, accounting and reserve pending
+PE-08	MUT-01; E01	PASS_SCOPED_SHAPE	multi-scope shape only; semantic proof and graph qualification pending
+PE-09..10	MUT-03; E01; AD4-01; MPD-01	PENDING_EXPANSION	immutable expansion template, bounded/decreasing measure, exact graph revalidation and resource/budget gates
+PE-11	MUT-01; E01	PASS_SCOPED_SHAPE	links are not proof of goal satisfaction or verification route
+PE-12	MUT-55; AD4-07; MPD-12	PASS_SCOPED_SHAPE	structural absence of operation, not production observation API or symbol graph

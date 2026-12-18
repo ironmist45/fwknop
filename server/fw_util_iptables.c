@@ -37,15 +37,23 @@
 #include "log_msg.h"
 #include "extcmd.h"
 #include "access.h"
+#include "fwk_clock.h"
+#include <limits.h>
+#include <arpa/inet.h>
+#include <stdarg.h>
+#include <stdint.h>
+
+#if HAVE_SYS_WAIT_H
+#include <sys/wait.h>
+#endif
 
 static struct fw_config fwc;
 static char   cmd_buf[CMD_BUFSIZE];
 static char   err_buf[CMD_BUFSIZE];
 static char   cmd_out[STANDARD_CMD_OUT_BUFSIZE];
 
-/* assume 'iptables -C' is offered since only older versions
- * don't have this (see ipt_chk_support()).
-*/
+/* Preserve the pre-initialization default for explicit command modes.
+ * Reset on every initialization; publish only a verified capability. */
 static int have_ipt_chk_support = 1;
 
 static void
@@ -58,167 +66,354 @@ zero_cmd_buffers(void)
 
 static int pid_status = 0;
 
+/* M06: parse only the side-effect-free grammar emitted for our rules.
+ * Unknown extensions, escaping, inversion, duplicates and incomplete output
+ * are not evidence of absence. Never interpret listing text as a command. */
+struct iptables_rule {
+    char src[32], dst[32], proto[8], sport[8], dport[8];
+    char target[CMD_BUFSIZE], comment[CMD_BUFSIZE];
+    char nat[CMD_BUFSIZE], nat_kind[24];
+    int transport, has_comment;
+};
+
+static int iptables_format(char *, size_t, const char *, ...)
+    __attribute__((format(printf, 3, 4)));
+
 static int
-rule_exists_no_chk_support(const fko_srv_options_t * const opts,
-        const struct fw_chain * const fwc,
-        const unsigned int proto,
-        const char * const srcip,
-        const char * const dstip,
-        const unsigned int port,
-        const char * const natip,
-        const unsigned int nat_port,
-        const unsigned int exp_ts)
+iptables_format(char *buf, size_t cap, const char *fmt, ...)
 {
-    int     rule_exists=0;
-    char    ipt_line_buf[CMD_BUFSIZE]    = {0};
-    char    target_search[CMD_BUFSIZE]   = {0};
-    char    proto_search[CMD_BUFSIZE]    = {0};
-    char    srcip_search[CMD_BUFSIZE]    = {0};
-    char    dstip_search[CMD_BUFSIZE]    = {0};
-    char    natip_search[CMD_BUFSIZE]    = {0};
-    char    port_search[CMD_BUFSIZE]     = {0};
-    char    nat_port_search[CMD_BUFSIZE] = {0};
-    char    exp_ts_search[CMD_BUFSIZE]   = {0};
-    char    *ndx = NULL;
+    int n;
+    va_list ap;
+    va_start(ap, fmt);
+    n = vsnprintf(buf, cap, fmt, ap);
+    va_end(ap);
+    return n >= 0 && (size_t)n < cap;
+}
 
-#if CODE_COVERAGE
-    /* If we're maximizing code coverage, then exercise the run_extcmd_write()
-     * function which is normally only used for the PF firewall. This is to
-     * maximize code coverage in conjunction with the test suite, and is never
-     * compiled in for a production release of fwknop.
-    */
-    if(run_extcmd_write("/bin/grep -v test", "/bin/echo test", &pid_status, opts) == 0)
-        log_msg(LOG_WARNING, "[ignore] Code coverage: Executed command");
-#endif
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
-        opts->fw_config->fw_command,
-        fwc->table,
-        fwc->to_chain
-    );
-
-    if(proto == IPPROTO_TCP)
-        snprintf(proto_search, CMD_BUFSIZE-1, " tcp ");
-    else if(proto == IPPROTO_UDP)
-        snprintf(proto_search, CMD_BUFSIZE-1, " udp ");
-    else if(proto == IPPROTO_ICMP)
-        snprintf(proto_search, CMD_BUFSIZE-1, " icmp ");
-    else
-        snprintf(proto_search, CMD_BUFSIZE-1, " %u ", proto);
-
-    snprintf(port_search, CMD_BUFSIZE-1, "dpt:%u ", port);
-    snprintf(nat_port_search, CMD_BUFSIZE-1, ":%u", nat_port);
-    snprintf(target_search, CMD_BUFSIZE-1, " %s ", fwc->target);
-
-    if (srcip != NULL)
-        snprintf(srcip_search, CMD_BUFSIZE-1, " %s ", srcip);
-
-    if (dstip != NULL)
-        snprintf(dstip_search, CMD_BUFSIZE-1, " %s ", dstip);
-
-    if (natip != NULL)
-        snprintf(dstip_search, CMD_BUFSIZE-1, " to:%s", natip);
-
-    snprintf(exp_ts_search, CMD_BUFSIZE-1, "%u ", exp_ts);
-
-    /* search for each of the substrings - the rule expiration time is the
-     * primary search method
-    */
-    if(search_extcmd_getline(cmd_buf, ipt_line_buf,
-                CMD_BUFSIZE, NO_TIMEOUT, exp_ts_search, &pid_status, opts))
+/* A restricted tokenizer: quotes are accepted around a whole token only.
+ * Backslash escapes and control characters are deliberately unsupported. */
+static int
+iptables_token(char **cursor, char **token)
+{
+    char *p = *cursor, *start;
+    int quoted;
+    while(*p == ' ' || *p == '\t') p++;
+    if(*p == '\0') { *cursor = p; return 0; }
+    quoted = (*p == '"');
+    if(quoted) p++;
+    start = p;
+    while(*p && (quoted ? *p != '"' : (*p != ' ' && *p != '\t')))
     {
-        chop_newline(ipt_line_buf);
-        /* we have an iptables policy rule that matches the
-         * expiration time, so make sure this rule matches the
-         * other fields too. If not, then it is for different
-         * access requested by a separate SPA packet.
-        */
-        if(((proto == ANY_PROTO) ? 1 : (strstr(ipt_line_buf, proto_search) != NULL))
-            && ((srcip == NULL) ? 1 : (strstr(ipt_line_buf, srcip_search) != NULL))
-            && ((dstip == NULL) ? 1 : (strstr(ipt_line_buf, dstip_search) != NULL))
-            && ((natip == NULL) ? 1 : (strstr(ipt_line_buf, natip_search) != NULL))
-            && (strstr(ipt_line_buf, target_search) != NULL)
-            && ((port == ANY_PORT) ? 1 : (strstr(ipt_line_buf, port_search) != NULL)))
-        {
-            rule_exists = 1;
-        }
+        if(*p == '\\' || *p == '"' || (unsigned char)*p < 32 ||
+                (unsigned char)*p >= 127) return -1;
+        p++;
     }
-
-    /* If there is a nat port, we have to qualify it as part
-     * of the 'to:<ip>:<port>' portion of the rule (at the end)
-    */
-    if(rule_exists && nat_port != NAT_ANY_PORT)
+    if(quoted)
     {
-        ndx = strstr(ipt_line_buf, " to:");
-        /* Make sure there isn't a duplicate " to:" string (i.e. if someone
-         * was trying to be tricky with the iptables comment match).
-        */
-        if(ndx != NULL && (strstr((ndx+strlen(" to:")), " to:") == NULL))
+        if(*p != '"' || (p[1] && p[1] != ' ' && p[1] != '\t')) return -1;
+        *p++ = '\0';
+    }
+    else if(*p) *p++ = '\0';
+    *cursor = p;
+    *token = start;
+    return 1;
+}
+
+static int
+iptables_number(const char *s, unsigned int max, unsigned int *value)
+{
+    unsigned int n = 0, digit;
+    if(!*s) return 0;
+    for(; *s; s++)
+    {
+        if(*s < '0' || *s > '9') return 0;
+        digit = (unsigned int)(*s - '0');
+        if(digit > max || n > (max - digit) / 10) return 0;
+        n = n * 10 + digit;
+    }
+    *value = n;
+    return 1;
+}
+
+static int
+iptables_address(char *out, size_t cap, const char *value)
+{
+    char ip[INET_ADDRSTRLEN], canonical[INET_ADDRSTRLEN];
+    const char *slash = strchr(value, '/');
+    size_t len = slash ? (size_t)(slash - value) : strlen(value);
+    unsigned int prefix = 32;
+    struct in_addr addr;
+    uint32_t mask;
+    if(len == 0 || len >= sizeof(ip) ||
+            (slash && !iptables_number(slash + 1, 32, &prefix))) return 0;
+    memcpy(ip, value, len); ip[len] = '\0';
+    if(inet_pton(AF_INET, ip, &addr) != 1) return 0;
+    mask = prefix == 0 ? 0 : UINT32_MAX << (32 - prefix);
+    addr.s_addr = htonl(ntohl(addr.s_addr) & mask);
+    return inet_ntop(AF_INET, &addr, canonical, sizeof(canonical)) != NULL &&
+        iptables_format(out, cap, "%s/%u", canonical, prefix);
+}
+
+static int
+iptables_name(const char *s)
+{
+    if(!*s) return 0;
+    for(; *s; s++)
+        if(!isalnum((unsigned char)*s) && *s != '_' && *s != '-') return 0;
+    return 1;
+}
+
+static int
+iptables_nat(char *out, size_t cap, const char *kind, char *value)
+{
+    char ip[32];
+    char *colon;
+    unsigned int port;
+    if(strcmp(kind, "--to-ports") == 0)
+        return iptables_number(value, 65535, &port) && iptables_format(out, cap, "%u", port);
+    colon = strchr(value, ':');
+    if(colon) *colon++ = '\0';
+    if(strchr(value, '/') || !iptables_address(ip, sizeof(ip), value)) return 0;
+    if(colon)
+        return iptables_number(colon, 65535, &port) && iptables_format(out, cap, "%s:%u", ip, port);
+    return iptables_format(out, cap, "%s", ip);
+}
+
+static int
+iptables_parse_rule(char *text, const char *table, struct iptables_rule *r)
+{
+    char *key, *value;
+    unsigned int n;
+    unsigned int seen = 0, bit;
+    int rc;
+    memset(r, 0, sizeof(*r));
+    strcpy(r->src, "0.0.0.0/0"); strcpy(r->dst, "0.0.0.0/0");
+    strcpy(r->proto, "0");
+    while((rc = iptables_token(&text, &key)) == 1)
+    {
+        if(iptables_token(&text, &value) != 1) return 0;
+        bit = 0;
+        if(strcmp(key, "-t") == 0 && table != NULL)
         {
-            ndx = strstr((ndx+strlen(" to:")), nat_port_search);
-            if (ndx == NULL)
+            bit = 1U << 0;
+            if(strcmp(value, table)) return 0;
+        }
+        else if(strcmp(key, "-s") == 0)
+        {
+            bit = 1U << 1;
+            if(!iptables_address(r->src, sizeof(r->src), value)) return 0;
+        }
+        else if(strcmp(key, "-d") == 0)
+        {
+            bit = 1U << 2;
+            if(!iptables_address(r->dst, sizeof(r->dst), value)) return 0;
+        }
+        else if(strcmp(key, "-p") == 0)
+        {
+            bit = 1U << 3;
+            if(!strcmp(value, "tcp")) n = 6;
+            else if(!strcmp(value, "udp")) n = 17;
+            else if(!strcmp(value, "icmp")) n = 1;
+            else if(!strcmp(value, "all")) n = 0;
+            else if(!iptables_number(value, 255, &n)) return 0;
+            if(!iptables_format(r->proto, sizeof(r->proto), "%u", n)) return 0;
+        }
+        else if(strcmp(key, "-m") == 0)
+        {
+            if(!strcmp(value, "tcp") || !strcmp(value, "udp"))
             {
-                rule_exists = 0;
+                bit = 1U << 4;
+                r->transport = !strcmp(value, "tcp") ? 6 : 17;
             }
-            else if((*(ndx+strlen(nat_port_search)) != '\0')
-                    && (*(ndx+strlen(nat_port_search)) != ' '))
+            else if(!strcmp(value, "comment"))
+            { bit = 1U << 5; r->has_comment = 1; }
+            else return 0;
+        }
+        else if(!strcmp(key, "--sport") || !strcmp(key, "--dport"))
+        {
+            int source = !strcmp(key, "--sport");
+            bit = 1U << (source ? 6 : 7);
+            if(!iptables_number(value, 65535, &n) ||
+                    !iptables_format(source ? r->sport : r->dport, sizeof(r->sport), "%u", n)) return 0;
+        }
+        else if(!strcmp(key, "--comment"))
+        {
+            bit = 1U << 8;
+            if(!iptables_format(r->comment, sizeof(r->comment), "%s", value)) return 0;
+        }
+        else if(!strcmp(key, "-j"))
+        {
+            bit = 1U << 9;
+            if(!iptables_name(value) || !iptables_format(r->target, sizeof(r->target), "%s", value)) return 0;
+        }
+        else if(!strcmp(key, "--to-source") || !strcmp(key, "--to-destination") || !strcmp(key, "--to-ports"))
+        {
+            bit = 1U << 10;
+            if(!iptables_format(r->nat_kind, sizeof(r->nat_kind), "%s", key) ||
+                    !iptables_nat(r->nat, sizeof(r->nat), key, value)) return 0;
+        }
+        else return 0;
+        if(seen & bit) return 0;
+        seen |= bit;
+    }
+    if(rc < 0 || !r->target[0] || (table != NULL && !(seen & 1U)) ||
+            r->has_comment != !!(seen & (1U << 8))) return 0;
+    if(r->sport[0] || r->dport[0])
+    {
+        n = !strcmp(r->proto, "6") ? 6 : (!strcmp(r->proto, "17") ? 17 : 0);
+        if(n == 0 || (r->transport && (unsigned int)r->transport != n) ||
+                (table == NULL && !r->transport)) return 0;
+        r->transport = (int)n;
+    }
+    if(r->transport && ((r->transport == 6 && strcmp(r->proto, "6")) ||
+                (r->transport == 17 && strcmp(r->proto, "17")))) return 0;
+    if((!strcmp(r->target, "SNAT") || !strcmp(r->target, "DNAT")) && !r->nat_kind[0]) return 0;
+    if(r->nat_kind[0] &&
+            ((!strcmp(r->nat_kind, "--to-source") && strcmp(r->target, "SNAT")) ||
+             (!strcmp(r->nat_kind, "--to-destination") && strcmp(r->target, "DNAT")) ||
+             (!strcmp(r->nat_kind, "--to-ports") && strcmp(r->target, "MASQUERADE")))) return 0;
+    return 1;
+}
+
+static int
+iptables_same_rule(const struct iptables_rule *a, const struct iptables_rule *b)
+{
+    return !strcmp(a->src,b->src) && !strcmp(a->dst,b->dst) &&
+        !strcmp(a->proto,b->proto) && !strcmp(a->sport,b->sport) &&
+        !strcmp(a->dport,b->dport) && !strcmp(a->target,b->target) &&
+        !strcmp(a->comment,b->comment) && !strcmp(a->nat,b->nat) &&
+        !strcmp(a->nat_kind,b->nat_kind) && a->transport == b->transport &&
+        a->has_comment == b->has_comment;
+}
+
+/* A successful -S <chain> must contain one matching declaration, then
+ * complete records for that chain. Merged stderr is parsed too; unexpected
+ * text makes the result unknown. A known exact match is not inferred from
+ * a prefix. A full listing that contains unknown records is conservative. */
+static int
+iptables_listing(char *listing, const char *chain, const struct iptables_rule *expected,
+        int user_only, int *count)
+{
+    char *line = listing, *end, *op, *name, *policy, *extra;
+    struct iptables_rule actual;
+    int found = 0, header = 0, unknown = 0;
+    *count = 0;
+    while(*line)
+    {
+        end = strchr(line, '\n');
+        if(!end) return -1;
+        *end = '\0';
+        if(iptables_token(&line, &op) != 1 || iptables_token(&line, &name) != 1 || strcmp(name, chain)) return -1;
+        if(!header)
+        {
+            if(!strcmp(op, "-N")) { if(iptables_token(&line, &extra) != 0) return -1; }
+            else if(!user_only && !strcmp(op, "-P"))
             {
-                rule_exists = 0;
+                if(iptables_token(&line, &policy) != 1 ||
+                        (strcmp(policy,"ACCEPT") && strcmp(policy,"DROP")) ||
+                        iptables_token(&line, &extra) != 0) return -1;
             }
+            else return -1;
+            header = 1;
         }
         else
         {
-            rule_exists = 0;
+            if(strcmp(op, "-A")) return -1;
+            ++*count;
+            if(expected == NULL)
+            {
+                /* Identity-only validation for explicitly configured pre-init
+                 * flush: check record framing, not rule equivalence. */
+                if(iptables_token(&line, &extra) != 1) return -1;
+            }
+            else if(!iptables_parse_rule(line, NULL, &actual)) unknown = 1;
+            else if(iptables_same_rule(&actual, expected)) found = 1;
         }
+        line = end + 1;
     }
+    if(!header || unknown) return -1;
+    return found;
+}
 
-    if(rule_exists)
-        log_msg(LOG_DEBUG,
-                "rule_exists_no_chk_support() %s %u -> %s expires: %u rule already exists",
-                proto_search, port, srcip, exp_ts);
-    else
-        log_msg(LOG_DEBUG,
-                "rule_exists_no_chk_support() %s %u -> %s expires: %u rule does not exist",
-                proto_search, port, srcip, exp_ts);
+static int
+iptables_list_search(const fko_srv_options_t *opts, const char *table,
+        const char *chain, const char *rule, int user_only, int *count)
+{
+    struct iptables_rule expected;
+    char copy[CMD_BUFSIZE];
+    int res;
+    if(rule && (!iptables_format(copy, sizeof(copy), "%s", rule) ||
+                !iptables_parse_rule(copy, table, &expected))) goto unknown;
+    zero_cmd_buffers();
+    if(!iptables_format(cmd_buf, CMD_BUFSIZE-1, "%s -t %s -S %s",
+                opts->fw_config->fw_command, table, chain)) goto unknown;
+    res = run_extcmd(cmd_buf, cmd_out, sizeof(cmd_out), WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+    if(!EXTCMD_NOERROR(res,pid_status)) goto unknown;
+    res = iptables_listing(cmd_out, chain, rule ? &expected : NULL, user_only, count);
+    if(res >= 0) return res;
+unknown:
+    log_msg(LOG_ERR, "iptables rule search unconfirmed in %s/%s", table, chain);
+    return EXTCMD_SEARCH_ERROR;
+}
 
-   return(rule_exists);
+/* Legacy iptables diagnostic classification. Exact output and exit status
+ * are necessary; the missing-rule diagnostic alone can also mean a missing
+ * chain. Recheck chain existence before treating it as absence. This is not
+ * an atomic check/add transaction. */
+static int
+ipt_expected_failure(int result, int status, const char *output,
+        const char *expected)
+{
+    return result == EXTCMD_EXECUTION_ERROR && status >= 0 &&
+        WIFEXITED(status) && WEXITSTATUS(status) == 1 &&
+        strcmp(output, expected) == 0;
+}
+
+/* The listing's contents are not consumed here. A capacity-only truncation
+ * does not invalidate a successful chain-existence query. All other errors
+ * remain unknown. */
+static int
+ipt_chain_status(const fko_srv_options_t * const opts,
+        const char * const table, const char * const chain)
+{
+    int n, res;
+    zero_cmd_buffers();
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHAIN_EXISTS_ARGS,
+            opts->fw_config->fw_command, table, chain);
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return EXTCMD_SEARCH_ERROR;
+    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
+            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+    if(pid_status == 0 && (res == EXTCMD_SUCCESS_ALL_OUTPUT ||
+            res == EXTCMD_SUCCESS_PARTIAL_STDOUT))
+        return 1;
+    if(ipt_expected_failure(res, pid_status, err_buf,
+            "iptables: No chain/target/match by that name.\n"))
+        return 0;
+    return EXTCMD_SEARCH_ERROR;
 }
 
 static int
 rule_exists_chk_support(const fko_srv_options_t * const opts,
-        const char * const chain, const char * const rule)
+        const char * const table, const char * const chain,
+        const char * const rule)
 {
-    int     rule_exists = 0;
-    int     res = 0;
-
+    int n, res;
     zero_cmd_buffers();
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHK_RULE_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHK_RULE_ARGS,
             opts->fw_config->fw_command, chain, rule);
-
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return EXTCMD_SEARCH_ERROR;
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
             WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
-
-    log_msg(LOG_DEBUG,
-            "rule_exists_chk_support() CMD: '%s' (res: %d, err: %s)",
-            cmd_buf, res, err_buf);
-
-    if(EXTCMD_IS_SUCCESS(res) && strlen(err_buf))
-    {
-        log_msg(LOG_DEBUG,
-                "rule_exists_chk_support() Rule : '%s' in %s does not exist",
-                rule, chain);
-    }
-    else
-    {
-        rule_exists = 1;
-        log_msg(LOG_DEBUG,
-                "rule_exists_chk_support() Rule : '%s' in %s already exists",
-                rule, chain);
-    }
-
-    return(rule_exists);
+    if(EXTCMD_IS_SUCCESS(res) && pid_status == 0 && err_buf[0] == '\0')
+        return 1;
+    if(ipt_expected_failure(res, pid_status, err_buf,
+            "iptables: Bad rule (does a matching rule exist in that chain?).\n") &&
+            ipt_chain_status(opts, table, chain) == 1)
+        return 0;
+    log_msg(LOG_ERR, "Rule check outcome is not confirmed");
+    return EXTCMD_SEARCH_ERROR;
 }
 
 static int
@@ -233,15 +428,25 @@ rule_exists(const fko_srv_options_t * const opts,
         const unsigned int nat_port,
         const unsigned int exp_ts)
 {
-    int rule_exists = 0;
+    int rule_exists = 0, count;
+    /* The complete generated rule is authoritative, including SNAT fields. */
+    (void)proto; (void)srcip; (void)dstip; (void)port;
+    (void)nat_ip; (void)nat_port; (void)exp_ts;
 
     if(have_ipt_chk_support == 1)
-        rule_exists = rule_exists_chk_support(opts, fwc->to_chain, rule);
+        rule_exists = rule_exists_chk_support(opts, fwc->table, fwc->to_chain, rule);
     else
-        rule_exists = rule_exists_no_chk_support(opts, fwc, proto, srcip,
-                (opts->fw_config->use_destination ? dstip : NULL), port,
-                nat_ip, nat_port, exp_ts);
+    {
+#if CODE_COVERAGE
+        /* Preserve the historical coverage-only external write exercise. */
+        if(run_extcmd_write("/bin/grep -v test", "/bin/echo test", &pid_status, opts) == 0)
+            log_msg(LOG_WARNING, "[ignore] Code coverage: Executed command");
+#endif
+        rule_exists = iptables_list_search(opts, fwc->table, fwc->to_chain, rule, 1, &count);
+    }
 
+    if(rule_exists < 0)
+        return rule_exists;
     if(rule_exists == 1)
         log_msg(LOG_DEBUG, "rule_exists() Rule : '%s' in %s already exists",
                 rule, fwc->to_chain);
@@ -252,155 +457,95 @@ rule_exists(const fko_srv_options_t * const opts,
     return(rule_exists);
 }
 
-static void
-ipt_chk_support(const fko_srv_options_t * const opts)
-{
-    int               res = 1;
-    struct fw_chain  *in_chain = &(opts->fw_config->chain[IPT_INPUT_ACCESS]);
-
-    zero_cmd_buffers();
-
-    /* Add a harmless rule to the iptables INPUT chain and see if iptables
-     * supports '-C' to check for it.  Set "have_ipt_chk_support" accordingly,
-     * delete the rule, and return.
-    */
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_CHK_RULE_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain,
-        1,   /* first rule */
-        in_chain->target
-    );
-
-    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
-
-    log_msg(LOG_DEBUG, "ipt_chk_support() CMD: '%s' (res: %d, err: %s)",
-        cmd_buf, res, err_buf);
-
-    zero_cmd_buffers();
-
-    /* Now see if '-C' works - any output indicates failure
-    */
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_VERIFY_CHK_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain,
-        in_chain->target
-    );
-
-    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
-
-    log_msg(LOG_DEBUG, "ipt_chk_support() CMD: '%s' (res: %d, err: %s)",
-        cmd_buf, res, err_buf);
-
-    if(EXTCMD_IS_SUCCESS(res) && strlen(err_buf))
-    {
-        log_msg(LOG_DEBUG, "ipt_chk_support() -C not supported");
-        have_ipt_chk_support = 0;
-    }
-    else
-    {
-        log_msg(LOG_DEBUG, "ipt_chk_support() -C supported");
-        have_ipt_chk_support = 1;
-    }
-
-    /* Delete the tmp rule
-    */
-    zero_cmd_buffers();
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain,
-        1
-    );
-    run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-
-    return;
-}
+enum iptables_capability { IPTABLES_CAP_UNKNOWN, IPTABLES_CAP_SUPPORTED, IPTABLES_CAP_UNSUPPORTED, IPTABLES_CAP_FAILED };
 
 static int
-comment_match_exists(const fko_srv_options_t * const opts)
+iptables_quiet_command(const fko_srv_options_t *opts, const char *command, int failure_level)
 {
-    int               res = 1;
-    char             *ndx = NULL;
-    struct fw_chain  *in_chain  = &(opts->fw_config->chain[IPT_INPUT_ACCESS]);
+    int res;
+    memset(err_buf, 0, sizeof(err_buf));
+    res = run_extcmd(command, err_buf, sizeof(err_buf), WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+    if(EXTCMD_NOERROR(res, pid_status) && !err_buf[0]) return 1;
+    log_msg(failure_level, "iptables command outcome unconfirmed: %s (result=%d status=%d): %s",
+            command, res, pid_status, err_buf);
+    return 0;
+}
 
-    zero_cmd_buffers();
-
-    /* Add a harmless rule to the iptables INPUT chain that uses the comment
-     * match and make sure it exists.  If not, return zero.  Otherwise, delete
-     * the rule and return true.
-    */
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_TMP_COMMENT_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain,
-        1,   /* first rule */
-        in_chain->target
-    );
-
-    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
-
-    log_msg(LOG_DEBUG, "comment_match_exists() CMD: '%s' (res: %d, err: %s)",
-            cmd_buf, res, err_buf);
-
-    zero_cmd_buffers();
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
-        opts->fw_config->fw_command,
-        in_chain->table,
-        in_chain->from_chain
-    );
-
-    res = run_extcmd(cmd_buf, cmd_out, STANDARD_CMD_OUT_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(cmd_out);
-
-    if(!EXTCMD_IS_SUCCESS(res))
-        log_msg(LOG_ERR, "comment_match_exists() Error %i from cmd:'%s': %s",
-                res, cmd_buf, cmd_out);
-
-    ndx = strstr(cmd_out, TMP_COMMENT);
-    if(ndx == NULL)
-        res = 0;  /* did not find the tmp comment */
-    else
-        res = 1;
-
-    if(res == 1)
+static enum iptables_capability
+iptables_probe(const fko_srv_options_t *opts, int comment)
+{
+    unsigned char random[8];
+    FILE *fp;
+    char chain[24], rule[CMD_BUFSIZE];
+    char create[CMD_BUFSIZE], add[CMD_BUFSIZE], check[CMD_BUFSIZE];
+    char del[CMD_BUFSIZE], remove[CMD_BUFSIZE], list[CMD_BUFSIZE], absent[CMD_BUFSIZE];
+    const char *spec = comment ? "-m comment --comment __TMPCOMMENT__ -j RETURN" : "-j RETURN";
+    const char *fw = opts->fw_config->fw_command;
+    struct iptables_rule expected;
+    char copy[CMD_BUFSIZE];
+    int count, result, verified = 0, rc;
+    fp = fopen("/dev/urandom", "rb");
+    if(!fp)
     {
-        /* Delete the tmp comment rule
-        */
-        zero_cmd_buffers();
-
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
-            opts->fw_config->fw_command,
-            in_chain->table,
-            in_chain->from_chain,
-            1
-        );
-        run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-                WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+        log_msg(LOG_ERR, "iptables capability probe: random source unavailable");
+        return IPTABLES_CAP_FAILED;
     }
-
-    return res;
+    count = (fread(random, 1, sizeof(random), fp) == sizeof(random));
+    if(fclose(fp) != 0 || !count)
+    {
+        log_msg(LOG_ERR, "iptables capability probe: random source read/close failed");
+        return IPTABLES_CAP_FAILED;
+    }
+    if(!iptables_format(chain,sizeof(chain),"FKP_%02x%02x%02x%02x%02x%02x%02x%02x",
+                (unsigned int)random[0],(unsigned int)random[1],(unsigned int)random[2],(unsigned int)random[3],
+                (unsigned int)random[4],(unsigned int)random[5],(unsigned int)random[6],(unsigned int)random[7]) ||
+       !iptables_format(rule,sizeof(rule),"-t filter %s",spec) ||
+       !iptables_format(copy,sizeof(copy),"%s",rule) || !iptables_parse_rule(copy,"filter",&expected) ||
+       !iptables_format(create,CMD_BUFSIZE-1,"%s -t filter -N %s",fw,chain) ||
+       !iptables_format(add,CMD_BUFSIZE-1,"%s -t filter -A %s %s",fw,chain,spec) ||
+       !iptables_format(check,CMD_BUFSIZE-1,"%s -t filter -C %s %s",fw,chain,spec) ||
+       !iptables_format(del,CMD_BUFSIZE-1,"%s -t filter -D %s %s",fw,chain,spec) ||
+       !iptables_format(remove,CMD_BUFSIZE-1,"%s -t filter -X %s",fw,chain) ||
+       !iptables_format(list,CMD_BUFSIZE-1,"%s -t filter -S %s",fw,chain) ||
+       !iptables_format(absent,CMD_BUFSIZE-1,"%s -t filter -L %s -n",fw,chain)) return IPTABLES_CAP_FAILED;
+    /* No adoption on collision or uncertain create; no positional deletion,
+     * flush or jump. A successful create only establishes limited ownership. */
+    if(!iptables_quiet_command(opts, create, LOG_DEBUG))
+    {
+        log_msg(LOG_ERR,"iptables capability probe: ownership not established for filter/%s; no cleanup attempted",chain);
+        return IPTABLES_CAP_UNKNOWN;
+    }
+    if(!iptables_quiet_command(opts, add, LOG_DEBUG)) goto unresolved;
+    /* -C is the capability under test, not a prerequisite for comment.
+     * Use -S to independently confirm the exact owned rule for both probes. */
+    if(!comment) verified = iptables_quiet_command(opts, check, LOG_DEBUG);
+    else verified = 1;
+    memset(cmd_out,0,sizeof(cmd_out));
+    rc = run_extcmd(list,cmd_out,sizeof(cmd_out),WANT_STDERR,NO_TIMEOUT,&pid_status,opts);
+    if(!EXTCMD_NOERROR(rc,pid_status)) goto unresolved;
+    result = iptables_listing(cmd_out,chain,&expected,1,&count);
+    if(result != 1 || count != 1) goto unresolved;
+    if(!iptables_quiet_command(opts, del, LOG_DEBUG)) goto unresolved;
+    /* -X cannot remove a nonempty or referenced chain. Never flush it. */
+    if(!iptables_quiet_command(opts, remove, LOG_DEBUG)) goto unresolved;
+    memset(err_buf,0,sizeof(err_buf));
+    rc = run_extcmd(absent,err_buf,sizeof(err_buf),WANT_STDERR,NO_TIMEOUT,&pid_status,opts);
+    if(!ipt_expected_failure(rc,pid_status,err_buf,
+                "iptables: No chain/target/match by that name.\n")) goto unresolved;
+    return verified ? IPTABLES_CAP_SUPPORTED : IPTABLES_CAP_UNKNOWN;
+unresolved:
+    log_msg(LOG_ERR,"iptables capability probe: unresolved scratch chain filter/%s; no broad cleanup",chain);
+    return IPTABLES_CAP_FAILED;
 }
 
 static int
 add_jump_rule(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int res = 0, rv = 0;
+    int res = 0, rv = 0, n;
 
     zero_cmd_buffers();
 
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_ADD_JUMP_RULE_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_ADD_JUMP_RULE_ARGS,
         fwc.fw_command,
         fwc.chain[chain_num].table,
         fwc.chain[chain_num].from_chain,
@@ -408,13 +553,18 @@ add_jump_rule(const fko_srv_options_t * const opts, const int chain_num)
         fwc.chain[chain_num].to_chain
     );
 
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+    {
+        log_msg(LOG_ERR, "Incomplete firewall command");
+        return 0;
+    }
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
             WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
 
     log_msg(LOG_DEBUG, "add_jump_rule() CMD: '%s' (res: %d, err: %s)",
         cmd_buf, res, err_buf);
 
-    if(EXTCMD_IS_SUCCESS(res))
+    if(EXTCMD_NOERROR(res,pid_status) && !err_buf[0])
     {
         log_msg(LOG_INFO, "Added jump rule from chain: %s to chain: %s",
             fwc.chain[chain_num].from_chain,
@@ -431,46 +581,46 @@ add_jump_rule(const fko_srv_options_t * const opts, const int chain_num)
 static int
 chain_exists(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int res = 0;
-
-    zero_cmd_buffers();
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHAIN_EXISTS_ARGS,
-        fwc.fw_command,
-        fwc.chain[chain_num].table,
-        fwc.chain[chain_num].to_chain
-    );
-
-    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
-
-    log_msg(LOG_DEBUG, "chain_exists() CMD: '%s' (res: %d, err: %s)",
-        cmd_buf, res, err_buf);
-
-    if(EXTCMD_IS_SUCCESS(res))
-        log_msg(LOG_DEBUG, "'%s' table '%s' chain exists",
-            fwc.chain[chain_num].table,
+    return ipt_chain_status(opts, fwc.chain[chain_num].table,
             fwc.chain[chain_num].to_chain);
-    else
-        log_msg(LOG_ERR, "chain_exists() Error %i from cmd:'%s': %s",
-                res, cmd_buf, err_buf);
-
-    return res;
 }
 
 static int
 jump_rule_exists_chk_support(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int    exists = 0;
-    char   rule_buf[CMD_BUFSIZE] = {0};
+    int exists, n, res;
+    const struct fw_chain * const chain = &fwc.chain[chain_num];
+    char rule_buf[CMD_BUFSIZE] = {0};
 
-    snprintf(rule_buf, CMD_BUFSIZE-1, IPT_CHK_JUMP_RULE_ARGS,
-        fwc.chain[chain_num].table,
-        fwc.chain[chain_num].to_chain
-    );
+    n = snprintf(rule_buf, CMD_BUFSIZE-1, IPT_CHK_JUMP_RULE_ARGS,
+            chain->table, chain->to_chain);
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return EXTCMD_SEARCH_ERROR;
 
-    if(rule_exists_chk_support(opts, fwc.chain[chain_num].from_chain, rule_buf) == 1)
+    zero_cmd_buffers();
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_CHK_RULE_ARGS,
+            opts->fw_config->fw_command, chain->from_chain, rule_buf);
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return EXTCMD_SEARCH_ERROR;
+    res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
+            WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
+    if(EXTCMD_IS_SUCCESS(res) && pid_status == 0 && err_buf[0] == '\0')
+        exists = 1;
+    /* Legacy libiptc may report a missing jump using the generic ENOENT
+     * diagnostic. Only accept either exact diagnostic for this fixed
+     * jump query, after confirming both endpoint chains. Not atomic. */
+    else if((ipt_expected_failure(res, pid_status, err_buf,
+            "iptables: No chain/target/match by that name.\n") ||
+            ipt_expected_failure(res, pid_status, err_buf,
+            "iptables: Bad rule (does a matching rule exist in that chain?).\n")) &&
+            ipt_chain_status(opts, chain->table, chain->from_chain) == 1 &&
+            ipt_chain_status(opts, chain->table, chain->to_chain) == 1)
+        exists = 0;
+    else
+        exists = EXTCMD_SEARCH_ERROR;
+    if(exists < 0)
+        return exists;
+    if(exists == 1)
     {
         log_msg(LOG_DEBUG, "jump_rule_exists_chk_support() jump rule found");
         exists = 1;
@@ -485,30 +635,11 @@ static int
 jump_rule_exists_no_chk_support(const fko_srv_options_t * const opts,
         const int chain_num)
 {
-    int     exists = 0;
-    char    chain_search[CMD_BUFSIZE] = {0};
-
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
-        fwc.fw_command,
-        fwc.chain[chain_num].table,
-        fwc.chain[chain_num].from_chain
-    );
-
-    /* include spaces on either side as produced by 'iptables -L' output
-    */
-    snprintf(chain_search, CMD_BUFSIZE-1, " %s ",
-        fwc.chain[chain_num].to_chain);
-
-    if(search_extcmd(cmd_buf, WANT_STDERR,
-                NO_TIMEOUT, chain_search, &pid_status, opts) > 0)
-        exists = 1;
-
-    if(exists)
-        log_msg(LOG_DEBUG, "jump_rule_exists_no_chk_support() jump rule found");
-    else
-        log_msg(LOG_DEBUG, "jump_rule_exists_no_chk_support() jump rule not found");
-
-   return(exists);
+    const struct fw_chain *chain = &fwc.chain[chain_num];
+    char rule[CMD_BUFSIZE];
+    int count;
+    if(!iptables_format(rule,CMD_BUFSIZE-1,"-t %s -j %s",chain->table,chain->to_chain)) return -1;
+    return iptables_list_search(opts,chain->table,chain->from_chain,rule,0,&count);
 }
 
 static int
@@ -548,10 +679,15 @@ fw_dump_rules(const fko_srv_options_t * const opts)
 
             /* Create the list command
             */
-            snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_ALL_RULES_ARGS,
+            if (!iptables_format(cmd_buf, sizeof(cmd_buf), "%s " IPT_LIST_ALL_RULES_ARGS,
                 opts->fw_config->fw_command,
                 ch[i].table
-            );
+            ))
+            {
+                log_msg(LOG_ERR, "Incomplete iptables command");
+                ++got_err;
+                continue;
+            }
 
             res = run_extcmd(cmd_buf, NULL, 0, NO_STDERR,
                         NO_TIMEOUT, &pid_status, opts);
@@ -582,11 +718,16 @@ fw_dump_rules(const fko_srv_options_t * const opts)
 
             /* Create the list command
             */
-            snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
+            if (!iptables_format(cmd_buf, sizeof(cmd_buf), "%s " IPT_LIST_RULES_ARGS,
                 opts->fw_config->fw_command,
                 ch[i].table,
                 ch[i].to_chain
-            );
+            ))
+            {
+                log_msg(LOG_ERR, "Incomplete iptables command");
+                ++got_err;
+                continue;
+            }
 
             fprintf(stdout, "\n");
             fflush(stdout);
@@ -612,6 +753,7 @@ fw_dump_rules(const fko_srv_options_t * const opts)
 
 /* Quietly flush and delete all fwknop custom chains.
 */
+#if USE_LIBNETFILTER_QUEUE
 static void
 delete_all_chains(const fko_srv_options_t * const opts)
 {
@@ -702,12 +844,12 @@ delete_all_chains(const fko_srv_options_t * const opts)
 
         /* Delete the rule to direct traffic to the NFQ chain.
         */
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
+        if (!iptables_format(cmd_buf, sizeof(cmd_buf), "%s " IPT_DEL_JUMP_RULE_ARGS,
             fwc.fw_command,
             opts->config[CONF_NFQ_TABLE],
             "INPUT",
-            1
-        );
+            opts->config[CONF_NFQ_CHAIN]
+        )) return;
         res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE, WANT_STDERR,
                 NO_TIMEOUT, &pid_status, opts);
 
@@ -763,30 +905,75 @@ delete_all_chains(const fko_srv_options_t * const opts)
     return;
 }
 
+#endif
+
+/* Explicit cleanup of configured access chains. */
+static int
+iptables_cleanup_configured_chains(const fko_srv_options_t *opts)
+{
+    int i, target, jump, tries;
+    char del[CMD_BUFSIZE], flush[CMD_BUFSIZE], remove[CMD_BUFSIZE];
+    for(i=0; i<NUM_FWKNOP_ACCESS_TYPES; i++)
+    {
+        const struct fw_chain *c = &fwc.chain[i];
+        if(!c->target[0]) continue;
+        if(!iptables_format(del,CMD_BUFSIZE-1,"%s " IPT_DEL_JUMP_RULE_ARGS,fwc.fw_command,c->table,c->from_chain,c->to_chain) ||
+           !iptables_format(flush,CMD_BUFSIZE-1,"%s " IPT_FLUSH_CHAIN_ARGS,fwc.fw_command,c->table,c->to_chain) ||
+           !iptables_format(remove,CMD_BUFSIZE-1,"%s " IPT_DEL_CHAIN_ARGS,fwc.fw_command,c->table,c->to_chain)) return 0;
+        if(ipt_chain_status(opts,c->table,c->from_chain) != 1) return 0;
+        target = chain_exists(opts,i);
+        if(target < 0) return 0;
+        if(target == 0) continue;
+        /* Confirm a user-defined destination and complete listing framing
+         * before any destructive step. Rule equivalence is irrelevant to an
+         * explicitly requested flush of this configured chain. */
+        {
+            int count;
+            if(!strcmp(c->from_chain,c->to_chain) ||
+                    iptables_list_search(opts,c->table,c->to_chain,NULL,1,&count) != 0) return 0;
+        }
+        for(tries=0; tries<CMD_LOOP_TRIES; tries++)
+        {
+            jump = jump_rule_exists(opts,i);
+            if(jump < 0) return 0;
+            if(jump == 0) break;
+            if(!iptables_quiet_command(opts, del, LOG_ERR)) return 0;
+        }
+        if(jump_rule_exists(opts,i) != 0) return 0;
+        if(!iptables_quiet_command(opts, flush, LOG_ERR) || !iptables_quiet_command(opts, remove, LOG_ERR) ||
+                chain_exists(opts,i) != 0) return 0;
+    }
+    return 1;
+}
+
 static int
 create_chain(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int res = 0, rv = 0;
+    int res = 0, rv = 0, n;
 
     zero_cmd_buffers();
 
     /* Create the custom chain.
     */
-    snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_NEW_CHAIN_ARGS,
+    n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_NEW_CHAIN_ARGS,
         fwc.fw_command,
         fwc.chain[chain_num].table,
         fwc.chain[chain_num].to_chain
     );
 
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+    {
+        log_msg(LOG_ERR, "Incomplete firewall command");
+        return 0;
+    }
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE, WANT_STDERR,
                 NO_TIMEOUT, &pid_status, opts);
-    chop_newline(err_buf);
 
     log_msg(LOG_DEBUG, "create_chain() CMD: '%s' (res: %d, err: %s)",
         cmd_buf, res, err_buf);
 
     /* Expect full success on this */
-    if(EXTCMD_IS_SUCCESS(res))
+    if(EXTCMD_NOERROR(res,pid_status) && !err_buf[0])
         rv = 1;
     else
         log_msg(LOG_ERR, "create_chain() Error %i from cmd:'%s': %s",
@@ -798,19 +985,22 @@ create_chain(const fko_srv_options_t * const opts, const int chain_num)
 static int
 mk_chain(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int err = 0;
+    int chain_result, jump_result;
+    const struct fw_chain *c = &fwc.chain[chain_num];
+    if(!strcmp(c->from_chain,c->to_chain) ||
+            ipt_chain_status(opts,c->table,c->from_chain) != 1) return 1;
+    chain_result = chain_exists(opts, chain_num);
 
-    /* Make sure the required chain and jump rule exist
-    */
-    if(! chain_exists(opts, chain_num))
-        if(! create_chain(opts, chain_num))
-            err++;
-
-    if (! jump_rule_exists(opts, chain_num))
-        if(! add_jump_rule(opts, chain_num))
-            err++;
-
-    return err;
+    if(chain_result < 0)
+        return 1;
+    if(chain_result == 0 && !create_chain(opts, chain_num))
+        return 1;
+    jump_result = jump_rule_exists(opts, chain_num);
+    if(jump_result < 0)
+        return 1;
+    if(jump_result == 0 && !add_jump_rule(opts, chain_num))
+        return 1;
+    return 0;
 }
 
 /* Create the fwknop custom chains (at least those that are configured).
@@ -828,7 +1018,8 @@ create_fw_chains(const fko_srv_options_t * const opts)
         if(fwc.chain[i].target[0] == '\0')
             continue;
 
-        got_err += mk_chain(opts, i);
+        if(mk_chain(opts, i) != 0)
+            return 1;
     }
 
 #if USE_LIBNETFILTER_QUEUE
@@ -931,13 +1122,15 @@ create_fw_chains(const fko_srv_options_t * const opts)
 static int
 set_fw_chain_conf(const int type, const char * const conf_str)
 {
-    int i, j, is_err;
+    size_t i;
+    int j, is_err;
     char tbuf[MAX_LINE_LEN]  = {0};
     const char *ndx          = conf_str;
 
     char *chain_fields[FW_NUM_CHAIN_FIELDS];
 
-    struct fw_chain *chain = &(fwc.chain[type]);
+    struct fw_chain candidate = fwc.chain[type];
+    struct fw_chain *chain = &candidate;
 
     if(conf_str == NULL)
     {
@@ -947,8 +1140,7 @@ set_fw_chain_conf(const int type, const char * const conf_str)
 
     chain->type = type;
 
-    if(ndx != NULL)
-        chain_fields[0] = tbuf;
+    chain_fields[0] = tbuf;
 
     i = 0;
     j = 1;
@@ -956,8 +1148,12 @@ set_fw_chain_conf(const int type, const char * const conf_str)
     {
         if(*ndx != ' ')
         {
+            if(i >= sizeof(tbuf) - 1)
+                goto invalid_capacity;
             if(*ndx == ',')
             {
+                if(j >= FW_NUM_CHAIN_FIELDS)
+                    goto invalid_capacity;
                 tbuf[i] = '\0';
                 chain_fields[j++] = &(tbuf[++i]);
             }
@@ -968,7 +1164,7 @@ set_fw_chain_conf(const int type, const char * const conf_str)
                 && *ndx != ' '
                 && *ndx != ','
                 && *ndx != '_'
-                && isalnum(*ndx) == 0)
+                && isalnum((unsigned char)*ndx) == 0)
         {
             log_msg(LOG_ERR, "[*] Custom chain config parse error: "
                 "invalid character '%c' for chain type %i, "
@@ -990,13 +1186,16 @@ set_fw_chain_conf(const int type, const char * const conf_str)
     }
 
     /* Pull and set Target */
-    strlcpy(chain->target, chain_fields[0], sizeof(chain->target));
+    if(!config_value_copy(chain->target, sizeof(chain->target), chain_fields[0]))
+        goto invalid_capacity;
 
     /* Pull and set Table */
-    strlcpy(chain->table, chain_fields[1], sizeof(chain->table));
+    if(!config_value_copy(chain->table, sizeof(chain->table), chain_fields[1]))
+        goto invalid_capacity;
 
     /* Pull and set From_chain */
-    strlcpy(chain->from_chain, chain_fields[2], sizeof(chain->from_chain));
+    if(!config_value_copy(chain->from_chain, sizeof(chain->from_chain), chain_fields[2]))
+        goto invalid_capacity;
 
     /* Pull and set Jump_rule_position */
     chain->jump_rule_pos = strtol_wrapper(chain_fields[3],
@@ -1009,7 +1208,8 @@ set_fw_chain_conf(const int type, const char * const conf_str)
     }
 
     /* Pull and set To_chain */
-    strlcpy(chain->to_chain, chain_fields[4], sizeof(chain->to_chain));
+    if(!config_value_copy(chain->to_chain, sizeof(chain->to_chain), chain_fields[4]))
+        goto invalid_capacity;
 
     /* Pull and set to_chain rule position */
     chain->rule_pos = strtol_wrapper(chain_fields[5],
@@ -1020,7 +1220,12 @@ set_fw_chain_conf(const int type, const char * const conf_str)
             conf_str);
         return 0;
     }
+    fwc.chain[type] = candidate;
     return 1;
+
+invalid_capacity:
+    log_msg(LOG_ERR, "[*] Custom chain config exceeds field count or capacity for type %i", type);
+    return 0;
 }
 
 int
@@ -1030,7 +1235,12 @@ fw_config_init(fko_srv_options_t * const opts)
 
     /* Set our firewall exe command path (iptables in most cases).
     */
-    strlcpy(fwc.fw_command, opts->config[CONF_FIREWALL_EXE], sizeof(fwc.fw_command));
+    if(!config_value_copy(fwc.fw_command, sizeof(fwc.fw_command),
+            opts->config[CONF_FIREWALL_EXE]))
+    {
+        log_msg(LOG_ERR, "[*] Firewall executable path exceeds capacity");
+        return 0;
+    }
 
 #if HAVE_LIBFIU
     fiu_return_on("fw_config_init", 0);
@@ -1093,46 +1303,40 @@ fw_config_init(fko_srv_options_t * const opts)
 int
 fw_initialize(const fko_srv_options_t * const opts)
 {
-    int res = 1;
-
-    /* See if iptables offers the '-C' argument (older versions don't).  If not,
-     * then switch to parsing iptables -L output to find rules.
-    */
-    if(opts->ipt_disable_check_support)
-        have_ipt_chk_support = 0;
-    else
-        ipt_chk_support(opts);
-
-    /* Flush the chains (just in case) so we can start fresh.
-    */
-    if(strncasecmp(opts->config[CONF_FLUSH_IPT_AT_INIT], "Y", 1) == 0)
-        delete_all_chains(opts);
-
-    /* Now create any configured chains.
-    */
-    if(create_fw_chains(opts) != 0)
+    int i;
+    have_ipt_chk_support = 0;
+    if(!opts->ipt_disable_check_support)
     {
-        log_msg(LOG_WARNING,
-                "fw_initialize() Warning: Errors detected during fwknop custom chain creation");
-        res = 0;
+        if(iptables_probe(opts,0) != IPTABLES_CAP_SUPPORTED) goto failed;
+        have_ipt_chk_support = 1;
     }
-
-    /* Make sure that the 'comment' match is available
-    */
-    if(strncasecmp(opts->config[CONF_ENABLE_IPT_COMMENT_CHECK], "Y", 1) == 0)
+    if(strncasecmp(opts->config[CONF_ENABLE_IPT_COMMENT_CHECK],"Y",1) == 0)
     {
-        if(comment_match_exists(opts) == 1)
-        {
-            log_msg(LOG_INFO, "iptables 'comment' match is available");
-        }
+        if(iptables_probe(opts,1) != IPTABLES_CAP_SUPPORTED) goto failed;
+        log_msg(LOG_INFO, "iptables 'comment' match is available");
+    }
+    if(strncasecmp(opts->config[CONF_FLUSH_IPT_AT_INIT],"Y",1) == 0)
+    {
+#if USE_LIBNETFILTER_QUEUE
+        if(opts->enable_nfq_capture ||
+                strncasecmp(opts->config[CONF_ENABLE_NFQ_CAPTURE],"Y",1) == 0)
+            delete_all_chains(opts); /* deferred profile */
         else
-        {
-            log_msg(LOG_WARNING, "Warning: Could not use the 'comment' match");
-            res = 0;
-        }
+#endif
+        if(!iptables_cleanup_configured_chains(opts)) goto failed;
     }
-
-    return(res);
+    if(create_fw_chains(opts) != 0) goto failed;
+    for(i=0; i<NUM_FWKNOP_ACCESS_TYPES; i++)
+    {
+        if(!fwc.chain[i].target[0]) continue;
+        if(ipt_chain_status(opts,fwc.chain[i].table,fwc.chain[i].from_chain) != 1 ||
+                chain_exists(opts,i) != 1 || jump_rule_exists(opts,i) != 1) goto failed;
+    }
+    return 1;
+failed:
+    have_ipt_chk_support = 0;
+    log_msg(LOG_ERR,"iptables firewall initialization not confirmed; state may be partially changed; inspect before retry");
+    return 0;
 }
 
 int
@@ -1142,24 +1346,38 @@ fw_cleanup(const fko_srv_options_t * const opts)
             && opts->fw_flush == 0)
         return(0);
 
-    delete_all_chains(opts);
-    return(0);
+#if USE_LIBNETFILTER_QUEUE
+    if (opts->enable_nfq_capture || strncasecmp(opts->config[CONF_ENABLE_NFQ_CAPTURE], "Y", 1) == 0) {
+        delete_all_chains(opts);
+        return 0;
+    }
+#endif
+    if (!iptables_cleanup_configured_chains(opts)) {
+        log_msg(LOG_ERR, "Firewall cleanup incomplete; inspect configured chains");
+        return -1;
+    }
+    return 0;
 }
 
 static int
 create_rule(const fko_srv_options_t * const opts,
         const char * const fw_chain, const char * const fw_rule)
 {
-    int res = 0;
+    int res = 0, n;
 
     zero_cmd_buffers();
 
     if (strncasecmp(opts->config[CONF_ENABLE_RULE_PREPEND], "Y", 1) == 0) {
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -I %s %s",
+        n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -I %s %s",
                 opts->fw_config->fw_command, fw_chain, fw_rule);
     } else {
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -A %s %s",
+        n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -A %s %s",
                 opts->fw_config->fw_command, fw_chain, fw_rule);
+    }
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+    {
+        log_msg(LOG_ERR, "Incomplete firewall command");
+        return 0;
     }
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE, WANT_STDERR,
                 NO_TIMEOUT, &pid_status, opts);
@@ -1172,19 +1390,19 @@ create_rule(const fko_srv_options_t * const opts,
     {
         log_msg(LOG_DEBUG, "create_rule() Rule: '%s' added to %s",
                 fw_rule, fw_chain);
-        res = 1;
+        return 1;
     }
     else
         log_msg(LOG_ERR, "create_rule() Error %i from cmd:'%s': %s",
                 res, cmd_buf, err_buf);
 
-    return res;
+    return 0;
 }
 
-static void
+static int
 ipt_rule(const fko_srv_options_t * const opts,
         const char * const complete_rule_buf,
-        const char * const fw_rule_macro,
+        int outgoing,
         const char * const srcip,
         const char * const dstip,
         const unsigned int proto,
@@ -1194,20 +1412,23 @@ ipt_rule(const fko_srv_options_t * const opts,
         struct fw_chain * const chain,
         const unsigned int exp_ts,
         const time_t now,
+        int validate_only,
         const char * const msg,
         const char * const access_msg)
 {
     char rule_buf[CMD_BUFSIZE] = {0};
+    int n, exists;
 
     if(complete_rule_buf != NULL && complete_rule_buf[0] != 0x0)
     {
-        strlcpy(rule_buf, complete_rule_buf, CMD_BUFSIZE-1);
+        if(strlcpy(rule_buf, complete_rule_buf, CMD_BUFSIZE-1) >= CMD_BUFSIZE-1)
+            return 0;
     }
     else
     {
         memset(rule_buf, 0, CMD_BUFSIZE);
 
-        snprintf(rule_buf, CMD_BUFSIZE-1, fw_rule_macro,
+        n = snprintf(rule_buf, CMD_BUFSIZE-1, outgoing ? IPT_OUT_RULE_ARGS : IPT_RULE_ARGS,
             chain->table,
             proto,
             srcip,
@@ -1216,15 +1437,32 @@ ipt_rule(const fko_srv_options_t * const opts,
             exp_ts,
             chain->target
         );
+        if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+            return 0;
+    }
+
+    if (validate_only) {
+        char command[CMD_BUFSIZE];
+        return iptables_format(command, CMD_BUFSIZE-1, "%s -%c %s %s",
+                opts->fw_config->fw_command,
+                strncasecmp(opts->config[CONF_ENABLE_RULE_PREPEND], "Y", 1) == 0 ? 'I' : 'A',
+                chain->to_chain, rule_buf);
     }
 
     /* Check to make sure that the chain and jump rule exist
     */
-    mk_chain(opts, chain->type);
-
-    if(rule_exists(opts, chain, rule_buf, proto, srcip,
-                dstip, port, nat_ip, nat_port, exp_ts) == 0)
+    if(mk_chain(opts, chain->type) != 0)
     {
+        log_msg(LOG_ERR, "Firewall chain readiness not confirmed");
+        return 0;
+    }
+
+    exists = rule_exists(opts, chain, rule_buf, proto, srcip,
+                dstip, port, nat_ip, nat_port, exp_ts);
+    if(exists < 0) return 0;
+    if(exists == 0)
+    {
+        if (chain->active_rules < 0 || chain->active_rules == INT_MAX) return 0;
         if(create_rule(opts, chain->to_chain, rule_buf))
         {
             log_msg(LOG_INFO, "Added %s rule to %s for %s -> %s %s, expires at %u",
@@ -1240,21 +1478,21 @@ ipt_rule(const fko_srv_options_t * const opts,
             if(chain->next_expire < now || exp_ts < chain->next_expire)
                 chain->next_expire = exp_ts;
         }
+        else return 0;
     }
 
-    return;
+    return 1;
 }
 
-static void forward_access_rule(const fko_srv_options_t * const opts,
+static int forward_access_rule(const fko_srv_options_t * const opts,
         const acc_stanza_t * const acc,
         struct fw_chain * const fwd_chain,
         const char * const nat_ip,
         const unsigned int nat_port,
         const unsigned int fst_proto,
-        const unsigned int fst_port,
         spa_data_t * const spadat,
         const unsigned int exp_ts,
-        const time_t now)
+        const time_t now, int validate_only)
 {
     char   rule_buf[CMD_BUFSIZE] = {0};
 
@@ -1266,39 +1504,40 @@ static void forward_access_rule(const fko_srv_options_t * const opts,
     if(acc->forward_all)
     {
 
-        snprintf(rule_buf, CMD_BUFSIZE-1, IPT_FWD_ALL_RULE_ARGS,
+        if (!iptables_format(rule_buf, sizeof(rule_buf), IPT_FWD_ALL_RULE_ARGS,
             fwd_chain->table,
             spadat->use_src_ip,
             exp_ts,
             fwd_chain->target
-        );
+        ))
+            return 0;
 
         /* Make a global ACCEPT rule for all ports/protocols
         */
-        ipt_rule(opts, rule_buf, NULL, spadat->use_src_ip,
+        return ipt_rule(opts, rule_buf, 0, spadat->use_src_ip,
             NULL, ANY_PROTO, ANY_PORT, NULL, NAT_ANY_PORT,
-            fwd_chain, exp_ts, now, "FORWARD ALL", "*/*");
+            fwd_chain, exp_ts, now, validate_only, "FORWARD ALL", "*/*");
     }
     else
     {
-        snprintf(rule_buf, CMD_BUFSIZE-1, IPT_FWD_RULE_ARGS,
+        if (!iptables_format(rule_buf, sizeof(rule_buf), IPT_FWD_RULE_ARGS,
             fwd_chain->table,
             fst_proto,
             spadat->use_src_ip,
             nat_port,
             exp_ts,
             fwd_chain->target
-        );
+        ))
+            return 0;
         /* Make the FORWARD access rule
         */
-        ipt_rule(opts, rule_buf, NULL, spadat->use_src_ip,
+        return ipt_rule(opts, rule_buf, 0, spadat->use_src_ip,
             NULL, fst_proto, nat_port, NULL, NAT_ANY_PORT,
-            fwd_chain, exp_ts, now, "FORWARD", spadat->spa_message_remain);
+            fwd_chain, exp_ts, now, validate_only, "FORWARD", spadat->spa_message_remain);
     }
-    return;
 }
 
-static void dnat_rule(const fko_srv_options_t * const opts,
+static int dnat_rule(const fko_srv_options_t * const opts,
         const acc_stanza_t * const acc,
         struct fw_chain * const dnat_chain,
         const char * const nat_ip,
@@ -1307,7 +1546,7 @@ static void dnat_rule(const fko_srv_options_t * const opts,
         const unsigned int fst_port,
         spa_data_t * const spadat,
         const unsigned int exp_ts,
-        const time_t now)
+        const time_t now, int validate_only)
 {
     char   rule_buf[CMD_BUFSIZE] = {0};
 
@@ -1318,26 +1557,27 @@ static void dnat_rule(const fko_srv_options_t * const opts,
     {
         memset(rule_buf, 0, CMD_BUFSIZE);
 
-        snprintf(rule_buf, CMD_BUFSIZE-1, IPT_DNAT_ALL_RULE_ARGS,
+        if (!iptables_format(rule_buf, sizeof(rule_buf), IPT_DNAT_ALL_RULE_ARGS,
             dnat_chain->table,
             spadat->use_src_ip,
             (fwc.use_destination ? spadat->pkt_destination_ip : IPT_ANY_IP),
             exp_ts,
             dnat_chain->target,
             nat_ip
-        );
+        ))
+            return 0;
 
         /* Make a global DNAT rule for all ports/protocols
         */
-        ipt_rule(opts, rule_buf, NULL, spadat->use_src_ip,
+        return ipt_rule(opts, rule_buf, 0, spadat->use_src_ip,
             NULL, ANY_PROTO, ANY_PORT, NULL, NAT_ANY_PORT,
-            dnat_chain, exp_ts, now, "DNAT ALL", "*/*");
+            dnat_chain, exp_ts, now, validate_only, "DNAT ALL", "*/*");
     }
     else
     {
         memset(rule_buf, 0, CMD_BUFSIZE);
 
-        snprintf(rule_buf, CMD_BUFSIZE-1, IPT_DNAT_RULE_ARGS,
+        if (!iptables_format(rule_buf, sizeof(rule_buf), IPT_DNAT_RULE_ARGS,
             dnat_chain->table,
             fst_proto,
             spadat->use_src_ip,
@@ -1347,17 +1587,17 @@ static void dnat_rule(const fko_srv_options_t * const opts,
             dnat_chain->target,
             nat_ip,
             nat_port
-        );
+        ))
+            return 0;
 
-        ipt_rule(opts, rule_buf, NULL, spadat->use_src_ip,
+        return ipt_rule(opts, rule_buf, 0, spadat->use_src_ip,
             (fwc.use_destination ? spadat->pkt_destination_ip : IPT_ANY_IP),
-            fst_proto, fst_port, nat_ip, nat_port, dnat_chain, exp_ts, now,
+            fst_proto, fst_port, nat_ip, nat_port, dnat_chain, exp_ts, now, validate_only,
             "DNAT", spadat->spa_message_remain);
     }
-    return;
 }
 
-static void snat_rule(const fko_srv_options_t * const opts,
+static int snat_rule(const fko_srv_options_t * const opts,
         const acc_stanza_t * const acc,
         const char * const nat_ip,
         const unsigned int nat_port,
@@ -1365,7 +1605,7 @@ static void snat_rule(const fko_srv_options_t * const opts,
         const unsigned int fst_port,
         spa_data_t * const spadat,
         const unsigned int exp_ts,
-        const time_t now)
+        const time_t now, int validate_only)
 {
     char     rule_buf[CMD_BUFSIZE] = {0};
     char     snat_target[SNAT_TARGET_BUFSIZE] = {0};
@@ -1381,7 +1621,8 @@ static void snat_rule(const fko_srv_options_t * const opts,
     {
         /* Default to MASQUERADE */
         snat_chain = &(opts->fw_config->chain[IPT_MASQUERADE_ACCESS]);
-        snprintf(snat_target, SNAT_TARGET_BUFSIZE-1, " ");
+        if (!iptables_format(snat_target, sizeof(snat_target), " "))
+            return 0;
 
         /* Add SNAT or MASQUERADE rules.
         */
@@ -1389,31 +1630,34 @@ static void snat_rule(const fko_srv_options_t * const opts,
         {
             /* Using static SNAT */
             snat_chain = &(opts->fw_config->chain[IPT_SNAT_ACCESS]);
-            snprintf(snat_target, SNAT_TARGET_BUFSIZE-1,
-                "--to-source %s", acc->force_snat_ip);
+            if (!iptables_format(snat_target, sizeof(snat_target),
+                "--to-source %s", acc->force_snat_ip))
+                return 0;
         }
         else if((opts->config[CONF_SNAT_TRANSLATE_IP] != NULL)
             && is_valid_ipv4_addr(opts->config[CONF_SNAT_TRANSLATE_IP], strlen(opts->config[CONF_SNAT_TRANSLATE_IP])))
         {
             /* Using static SNAT */
             snat_chain = &(opts->fw_config->chain[IPT_SNAT_ACCESS]);
-            snprintf(snat_target, SNAT_TARGET_BUFSIZE-1,
-                "--to-source %s", opts->config[CONF_SNAT_TRANSLATE_IP]);
+            if (!iptables_format(snat_target, sizeof(snat_target),
+                "--to-source %s", opts->config[CONF_SNAT_TRANSLATE_IP]))
+                return 0;
         }
 
         memset(rule_buf, 0, CMD_BUFSIZE);
 
-        snprintf(rule_buf, CMD_BUFSIZE-1, IPT_SNAT_ALL_RULE_ARGS,
+        if (!iptables_format(rule_buf, sizeof(rule_buf), IPT_SNAT_ALL_RULE_ARGS,
             snat_chain->table,
             spadat->use_src_ip,
             exp_ts,
             snat_chain->target,
             snat_target
-        );
+        ))
+            return 0;
 
-        ipt_rule(opts, rule_buf, NULL, spadat->use_src_ip,
+        return ipt_rule(opts, rule_buf, 0, spadat->use_src_ip,
             NULL, ANY_PROTO, ANY_PORT, NULL, NAT_ANY_PORT,
-            snat_chain, exp_ts, now, "SNAT ALL", "*/*");
+            snat_chain, exp_ts, now, validate_only, "SNAT ALL", "*/*");
     }
     else
     {
@@ -1423,35 +1667,39 @@ static void snat_rule(const fko_srv_options_t * const opts,
         {
             /* Using static SNAT */
             snat_chain = &(opts->fw_config->chain[IPT_SNAT_ACCESS]);
-            snprintf(snat_target, SNAT_TARGET_BUFSIZE-1,
-                "--to-source %s", acc->force_snat_ip);
+            if (!iptables_format(snat_target, sizeof(snat_target),
+                "--to-source %s", acc->force_snat_ip))
+                return 0;
         }
         else if(acc->force_snat && acc->force_masquerade)
         {
             /* Using MASQUERADE */
             snat_chain = &(opts->fw_config->chain[IPT_MASQUERADE_ACCESS]);
-            snprintf(snat_target, SNAT_TARGET_BUFSIZE-1,
-                "--to-ports %i", fst_port);
+            if (!iptables_format(snat_target, sizeof(snat_target),
+                "--to-ports %i", fst_port))
+                return 0;
         }
         else if((opts->config[CONF_SNAT_TRANSLATE_IP] != NULL)
             && is_valid_ipv4_addr(opts->config[CONF_SNAT_TRANSLATE_IP], strlen(opts->config[CONF_SNAT_TRANSLATE_IP])))
         {
             /* Using static SNAT */
             snat_chain = &(opts->fw_config->chain[IPT_SNAT_ACCESS]);
-            snprintf(snat_target, SNAT_TARGET_BUFSIZE-1,
-                "--to-source %s", opts->config[CONF_SNAT_TRANSLATE_IP]);
+            if (!iptables_format(snat_target, sizeof(snat_target),
+                "--to-source %s", opts->config[CONF_SNAT_TRANSLATE_IP]))
+                return 0;
         }
         else
         {
             /* Using MASQUERADE */
             snat_chain = &(opts->fw_config->chain[IPT_MASQUERADE_ACCESS]);
-            snprintf(snat_target, SNAT_TARGET_BUFSIZE-1,
-                "--to-ports %i", fst_port);
+            if (!iptables_format(snat_target, sizeof(snat_target),
+                "--to-ports %i", fst_port))
+                return 0;
         }
 
         memset(rule_buf, 0, CMD_BUFSIZE);
 
-        snprintf(rule_buf, CMD_BUFSIZE-1, IPT_SNAT_RULE_ARGS,
+        if (!iptables_format(rule_buf, sizeof(rule_buf), IPT_SNAT_RULE_ARGS,
             snat_chain->table,
             fst_proto,
             nat_ip,
@@ -1459,14 +1707,14 @@ static void snat_rule(const fko_srv_options_t * const opts,
             exp_ts,
             snat_chain->target,
             snat_target
-        );
+        ))
+            return 0;
 
-        ipt_rule(opts, rule_buf, NULL, spadat->use_src_ip,
+        return ipt_rule(opts, rule_buf, 0, spadat->use_src_ip,
                 NULL, fst_proto, nat_port, nat_ip, nat_port,
-                snat_chain, exp_ts, now, "SNAT",
+                snat_chain, exp_ts, now, validate_only, "SNAT",
                 spadat->spa_message_remain);
     }
-    return;
 }
 
 /****************************************************************************/
@@ -1493,21 +1741,21 @@ process_spa_request(const fko_srv_options_t * const opts,
     acc_port_list_t *ple = NULL;
 
     char            *ndx = NULL;
-    int             res = 0, is_err;
-    int             str_len;
+    int             is_err;
+    size_t          str_len;
     time_t          now;
     unsigned int    exp_ts;
 
     /* Parse and expand our access message.
     */
-    if(expand_acc_port_list(&port_list, spadat->spa_message_remain) != 1)
+    if(expand_acc_port_list(&port_list, spadat->spa_message_remain) != 1 || port_list == NULL)
     {
         /* technically we would already have exited with an error if there were
          * any memory allocation errors (see the add_port_list() function), but
          * for completeness...
         */
         free_acc_port_list(port_list);
-        return res;
+        return -1;
     }
 
     /* Start at the top of the proto-port list...
@@ -1522,16 +1770,24 @@ process_spa_request(const fko_srv_options_t * const opts,
 
     /* Set our expire time value.
     */
-    time(&now);
-    exp_ts = now + spadat->fw_access_timeout;
+    int64_t seconds;
+    uint32_t expiration;
+    if (!fwk_time_to_nonnegative_i64(time(&now), &seconds) ||
+        !fwk_expiration(seconds, spadat->fw_access_timeout, &expiration)) {
+        log_msg(LOG_ERR, "Invalid access expiration");
+        free_acc_port_list(port_list);
+        return -1;
+    }
+    exp_ts = expiration;
 
     /* deal with SPA packets that themselves request a NAT operation
     */
-    if(spadat->message_type == FKO_LOCAL_NAT_ACCESS_MSG
+    int nat_request = (spadat->message_type == FKO_LOCAL_NAT_ACCESS_MSG
       || spadat->message_type == FKO_CLIENT_TIMEOUT_LOCAL_NAT_ACCESS_MSG
       || spadat->message_type == FKO_NAT_ACCESS_MSG
       || spadat->message_type == FKO_CLIENT_TIMEOUT_NAT_ACCESS_MSG
-      || acc->force_nat)
+      || acc->force_nat);
+    if (nat_request)
     {
         if(acc->force_nat)
         {
@@ -1542,18 +1798,19 @@ process_spa_request(const fko_srv_options_t * const opts,
         {
             ndx = strchr(spadat->nat_access, ',');
             str_len = strcspn(spadat->nat_access, ",");
-            if((ndx != NULL) && (str_len <= MAX_HOSTNAME_LEN))
+            if((ndx != NULL) && (str_len > 0) && (str_len < sizeof(nat_dst)))
             {
-                strlcpy(nat_dst, spadat->nat_access, str_len+1);
-                if(! is_valid_ipv4_addr(nat_dst, str_len))
+                memcpy(nat_dst, spadat->nat_access, str_len);
+                nat_dst[str_len] = '\0';
+                if(! is_valid_ipv4_addr(nat_dst, (int)str_len))
                 {
                     if(strncasecmp(opts->config[CONF_ENABLE_NAT_DNS], "Y", 1) == 0)
                     {
-                        if (!is_valid_hostname(nat_dst, str_len))
+                        if (!is_valid_hostname(nat_dst, (int)str_len))
                         {
                             log_msg(LOG_INFO, "Invalid Hostname in NAT SPA message");
                             free_acc_port_list(port_list);
-                            return res;
+                            return -1;
                         }
                         if (ipv4_resolve(nat_dst, nat_ip) == 0)
                         {
@@ -1563,14 +1820,14 @@ process_spa_request(const fko_srv_options_t * const opts,
                         {
                             log_msg(LOG_INFO, "Unable to resolve Hostname in NAT SPA message");
                             free_acc_port_list(port_list);
-                            return res;
+                            return -1;
                         }
                     }
                     else
                     {
                         log_msg(LOG_INFO, "Received Hostname in NAT SPA message, but hostname is disabled.");
                         free_acc_port_list(port_list);
-                        return res;
+                        return -1;
 
                     }
                 }
@@ -1585,317 +1842,247 @@ process_spa_request(const fko_srv_options_t * const opts,
                 {
                     log_msg(LOG_INFO, "Invalid NAT port in SPA message");
                     free_acc_port_list(port_list);
-                    res = is_err;
-                    return res;
+                    return is_err;
                 }
             }
             else
             {
                 log_msg(LOG_INFO, "Invalid NAT IP in SPA message");
                 free_acc_port_list(port_list);
-                return res;
+                return -1;
             }
         }
 
-        if(spadat->message_type == FKO_LOCAL_NAT_ACCESS_MSG
-                || spadat->message_type == FKO_CLIENT_TIMEOUT_LOCAL_NAT_ACCESS_MSG)
-        {
-            ipt_rule(opts, NULL, IPT_RULE_ARGS, spadat->use_src_ip,
-                (fwc.use_destination ? spadat->pkt_destination_ip : IPT_ANY_IP),
-                fst_proto, nat_port, nat_ip, nat_port, in_chain, exp_ts,
-                now, "local NAT", spadat->spa_message_remain);
-        }
-        else if(strlen(fwd_chain->to_chain))
-        {
-            /* FORWARD access rule
-            */
-            forward_access_rule(opts, acc, fwd_chain, nat_ip,
-                    nat_port, fst_proto, fst_port, spadat, exp_ts, now);
-        }
-
-        /* DNAT rule
-        */
-        if(strlen(dnat_chain->to_chain) && !acc->disable_dnat)
-            dnat_rule(opts, acc, dnat_chain, nat_ip,
-                    nat_port, fst_proto, fst_port, spadat, exp_ts, now);
-
-        /* SNAT rule
-        */
-        if(acc->force_snat || strncasecmp(opts->config[CONF_ENABLE_IPT_SNAT], "Y", 1) == 0)
-            snat_rule(opts, acc, nat_ip, nat_port,
-                    fst_proto, fst_port, spadat, exp_ts, now);
     }
-    else /* Non-NAT request - this is the typical case. */
-    {
-        /* Create an access command for each proto/port for the source ip.
-        */
-        while(ple != NULL)
-        {
-            ipt_rule(opts, NULL, IPT_RULE_ARGS, spadat->use_src_ip,
-                (fwc.use_destination ? spadat->pkt_destination_ip : IPT_ANY_IP),
-                ple->proto, ple->port, NULL, NAT_ANY_PORT,
-                in_chain, exp_ts, now, "access", spadat->spa_message_remain);
 
-            /* We need to make a corresponding OUTPUT rule if out_chain target
-             * is not NULL.
-            */
-            if(strlen(out_chain->to_chain))
+    /* Render every rule before the first firewall operation. */
+    for (int pass = 0; pass < 2; ++pass) {
+        int validate_only = pass == 0;
+        ple = port_list;
+        if (nat_request)
+        {
+            if(spadat->message_type == FKO_LOCAL_NAT_ACCESS_MSG
+                    || spadat->message_type == FKO_CLIENT_TIMEOUT_LOCAL_NAT_ACCESS_MSG)
             {
-                ipt_rule(opts, NULL, IPT_OUT_RULE_ARGS, spadat->use_src_ip,
+                if (!ipt_rule(opts, NULL, 0, spadat->use_src_ip,
+                    (fwc.use_destination ? spadat->pkt_destination_ip : IPT_ANY_IP),
+                    fst_proto, nat_port, nat_ip, nat_port, in_chain, exp_ts,
+                    now, validate_only, "local NAT", spadat->spa_message_remain))
+                    goto incomplete;
+            }
+            else if(strlen(fwd_chain->to_chain))
+            {
+                /* FORWARD access rule
+                */
+                if (!forward_access_rule(opts, acc, fwd_chain, nat_ip,
+                        nat_port, fst_proto, spadat, exp_ts, now, validate_only))
+                    goto incomplete;
+            }
+
+            /* DNAT rule
+            */
+            if(strlen(dnat_chain->to_chain) && !acc->disable_dnat)
+                if (!dnat_rule(opts, acc, dnat_chain, nat_ip,
+                        nat_port, fst_proto, fst_port, spadat, exp_ts, now, validate_only))
+                    goto incomplete;
+
+            /* SNAT rule
+            */
+            if(acc->force_snat || strncasecmp(opts->config[CONF_ENABLE_IPT_SNAT], "Y", 1) == 0)
+                if (!snat_rule(opts, acc, nat_ip, nat_port,
+                        fst_proto, fst_port, spadat, exp_ts, now, validate_only))
+                    goto incomplete;
+        }
+        else /* Non-NAT request - this is the typical case. */
+        {
+            /* Create an access command for each proto/port for the source ip.
+            */
+            while(ple != NULL)
+            {
+                if (!ipt_rule(opts, NULL, 0, spadat->use_src_ip,
                     (fwc.use_destination ? spadat->pkt_destination_ip : IPT_ANY_IP),
                     ple->proto, ple->port, NULL, NAT_ANY_PORT,
-                    out_chain, exp_ts, now, "OUTPUT", spadat->spa_message_remain);
+                    in_chain, exp_ts, now, validate_only, "access", spadat->spa_message_remain))
+                    goto incomplete;
+
+                /* We need to make a corresponding OUTPUT rule if out_chain target
+                 * is not NULL.
+                */
+                if(strlen(out_chain->to_chain))
+                {
+                    if (!ipt_rule(opts, NULL, 1, spadat->use_src_ip,
+                        (fwc.use_destination ? spadat->pkt_destination_ip : IPT_ANY_IP),
+                        ple->proto, ple->port, NULL, NAT_ANY_PORT,
+                        out_chain, exp_ts, now, validate_only, "OUTPUT", spadat->spa_message_remain))
+                        goto incomplete;
+                }
+                ple = ple->next;
             }
-            ple = ple->next;
         }
+
     }
 
     /* Done with the port list for access rules.
     */
     free_acc_port_list(port_list);
 
-    return(res);
+    return 0;
+
+incomplete:
+    log_msg(LOG_ERR, "Firewall request incomplete; inspect configured chains");
+    free_acc_port_list(port_list);
+    return -1;
 }
 
-static void
-rm_expired_rules(const fko_srv_options_t * const opts,
-        const char * const ipt_output_buf,
-        char *ndx, struct fw_chain *ch, int cpos, time_t now)
+/* Each write uses only the exact option tokens from a complete -S record.
+ * The semantic parser validates a separate copy (it normalizes NAT fields). */
+#define EXPIRY_LIST_BYTES (256U * 1024U)
+#define EXPIRY_SPEC_BYTES 1024
+#define EXPIRY_BATCH_LIMIT 8
+#define EXPIRY_COMMAND_MS 15000
+
+struct expiry_snapshot {
+    char candidate[EXPIRY_SPEC_BYTES];
+    int count;
+    time_t earliest;
+};
+
+static enum expiry_status
+read_expiry_snapshot(char *listing, const struct fw_chain *chain, time_t now,
+        const char *previous, struct expiry_snapshot *snapshot)
 {
-    char        exp_str[12]     = {0};
-    char        rule_num_str[6] = {0};
-    char        *rn_start, *rn_end, *tmp_mark;
-
-    int         res, is_err, rn_offset=0, rule_num;
-    time_t      rule_exp, min_exp = 0;
-
-    /* walk the list and process rules as needed.
-    */
-    while (ndx != NULL) {
-        /* Jump forward and extract the timestamp
-        */
-        ndx += strlen(EXPIRE_COMMENT_PREFIX);
-
-        /* remember this spot for when we look for the next
-         * rule.
-        */
-        tmp_mark = ndx;
-
-        strlcpy(exp_str, ndx, sizeof(exp_str));
-        if (strchr(exp_str, '*') != NULL)
-            strchr(exp_str, '*')[0] = '\0';
-
-        chop_spaces(exp_str);
-        if(!is_digits(exp_str))
-        {
-            /* go to the next rule if it exists
-            */
-            ndx = strstr(tmp_mark, EXPIRE_COMMENT_PREFIX);
-            continue;
+    char *line = listing;
+    int header = 0;
+    memset(snapshot, 0, sizeof(*snapshot));
+    while (*line) {
+        char *end = strchr(line, '\n'), *op, *name, *extra;
+        if (!end) return EXPIRY_INVALID_LIST;
+        *end = '\0';
+        if (iptables_token(&line, &op) != 1 || iptables_token(&line, &name) != 1 ||
+                strcmp(name, chain->to_chain)) return EXPIRY_INVALID_LIST;
+        if (!header) {
+            if (strcmp(op, "-N") || iptables_token(&line, &extra) != 0) return EXPIRY_INVALID_LIST;
+            header = 1;
+        } else {
+            if (strcmp(op, "-A") || !*line) return EXPIRY_INVALID_LIST;
+            if (strstr(line, EXPIRE_COMMENT_PREFIX)) {
+                struct iptables_rule rule;
+                char copy[EXPIRY_SPEC_BYTES];
+                unsigned int seconds;
+                size_t prefix = strlen(EXPIRE_COMMENT_PREFIX);
+                if (!iptables_format(copy, sizeof(copy), "%s", line))
+                    return EXPIRY_SPEC_TOO_LONG;
+                if (!iptables_parse_rule(copy, NULL, &rule)) return EXPIRY_INVALID_RULE;
+                if (!strncmp(rule.comment, EXPIRE_COMMENT_PREFIX, prefix) &&
+                        !strcmp(rule.target, chain->target)) {
+                    if (!iptables_number(rule.comment + prefix, UINT32_MAX, &seconds) ||
+                            seconds == 0 ||
+                            (uint64_t)(time_t)seconds != seconds) return EXPIRY_INVALID_RULE;
+                    /* Identical rules have no distinguishable instance ID. */
+                    if (!strcmp(line, previous)) return EXPIRY_STILL_PRESENT;
+                    if (!strcmp(line, snapshot->candidate)) return EXPIRY_DUPLICATE;
+                    ++snapshot->count;
+                    if ((time_t)seconds <= now && !snapshot->candidate[0])
+                        strcpy(snapshot->candidate, line);
+                    if (!snapshot->earliest || (time_t)seconds < snapshot->earliest)
+                        snapshot->earliest = (time_t)seconds;
+                }
+            }
         }
-
-        rule_exp = (time_t)atoll(exp_str);
-
-        if(rule_exp <= now)
-        {
-            /* Backtrack and get the rule number and delete it.
-            */
-            rn_start = ndx;
-            while(--rn_start > ipt_output_buf)
-            {
-                if(*rn_start == '\n')
-                    break;
-            }
-
-            if(*rn_start != '\n')
-            {
-                /* This should not happen. But if it does, complain,
-                 * decrement the active rule value, and go on.
-                */
-                log_msg(LOG_ERR,
-                    "Rule parse error while finding rule line start in chain %i",
-                    cpos);
-
-                if (ch[cpos].active_rules > 0)
-                    ch[cpos].active_rules--;
-
-                break;
-            }
-            rn_start++;
-
-            rn_end = strchr(rn_start, ' ');
-            if(rn_end == NULL)
-            {
-                /* This should not happen. But if it does, complain,
-                 * decrement the active rule value, and go on.
-                */
-                log_msg(LOG_ERR,
-                    "Rule parse error while finding rule number in chain %i",
-                    cpos);
-
-                if (ch[cpos].active_rules > 0)
-                    ch[cpos].active_rules--;
-
-                break;
-            }
-
-            strlcpy(rule_num_str, rn_start, (rn_end - rn_start)+1);
-
-            rule_num = strtol_wrapper(rule_num_str, rn_offset, RCHK_MAX_IPT_RULE_NUM,
-                    NO_EXIT_UPON_ERR, &is_err);
-            if(is_err != FKO_SUCCESS)
-            {
-                log_msg(LOG_ERR,
-                    "Rule parse error while finding rule number in chain %i",
-                    cpos);
-
-                if (ch[cpos].active_rules > 0)
-                    ch[cpos].active_rules--;
-
-                break;
-            }
-
-            zero_cmd_buffers();
-
-            snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_DEL_RULE_ARGS,
-                opts->fw_config->fw_command,
-                ch[cpos].table,
-                ch[cpos].to_chain,
-                rule_num - rn_offset /* account for position of previously
-                                        deleted rule with rn_offset */
-            );
-
-            res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE,
-                    WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-            chop_newline(err_buf);
-
-            log_msg(LOG_DEBUG, "rm_expired_rules() CMD: '%s' (res: %d, err: %s)",
-                cmd_buf, res, err_buf);
-
-            if(EXTCMD_IS_SUCCESS(res))
-            {
-                log_msg(LOG_INFO, "Removed rule %s from %s with expire time of %u",
-                    rule_num_str, ch[cpos].to_chain, rule_exp
-                );
-
-                rn_offset++;
-
-                if (ch[cpos].active_rules > 0)
-                    ch[cpos].active_rules--;
-            }
-            else
-                log_msg(LOG_ERR, "rm_expired_rules() Error %i from cmd:'%s': %s",
-                        res, cmd_buf, err_buf);
-
-        }
-        else
-        {
-            /* Track the minimum future rule expire time.
-            */
-            min_exp = (min_exp < rule_exp) ? min_exp : rule_exp;
-        }
-
-        /* Push our tracking index forward beyond (just processed) _exp_
-         * string so we can continue to the next rule in the list.
-        */
-        ndx = strstr(tmp_mark, EXPIRE_COMMENT_PREFIX);
+        line = end + 1;
     }
-
-    /* Set the next pending expire time accordingly. 0 if there are no
-     * more rules, or whatever the next expected (min_exp) time will be.
-    */
-    if(ch[cpos].active_rules < 1)
-        ch[cpos].next_expire = 0;
-    else if(min_exp)
-        ch[cpos].next_expire = min_exp;
-
-    return;
+    return header ? EXPIRY_COMPLETE : EXPIRY_INVALID_LIST;
 }
 
-/* Iterate over the configure firewall access chains and purge expired
- * firewall rules.
-*/
+static enum expiry_status
+expire_chain(const fko_srv_options_t *opts, struct fw_chain *chain, time_t now)
+{
+    char previous[EXPIRY_SPEC_BYTES] = "";
+    char *listing = malloc(EXPIRY_LIST_BYTES);
+    enum expiry_status status;
+    int delete_succeeded = 0;
+    if (!listing) return EXPIRY_NO_MEMORY;
+    for (unsigned int writes = 0; ; ++writes) {
+        struct expiry_snapshot snapshot;
+        char *argv[64] = {opts->fw_config->fw_command, "-w", "10",
+            "-t", chain->table, "-S", chain->to_chain, NULL};
+        if (!run_expiry_command(argv, listing, EXPIRY_LIST_BYTES, EXPIRY_COMMAND_MS)) {
+            status = EXPIRY_LIST_UNAVAILABLE;
+            break;
+        }
+        status = read_expiry_snapshot(listing, chain, now, previous, &snapshot);
+        if (status != EXPIRY_COMPLETE) break;
+        if (delete_succeeded)
+            log_msg(LOG_INFO, "Removed expired rule from %s/%s: %s",
+                    chain->table, chain->to_chain, previous);
+        if (!snapshot.candidate[0] || writes == EXPIRY_BATCH_LIMIT) {
+            chain->active_rules = snapshot.count;
+            chain->next_expire = snapshot.earliest;
+            if (snapshot.candidate[0]) status = EXPIRY_BATCH_PENDING;
+            break;
+        }
+        strcpy(previous, snapshot.candidate);
+        char *cursor = snapshot.candidate, *token;
+        size_t argc = 7;
+        int rc;
+        argv[5] = "-D";
+        while ((rc = iptables_token(&cursor, &token)) == 1) {
+            if (argc + 1 >= sizeof(argv) / sizeof(argv[0])) break;
+            argv[argc++] = token;
+        }
+        if (rc != 0) {
+            status = EXPIRY_INVALID_ARGS;
+            break;
+        }
+        argv[argc] = NULL;
+        delete_succeeded = run_expiry_command(argv, listing, EXPIRY_LIST_BYTES, EXPIRY_COMMAND_MS);
+        if (!delete_succeeded)
+            log_msg(LOG_DEBUG, "Checking outcome of expired rule removal in %s/%s",
+                    chain->table, chain->to_chain);
+        /* Re-read after every attempt. A failed write followed by confirmed
+         * absence is resolved. An unreadable chain or unchanged spec is not. */
+    }
+    free(listing);
+    return status;
+}
+
 void
-check_firewall_rules(const fko_srv_options_t * const opts,
-        const int chk_rm_all)
+check_firewall_rules(const fko_srv_options_t * const opts, const int chk_rm_all)
 {
-    char            *ndx;
-    char            ipt_output_buf[STANDARD_CMD_OUT_BUFSIZE] = {0};
-
-    int             i, res;
-    time_t          now;
-
-    struct fw_chain *ch = opts->fw_config->chain;
-
-    time(&now);
-
-    /* Iterate over each chain and look for active rules to delete.
-    */
-    for(i=0; i < NUM_FWKNOP_ACCESS_TYPES; i++)
-    {
-        /* If there are no active rules or we have not yet
-         * reached our expected next expire time, continue.
-        */
-        if(!chk_rm_all && (ch[i].active_rules == 0 || ch[i].next_expire > now))
-            continue;
-
-        if(ch[i].table[0] == '\0' || ch[i].to_chain[i] == '\0')
-            continue;
-
-        zero_cmd_buffers();
-        memset(ipt_output_buf, 0x0, STANDARD_CMD_OUT_BUFSIZE);
-
-        /* Get the current list of rules for this chain and delete
-         * any that have expired. Note that chk_rm_all puts us in
-         * garbage collection mode, and allows any rules that have
-         * been manually added (potentially by a program separate
-         * from fwknopd) to take advantage of fwknopd's timeout
-         * mechanism.
-        */
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPT_LIST_RULES_ARGS,
-            opts->fw_config->fw_command,
-            ch[i].table,
-            ch[i].to_chain
-        );
-
-        res = run_extcmd(cmd_buf, ipt_output_buf, STANDARD_CMD_OUT_BUFSIZE,
-                WANT_STDERR, NO_TIMEOUT, &pid_status, opts);
-        chop_newline(ipt_output_buf);
-
-        log_msg(LOG_DEBUG,
-            "check_firewall_rules() CMD: '%s' (res: %d, ipt_output_buf: %s)",
-            cmd_buf, res, ipt_output_buf);
-
-        if(!EXTCMD_IS_SUCCESS(res))
-        {
-            log_msg(LOG_ERR,
-                    "check_firewall_rules() Error %i from cmd:'%s': %s",
-                    res, cmd_buf, ipt_output_buf);
-            continue;
+    time_t now = time(NULL);
+    if (now == (time_t)-1) return;
+    for (int i = 0; i < NUM_FWKNOP_ACCESS_TYPES; ++i) {
+        struct fw_chain *chain = &opts->fw_config->chain[i];
+        if (!chain->table[0] || !chain->to_chain[0]) continue;
+        if (!chk_rm_all && !chain->expiry_retry &&
+                (chain->active_rules == 0 || chain->next_expire > now)) continue;
+        enum expiry_status status = expire_chain(opts, chain, now);
+        if (status != EXPIRY_COMPLETE && status != chain->expiry_retry) {
+            static const char *const reason[] = {
+                [EXPIRY_BATCH_PENDING] = "batch limit reached",
+                [EXPIRY_NO_MEMORY] = "cannot allocate chain listing buffer",
+                [EXPIRY_LIST_UNAVAILABLE] = "could not obtain a complete chain listing",
+                [EXPIRY_INVALID_LIST] = "incomplete or malformed chain listing",
+                [EXPIRY_SPEC_TOO_LONG] = "marked rule exceeds the specification buffer",
+                [EXPIRY_INVALID_RULE] = "invalid marked rule or expiration timestamp",
+                [EXPIRY_DUPLICATE] = "duplicate expired rule specification",
+                [EXPIRY_STILL_PRESENT] = "rule still present after removal attempt",
+                [EXPIRY_INVALID_ARGS] = "cannot build exact removal arguments"
+            };
+            log_msg(status == EXPIRY_BATCH_PENDING ? LOG_DEBUG : LOG_WARNING,
+                    "Expiration pending in %s/%s: %s", chain->table, chain->to_chain,
+                    reason[status]);
+            if (status != EXPIRY_BATCH_PENDING)
+                chain->expiry_warning_active = 1;
+        } else if (status == EXPIRY_COMPLETE && chain->expiry_warning_active) {
+            log_msg(LOG_INFO, "Expiration check recovered in %s/%s",
+                    chain->table, chain->to_chain);
+            chain->expiry_warning_active = 0;
         }
-
-        log_msg(LOG_DEBUG, "RES=%i, CMD_BUF: %s\nRULES LIST: %s",
-                res, cmd_buf, ipt_output_buf);
-
-        ndx = strstr(ipt_output_buf, EXPIRE_COMMENT_PREFIX);
-        if(ndx == NULL)
-        {
-            /* we did not find a candidate rule to expire
-            */
-            log_msg(LOG_DEBUG,
-                "Did not find expire comment in rules list %i", i);
-
-            if (ch[i].active_rules > 0)
-                ch[i].active_rules--;
-
-            continue;
-        }
-
-        rm_expired_rules(opts, ipt_output_buf, ndx, ch, i, now);
+        chain->expiry_retry = status;
     }
-
-    return;
 }
+
 
 int
 validate_ipt_chain_conf(const char * const chain_str)

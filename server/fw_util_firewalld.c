@@ -69,7 +69,7 @@ rule_exists_no_chk_support(const fko_srv_options_t * const opts,
         const unsigned int nat_port,
         const unsigned int exp_ts)
 {
-    int     rule_exists=0;
+    int     rule_exists=0, search_result;
     char    fw_line_buf[CMD_BUFSIZE]     = {0};
     char    target_search[CMD_BUFSIZE]   = {0};
     char    proto_search[CMD_BUFSIZE]    = {0};
@@ -124,8 +124,14 @@ rule_exists_no_chk_support(const fko_srv_options_t * const opts,
     /* search for each of the substrings - the rule expiration time is the
      * primary search method
     */
-    if(search_extcmd_getline(cmd_buf, fw_line_buf,
-                CMD_BUFSIZE, NO_TIMEOUT, exp_ts_search, &pid_status, opts))
+    search_result = search_extcmd_getline(cmd_buf, fw_line_buf,
+                CMD_BUFSIZE, NO_TIMEOUT, exp_ts_search, &pid_status, opts);
+    if(search_result < 0)
+    {
+        log_msg(LOG_ERR, "Rule existence search failed");
+        return EXTCMD_SEARCH_ERROR;
+    }
+    if(search_result > 0)
     {
         chop_newline(fw_line_buf);
         /* we have an iptables policy rule that matches the
@@ -204,6 +210,11 @@ rule_exists_chk_support(const fko_srv_options_t * const opts,
             "rule_exists_chk_support() CMD: '%s' (res: %d, err: %s)",
             cmd_buf, res, err_buf);
 
+    if(!EXTCMD_IS_SUCCESS(res))
+    {
+        log_msg(LOG_ERR, "Rule check outcome is not confirmed");
+        return EXTCMD_SEARCH_ERROR;
+    }
     if(strncmp(err_buf, "success", strlen("success")) == 0)
     {
         rule_exists = 1;
@@ -242,6 +253,8 @@ rule_exists(const fko_srv_options_t * const opts,
                 (opts->fw_config->use_destination ? dstip : NULL), port,
                 nat_ip, nat_port, exp_ts);
 
+    if(rule_exists < 0)
+        return rule_exists;
     if(rule_exists == 1)
         log_msg(LOG_DEBUG, "rule_exists() Rule : '%s' in %s already exists",
                 rule, fwc->to_chain);
@@ -297,7 +310,7 @@ firewd_chk_support(const fko_srv_options_t * const opts)
     log_msg(LOG_DEBUG, "firewd_chk_support() CMD: '%s' (res: %d, err: %s)",
         cmd_buf, res, err_buf);
 
-    if(strncmp(err_buf, "success", strlen("success")) == 0)
+    if(EXTCMD_IS_SUCCESS(res) && strncmp(err_buf, "success", strlen("success")) == 0)
     {
         log_msg(LOG_DEBUG, "firewd_chk_support() -C supported");
         have_firewd_chk_support = 1;
@@ -479,7 +492,10 @@ jump_rule_exists_chk_support(const fko_srv_options_t * const opts, const int cha
         fwc.chain[chain_num].to_chain
     );
 
-    if(rule_exists_chk_support(opts, fwc.chain[chain_num].from_chain, rule_buf) == 1)
+    exists = rule_exists_chk_support(opts, fwc.chain[chain_num].from_chain, rule_buf);
+    if(exists < 0)
+        return exists;
+    if(exists == 1)
     {
         log_msg(LOG_DEBUG, "jump_rule_exists_chk_support() jump rule found");
         exists = 1;
@@ -508,9 +524,14 @@ jump_rule_exists_no_chk_support(const fko_srv_options_t * const opts,
     snprintf(chain_search, CMD_BUFSIZE-1, " %s ",
         fwc.chain[chain_num].to_chain);
 
-    if(search_extcmd(cmd_buf, WANT_STDERR,
-                NO_TIMEOUT, chain_search, &pid_status, opts) > 0)
-        exists = 1;
+    exists = search_extcmd(cmd_buf, WANT_STDERR,
+                NO_TIMEOUT, chain_search, &pid_status, opts);
+    if(exists < 0)
+    {
+        log_msg(LOG_ERR, "Jump rule existence search failed");
+        return EXTCMD_SEARCH_ERROR;
+    }
+    exists = (exists > 0);
 
     if(exists)
         log_msg(LOG_DEBUG,
@@ -810,7 +831,7 @@ create_chain(const fko_srv_options_t * const opts, const int chain_num)
 static int
 mk_chain(const fko_srv_options_t * const opts, const int chain_num)
 {
-    int err = 0;
+    int err = 0, jump_result;
 
     /* Make sure the required chain and jump rule exist
     */
@@ -818,7 +839,10 @@ mk_chain(const fko_srv_options_t * const opts, const int chain_num)
         if(! create_chain(opts, chain_num))
             err++;
 
-    if (! jump_rule_exists(opts, chain_num))
+    jump_result = jump_rule_exists(opts, chain_num);
+    if(jump_result < 0)
+        err++;
+    else if(jump_result == 0)
         if(! add_jump_rule(opts, chain_num))
             err++;
 
@@ -1167,18 +1191,20 @@ static int
 create_rule(const fko_srv_options_t * const opts,
         const char * const fw_chain, const char * const fw_rule)
 {
-    int res = 0;
+    int res = 0, n;
 
     zero_cmd_buffers();
 
     if (strncasecmp(opts->config[CONF_ENABLE_RULE_PREPEND], "Y", 1) == 0) {
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -I %s %s",
+        n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -I %s %s",
                 opts->fw_config->fw_command, fw_chain, fw_rule);
     } else {
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -A %s %s",
+        n = snprintf(cmd_buf, CMD_BUFSIZE-1, "%s -A %s %s",
                 opts->fw_config->fw_command, fw_chain, fw_rule);
     }
 
+    if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+        return 0;
     res = run_extcmd(cmd_buf, err_buf, CMD_BUFSIZE, WANT_STDERR,
                 NO_TIMEOUT, &pid_status, opts);
     chop_newline(err_buf);
@@ -1189,13 +1215,13 @@ create_rule(const fko_srv_options_t * const opts,
     if(EXTCMD_IS_SUCCESS(res))
     {
         log_msg(LOG_DEBUG, "create_rule() Rule: '%s' added to %s", fw_rule, fw_chain);
-        res = 1;
+        return 1;
     }
     else
         log_msg(LOG_ERR, "create_rule() Error %i from cmd:'%s': %s",
                 res, cmd_buf, err_buf);
 
-    return res;
+    return 0;
 }
 
 static void
@@ -1215,16 +1241,18 @@ firewd_rule(const fko_srv_options_t * const opts,
         const char * const access_msg)
 {
     char rule_buf[CMD_BUFSIZE] = {0};
+    int n;
 
     if(complete_rule_buf != NULL && complete_rule_buf[0] != 0x0)
     {
-        strlcpy(rule_buf, complete_rule_buf, CMD_BUFSIZE-1);
+        if(strlcpy(rule_buf, complete_rule_buf, CMD_BUFSIZE-1) >= CMD_BUFSIZE-1)
+            return;
     }
     else
     {
         memset(rule_buf, 0, CMD_BUFSIZE);
 
-        snprintf(rule_buf, CMD_BUFSIZE-1, fw_rule_macro,
+        n = snprintf(rule_buf, CMD_BUFSIZE-1, fw_rule_macro,
             chain->table,
             proto,
             srcip,
@@ -1233,11 +1261,17 @@ firewd_rule(const fko_srv_options_t * const opts,
             exp_ts,
             chain->target
         );
+        if(n < 0 || (size_t)n >= CMD_BUFSIZE-1)
+            return;
     }
 
     /* Check to make sure that the chain and jump rule exists
     */
-    mk_chain(opts, chain->type);
+    if(mk_chain(opts, chain->type) != 0)
+    {
+        log_msg(LOG_ERR, "Firewall chain readiness not confirmed");
+        return;
+    }
 
     if(rule_exists(opts, chain, rule_buf, proto, srcip,
                 dstip, port, nat_ip, nat_port, exp_ts) == 0)

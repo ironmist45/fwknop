@@ -302,7 +302,7 @@ int
 validate_nat_access_msg(const char *msg)
 {
     const char   *ndx;
-    int     host_len;
+    size_t  host_len;
     int     res         = FKO_SUCCESS;
     int     startlen    = strnlen(msg, MAX_SPA_MESSAGE_SIZE);
 

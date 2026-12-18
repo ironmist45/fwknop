@@ -253,8 +253,9 @@ replay_file_cache_init(fko_srv_options_t *opts)
         }
         else
         {
-            if(write(digest_file_fd, digest_header, strlen(digest_header))
-                    != strlen(digest_header)) {
+            size_t len = strlen(digest_header);
+            ssize_t written = write(digest_file_fd, digest_header, len);
+            if(written < 0 || (size_t)written != len) {
                 log_msg(LOG_WARNING,
                     "Did not write expected number of bytes to digest cache: %s",
                     opts->config[CONF_DIGEST_FILE]);

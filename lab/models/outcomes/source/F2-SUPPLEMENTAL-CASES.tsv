@@ -1,0 +1,31 @@
+id	stimulus	expected	post_state	links
+F2-01	context OPEN correct key; owner slot NULL; all 4 allocations succeed	OK	DRAFT; one credit; no event responsibility	MO-01
+F2-02	DRAINING context new prepare	BUSY	zero allocator calls; unchanged	MO-11
+F2-03	wrong request/generation in context	MISMATCH	no reservation or allocation	MO-01
+F2-04	occupied output owner slot	INVALID	owner unchanged; zero alloc/free	MO-02
+F2-05	core/required/diagnostic/membership actual allocation ordinal 1..4 fails	NOMEM	free successful allocations in reverse order; release provisional credit; serial burned	MO-04
+F2-06	zero diagnostic and membership arrays; fault-only fixture	OK	NULL arrays; skipped ordinals; no dispatch authorization	MO-10
+F2-07	held > cap before reservation	CONTRADICTION	no repair or subtraction	PE-50
+F2-08	free bytes but typed slot exhausted	LIMIT	no reservation	PE-51
+F2-09	pool cap has room but ticket ledger full	LIMIT	no reservation	PE-51
+F2-10	last ticket serial UINT64_MAX	OVERFLOW	no reuse; ledger unchanged	PE-53
+F2-11	failed constructor after issuing serial 7	NOMEM	next successful reservation serial 8; held restored	MO-04
+F2-12	draft activation with missing owner binding	INVALID	DRAFT remains; no event admission	MO-01
+F2-13	live outcome in draining context receives valid event	per admission table	retention allowed; no new context allocation	MO-28
+F2-14	transfer with occupied destination	BUSY	credit source proof and destination unchanged	PE-55
+F2-15	transfer with distinct valid owner and same compatible pool	OK	fresh ticket; same held; old ticket stale	PE-60
+F2-16	cross-pool transfer	MISMATCH	no cross-pool credit substitution	PE-55
+F2-17	transfer after ticket sequence exhausted	OVERFLOW	all ownership unchanged	PE-55
+F2-18	whole-owner handoff with retainer full	LIMIT	source primary pins credits preserved	PE-60
+F2-19	live disposal without release proof	BUSY	object pins and credit retained	MO-26
+F2-20	retainer disposal with exact eligible proof	OK	credit consumed once; owned pins released; no debt settlement	MO-27
+F2-21	context close with live dependent object/ticket	BUSY	registry retained	MO-48
+F2-22	ordered required detail full but membership fits	LIMIT/ADMITTED_DETAIL_OMITTED	cursor advances once; required_dropped++ and membership retained	MO-29
+F2-23	ordered optional detail full	LIMIT/ADMITTED_DETAIL_OMITTED	cursor advances; diagnostic_dropped++; no new required loss	MO-33
+F2-24	ordered membership full with verified violation	LIMIT/ORDER_LOST_NO_ADMISSION	monotonic violation; no cursor or distinct increment	PE-63
+F2-25	unordered exact duplicate of omitted required detail	OK/UNORDERED_DUPLICATE	no new pin/fold/count	PE-63
+F2-26	unordered same ID conflicting content	CONTRADICTION/NOT_ADMITTED	no untrusted fold	PE-63
+F2-27	unordered valid independently proved fact membership unavailable	LIMIT/UNORDERED_LOSS	monotonic flags; miss-attempt counter only	MO-38
+F2-28	unordered unverified fact representation unavailable	LIMIT/UNORDERED_LOSS	no facts folded; no distinct count or miss counter	MO-39
+F2-29	NULL admission receipt with valid event	INVALID	no mutation	MO-28
+F2-30	dispose after summary copy only	BUSY	no settlement; K05 K10 independent	PE-59

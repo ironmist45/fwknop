@@ -45,11 +45,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for spec in 'bionic3:47432281735:947bc32b97d2c787f4a41fcecf90b2f74943550c'; do
-              IFS=: read -r rev run commit <<< "$spec"
-              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/1" > "$EVIDENCE/$rev-run.json"
-              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > "$EVIDENCE/$rev-artifacts.json"
-              artifact_id=$(python3 -I -S -B - "$EVIDENCE" "$rev" "$run" "$commit" "$GITHUB_REPOSITORY" <<'PY'
+          rev=bionic4
+          run=49393009068
+          commit=4c24e32b3a470e8cf25713fa4232ccd9609c16f5
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/1" > "$EVIDENCE/$rev-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > "$EVIDENCE/$rev-artifacts.json"
+          artifact_id=$(python3 -I -S -B - "$EVIDENCE" "$rev" "$run" "$commit" "$GITHUB_REPOSITORY" <<'PY'
           import json
           import sys
           from pathlib import Path
@@ -61,9 +62,8 @@ jobs:
           assert run["run_attempt"] == 1
           assert run["head_sha"] == commit
           assert run["head_branch"] == "backport/bionic"
-          assert run["event"] in ("push", "workflow_dispatch")
-          if rev == "bionic3":
-              assert run["event"] == "push"
+          assert run["event"] == "push" and run["run_number"] == 37
+          assert run["path"] == ".github/workflows/build-bionic.yml"
           assert run["repository"]["full_name"] == repo
           assert run["status"] == "completed" and run["conclusion"] == "success"
           inv = json.loads((root / (rev + "-artifacts.json")).read_text())
@@ -74,7 +74,7 @@ jobs:
           item = matches[0]
           assert not item["expired"] and item["size_in_bytes"] > 0
           assert item["digest"] == "sha256:" + {
-              "bionic3": "55a2b320c3b8314cd8ae6433fb447ea6d87b7fd7954aa17ee5970fe0f1700b47",
+              "bionic4": "6d9df3d96ca078141ed91c8eda12ba8c19f6a8e76a4726892665d5fa6968866f",
           }[rev]
           binding = item.get("workflow_run")
           if binding is not None:
@@ -82,11 +82,10 @@ jobs:
           assert type(item["id"]) is int and item["id"] > 0
           print(item["id"])
           PY
-              )
-              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$INPUTS/$rev.zip"
-          done
+          )
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$INPUTS/$rev.zip"
           (cd "$INPUTS" && sha256sum -c <<'HASHES'
-          55a2b320c3b8314cd8ae6433fb447ea6d87b7fd7954aa17ee5970fe0f1700b47  bionic3.zip
+          6d9df3d96ca078141ed91c8eda12ba8c19f6a8e76a4726892665d5fa6968866f  bionic4.zip
           HASHES
           ) | tee "$EVIDENCE/archive-verification.log"
 
@@ -106,7 +105,7 @@ jobs:
               "libfko3": "amd64", "libfko3-dev": "amd64", "libfko-doc": "all",
           }
           for rev, run, commit in (
-              ("bionic3", "47432281735", "947bc32b97d2c787f4a41fcecf90b2f74943550c"),
+              ("bionic4", "49393009068", "4c24e32b3a470e8cf25713fa4232ccd9609c16f5"),
           ):
               with zipfile.ZipFile(inputs / (rev + ".zip")) as zf:
                   names = zf.namelist()
@@ -182,9 +181,9 @@ jobs:
         run: |
           set -euo pipefail
           context=$(mktemp -d "$RUNNER_TEMP/fwknop-rollback-build.XXXXXX")
-          mkdir -p "$context/input/stock" "$context/input/bionic3"
+          mkdir -p "$context/input/stock" "$context/input/bionic4"
           cp "$INPUTS/stock/"*.deb "$INPUTS/stock/SHA256SUMS" "$context/input/stock/"
-          cp "$INPUTS/bionic3/"*.deb "$INPUTS/bionic3/SHA256SUMS" "$context/input/bionic3/"
+          cp "$INPUTS/bionic4/"*.deb "$INPUTS/bionic4/SHA256SUMS" "$context/input/bionic4/"
           cat > "$context/Dockerfile" <<'DOCKER'
           FROM docker.io/library/ubuntu:18.04@sha256:dca176c9663a7ba4c1f0e710986f5a25e672842963d95b960191e2d9f7185ebe
           SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -192,7 +191,7 @@ jobs:
           RUN set -eu; export LC_ALL=C DEBIAN_FRONTEND=noninteractive; \
               printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> /var/log/fwknop-policy.log\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; \
               (cd /input/stock && sha256sum -c SHA256SUMS); \
-              (cd /input/bionic3 && sha256sum -c SHA256SUMS); \
+              (cd /input/bionic4 && sha256sum -c SHA256SUMS); \
               apt-get -o Acquire::Retries=2 update > /tmp/apt-update.log 2>&1 || { cat /tmp/apt-update.log; exit 1; }; \
               cat /tmp/apt-update.log; ! grep -Eq '^[WE]:' /tmp/apt-update.log || exit 1; \
               apt-get -y --no-install-recommends --no-remove \
@@ -201,8 +200,8 @@ jobs:
                   install python3 /input/stock/*.deb; \
               test -z "$(dpkg --audit)"; apt-get check; \
               mkdir -p /opt/test-client; \
-              dpkg-deb -x /input/bionic3/fwknop-client_2.6.11-0+local.bionic3_amd64.deb /opt/test-client; \
-              dpkg-deb -x /input/bionic3/libfko3_2.6.11-0+local.bionic3_amd64.deb /opt/test-client; \
+              dpkg-deb -x /input/bionic4/fwknop-client_2.6.11-0+local.bionic4_amd64.deb /opt/test-client; \
+              dpkg-deb -x /input/bionic4/libfko3_2.6.11-0+local.bionic4_amd64.deb /opt/test-client; \
               rm -rf /var/lib/apt/lists/*
           DOCKER
           tag="fwknop-rollback:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -266,7 +265,7 @@ jobs:
           # No remote endpoints are used: all traffic stays on this container's loopback.
           cat /proc/net/route
           stock=2.6.9-2
-          target=2.6.11-0+local.bionic3
+          target=2.6.11-0+local.bionic4
           libdir=/usr/lib/x86_64-linux-gnu
           client_root=/opt/test-client
           client_lib="$client_root$libdir"
@@ -278,11 +277,16 @@ jobs:
           policy=/usr/sbin/policy-rc.d
           policy_log=/var/log/fwknop-policy.log
           (cd /input/stock && sha256sum -c SHA256SUMS)
-          (cd /input/bionic3 && sha256sum -c SHA256SUMS)
-          sha256sum -c <<HASHES
-          6092d1e0e635342ae9d218fe237f4ca406bc61305f8d7809e6dc86df143531f5  $client
-          03857cc7cf152b832f06ddad1f48c9906db805e90feb5bdfe49e505d4a2dfa9f  $client_lib/libfko.so.3.0.0
-          HASHES
+          (cd /input/bionic4 && sha256sum -c SHA256SUMS)
+          reference="$work/reference"
+          mkdir "$reference"
+          for package in fwknop-client fwknop-server libfko3; do
+              deb="/input/bionic4/${package}_${target}_amd64.deb"
+              dpkg-deb -x "$deb" "$reference"
+          done
+          cmp "$client" "$reference/usr/bin/fwknop"
+          cmp "$client_lib/libfko.so.3.0.0" "$reference$libdir/libfko.so.3.0.0"
+          sha256sum "$client" "$client_lib/libfko.so.3.0.0" "$reference/usr/sbin/fwknopd"
           client_ldd=$(LD_LIBRARY_PATH="$client_lib" ldd "$client")
           printf '%s\n' "$client_ldd"
           ! grep -Fq 'not found' <<< "$client_ldd" || exit 1
@@ -322,8 +326,8 @@ jobs:
                   hash_lib=874e89659ed6bff134f2e987c03240e4633d1ed2af9fcb8e26b0ae878115f1bd
               else
                   test "$version" = "$target"
-                  hash_server=05cb893f8d3a57ea99ed9aaff7859aa7d2cc43f0efd31721107a0cdb4dd9edfe
-                  hash_lib=03857cc7cf152b832f06ddad1f48c9906db805e90feb5bdfe49e505d4a2dfa9f
+                  hash_server=$(sha256sum "$reference/usr/sbin/fwknopd" | cut -d' ' -f1)
+                  hash_lib=$(sha256sum "$reference$libdir/libfko.so.3.0.0" | cut -d' ' -f1)
               fi
               printf '%s  %s\n' "$hash_server" /usr/sbin/fwknopd "$hash_lib" "$libdir/libfko.so.3.0.0" | sha256sum -c -
               test "$(readlink -f "$libdir/libfko.so.3")" = "$libdir/libfko.so.3.0.0"
@@ -352,19 +356,39 @@ jobs:
                   test "$count" -eq 9
                   access_md5=f29f2f1528ae2ecba6b3ce1667ad23cd
               else
-                  test "$rev" = bionic3
-                  test "$count" -eq 8
-                  access_md5=b36c9b2403bb0653e3c0706a1eb066b2
+                  test "$rev" = bionic4
+                  test "$count" -eq 9
+                  access_md5=$(md5sum "$reference$access" | cut -d' ' -f1)
               fi
               echo "[PASS] Original package MD5 manifests: $rev ($count records)"
               dpkg-query -W -f='${Conffiles}\n' fwknop-server > "$work/conffiles.current"
               cat "$work/conffiles.current"
-              printf '%s %s\n' /etc/default/fwknop-server dce9773b70fb636a599dc62f9f43b68d \
-                  "$access" "$access_md5" "$conf" 5eb608cd8fdec5fcb72c2f234c79cb07 \
-                  /etc/init.d/fwknop-server c21dcdc41a8c43423cc83ef3fd8c15b4 | sort > "$work/conffiles.expected"
-              awk 'NF {if (NF != 2) exit 1; print $1, $2}' "$work/conffiles.current" | sort | cmp - "$work/conffiles.expected"
-              echo '[PASS] Registered conffile metadata: 4/4'
-              for path in "${configs[@]}"; do
+              local unit=/lib/systemd/system/fwknop-server.service
+              local active=("$access" "$conf")
+              if [[ "$rev" = stock ]]; then
+                  active=("${configs[@]}")
+                  test ! -e "$unit" && test ! -L "$unit" || return 1
+                  printf '%s %s\n' /etc/default/fwknop-server dce9773b70fb636a599dc62f9f43b68d \
+                      "$access" "$access_md5" "$conf" 5eb608cd8fdec5fcb72c2f234c79cb07 \
+                      /etc/init.d/fwknop-server c21dcdc41a8c43423cc83ef3fd8c15b4 | sort > "$work/conffiles.expected"
+              else
+                  for path in /etc/default/fwknop-server /etc/init.d/fwknop-server; do
+                      test ! -e "$path" && test ! -L "$path" || return 1
+                  done
+                  test -f "$unit"
+                  test ! -L "$unit"
+                  test "$(stat -c '%a %u:%g' "$unit")" = '644 0:0'
+                  cmp "$unit" "$reference$unit"
+                  grep -Fxq 'ExecStart=/usr/sbin/fwknopd --foreground' "$unit"
+                  printf '%s %s\n' "$access" "$access_md5" "$conf" 5eb608cd8fdec5fcb72c2f234c79cb07 | sort > "$work/conffiles.expected"
+              fi
+              awk -v rev="$rev" '
+                  rev=="bionic4" && NF==3 && $3=="obsolete" &&
+                      ($1=="/etc/default/fwknop-server" || $1=="/etc/init.d/fwknop-server") {next}
+                  NF {if (NF!=2) exit 1; print $1, $2}
+              ' "$work/conffiles.current" | sort | cmp - "$work/conffiles.expected"
+              echo "[PASS] Active conffiles: $rev ${#active[@]}"
+              for path in "${active[@]}"; do
                   test -f "$path"
                   test ! -L "$path"
                   test "$(stat -c '%u:%g' "$path")" = 0:0
@@ -372,8 +396,10 @@ jobs:
               done
               test "$(stat -c %a "$access")" = 600
               test "$(stat -c %a "$conf")" = 600
-              test "$(stat -c %a /etc/default/fwknop-server)" = 644
-              test "$(stat -c %a /etc/init.d/fwknop-server)" = 755
+              if [[ "$rev" = stock ]]; then
+                  test "$(stat -c %a /etc/default/fwknop-server)" = 644
+                  test "$(stat -c %a /etc/init.d/fwknop-server)" = 755
+              fi
           }
           no_daemon
           check_packages "$stock"
@@ -434,6 +460,7 @@ jobs:
               cp -p "$path" "$work/original/${path##*/}"
           done
           sha256sum "${configs[@]}" > "$work/configs.before"
+          sha256sum "$access" "$conf" > "$work/active.before"
           cat "$work/configs.before"
           sha256sum "$work/keys.conf" > "$work/keyfile.sha256"
           echo '[PASS] Original synthetic stock configuration saved'
@@ -472,6 +499,9 @@ jobs:
               /usr/sbin/fwknopd -f -v -c "$conf" -a "$access" > "$server_log" 2>&1 &
               pid=$!
               wait_log "$server_log" 'Starting fwknopd main event loop.'
+              if [[ "$phase" = upgraded ]]; then
+                  grep -F "Starting fwknopd 2.6.11 (build #37 commit 4c24e32b3a47)" "$server_log"
+              fi
               kill -0 "$pid"
               grep -F 'Using Digest Cache:' "$server_log"
               test -s "$cache"
@@ -622,7 +652,8 @@ jobs:
               # No dependency resolution or network access inside the test container.
               : > "$policy_log"
               local options=(--force-confold)
-              if [[ "$rev" = stock ]]; then options+=(--force-downgrade); fi
+              # Restore the two retired stock conffiles on this disposable fixture only.
+              if [[ "$rev" = stock ]]; then options+=(--force-downgrade --force-confmiss); fi
               dpkg "${options[@]}" \
                   '--path-include=/usr/share/doc/*' '--path-include=/usr/share/man/*' -i "${debs[@]}"
               printf '\n--- Service policy during %s transaction ---\n' "$rev"
@@ -646,10 +677,10 @@ jobs:
           echo '[PASS] STOCK_BASELINE_FUNCTIONAL'
 
           printf '\n=== UPGRADE TWO PACKAGES ===\n'
-          transaction bionic3
+          transaction bionic4
           check_packages "$target"
-          check_files bionic3
-          sha256sum -c "$work/configs.before"
+          check_files bionic4
+          sha256sum -c "$work/active.before"
           sha256sum -c "$work/keyfile.sha256"
           sha256sum -c "$work/cache-stock.sha256"
           check_config_verify
@@ -676,9 +707,10 @@ jobs:
           stop_server
           test "$(rule_count)" -eq 1
           preserve_cache upgraded
-          echo '[PASS] BIONIC3_UPGRADE_FUNCTIONAL'
+          echo '[PASS] BIONIC4_UPGRADE_FUNCTIONAL'
 
           printf '\n=== ROLLBACK TWO PACKAGES ===\n'
+          echo "[INFO] Stock rollback with --force-confmiss for retired SysV files"
           transaction stock
           grep -Eq '^fwknop-server[[:space:]]+\(?restart\)?([[:space:]]|$)' "$policy_log"
           echo '[PASS] Stock postinst restart request blocked by policy-rc.d'
@@ -704,14 +736,14 @@ jobs:
           sha256sum -c "$work/configs.before"
           check_firewall
           echo '[PASS] STOCK_ROLLBACK_FUNCTIONAL'
-          echo '[PASS] BIONIC3_DOCKER_UPGRADE_ROLLBACK'
+          echo '[PASS] BIONIC4_DOCKER_UPGRADE_ROLLBACK'
           SH
           docker inspect "$name" > "$EVIDENCE/functional-container-after.json"
           printf '%s\n' "$rc" > "$EVIDENCE/FUNCTIONAL_EXIT_CODE"
           test "$rc" -eq 0
           test "$(docker inspect --format '{{.State.ExitCode}} {{.State.Running}} {{.State.OOMKilled}}' "$name")" = '0 false false'
-          grep -Fxq '[PASS] BIONIC3_DOCKER_UPGRADE_ROLLBACK' "$EVIDENCE/functional.log"
-          printf '%s\n' BIONIC3_DOCKER_UPGRADE_ROLLBACK_PASS > "$EVIDENCE/STATUS"
+          grep -Fxq '[PASS] BIONIC4_DOCKER_UPGRADE_ROLLBACK' "$EVIDENCE/functional.log"
+          printf '%s\n' BIONIC4_DOCKER_UPGRADE_ROLLBACK_PASS > "$EVIDENCE/STATUS"
 
       - name: Finalize runtime evidence
         if: always()
@@ -719,7 +751,7 @@ jobs:
           set -euo pipefail
           test -d "$EVIDENCE"
           cd "$EVIDENCE"
-          if [[ ! -f STATUS ]]; then printf '%s\n' BIONIC3_DOCKER_UPGRADE_ROLLBACK_NON_PASS > STATUS; fi
+          if [[ ! -f STATUS ]]; then printf '%s\n' BIONIC4_DOCKER_UPGRADE_ROLLBACK_NON_PASS > STATUS; fi
           printf '%s\n' 'production_authorized=false' 'runtime_qualified=false' 'legacy_kernel_tested=false' 'systemd_237_tested=false' > DISPOSITION
           manifest=$(mktemp "$RUNNER_TEMP/fwknop-runtime-manifest.XXXXXX")
           find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > "$manifest"

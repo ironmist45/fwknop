@@ -1,0 +1,35 @@
+check-attempt-mutations.sh/mismatch	tests/check-attempt-obligation.c:60	attempt_registry_note_event(r,bad,&report) == status
+check-attempt-mutations.sh/fence	tests/check-attempt-obligation.c:55	o.unresolved && o.fence_required == event && o.escalation_required == loss
+check-attempt-mutations.sh/escalation	tests/check-attempt-obligation.c:55	o.unresolved && o.fence_required == event && o.escalation_required == loss
+check-attempt-mutations.sh/duplicate	tests/check-attempt-obligation.c:60	attempt_registry_note_event(r,bad,&report) == status
+check-attempt-mutations.sh/close	tests/check-attempt-obligation.c:106	attempt_registry_close(&r)==ATTEMPT_REGISTRY_BUSY && r && tr.calls==calls
+check-emergency-mutations.sh/coarse_stop	tests/check-emergency-retention.c:65	s.ordinary_used==ordinary && s.scopes_used==scopes && s.emergency_used==emergency && s.global_used==global && s.stopped==stopped
+check-emergency-mutations.sh/emergency_stop	tests/check-emergency-retention.c:65	s.ordinary_used==ordinary && s.scopes_used==scopes && s.emergency_used==emergency && s.global_used==global && s.stopped==stopped
+check-emergency-mutations.sh/global_overwrite	tests/check-emergency-retention.c:126	emergency_retention_retain(w,r,refs[3],4)==EMERGENCY_RETENTION_UNREPRESENTED
+check-emergency-mutations.sh/emergency_overwrite	tests/check-emergency-retention.c:117	emergency_retention_retain(w,r,refs[2],3)==(global_available?EMERGENCY_RETENTION_COARSE:EMERGENCY_RETENTION_UNREPRESENTED)
+check-emergency-mutations.sh/duplicate	tests/check-emergency-retention.c:105	emergency_retention_retain(w,r,refs[0],2)==EMERGENCY_RETENTION_DUPLICATE
+check-emergency-mutations.sh/close	tests/check-emergency-retention.c:134	emergency_retention_close(&w)==EMERGENCY_RETENTION_BUSY && w
+check-resource-mutations.sh/present	tests/check-resource-release.c:96	generation_registry_reclaim(r,a) == GENERATION_REGISTRY_DENIED && f.reclaim_calls == calls+1
+check-resource-mutations.sh/qualification	tests/check-resource-release.c:96	generation_registry_reclaim(r,a) == GENERATION_REGISTRY_DENIED && f.reclaim_calls == calls+1
+check-resource-mutations.sh/redaction	tests/check-resource-release.c:96	generation_registry_reclaim(r,a) == GENERATION_REGISTRY_DENIED && f.reclaim_calls == calls+1
+check-resource-mutations.sh/epoch	tests/check-resource-release.c:96	generation_registry_reclaim(r,a) == GENERATION_REGISTRY_DENIED && f.reclaim_calls == calls+1
+check-resource-mutations.sh/revision	tests/check-resource-release.c:96	generation_registry_reclaim(r,a) == GENERATION_REGISTRY_DENIED && f.reclaim_calls == calls+1
+check-resource-mutations.sh/target	tests/check-resource-release.c:96	generation_registry_reclaim(r,a) == GENERATION_REGISTRY_DENIED && f.reclaim_calls == calls+1
+check-resource-mutations.sh/active	tests/check-resource-release.c:96	generation_registry_reclaim(r,a) == GENERATION_REGISTRY_DENIED && f.reclaim_calls == calls+1
+check-resource-mutations.sh/consume	tests/check-resource-release.c:123	*f->slot==-1 && fd==f->fd && !f->calls
+check-resource-mutations.sh/error	tests/check-resource-release.c:143	r.error_number==errors[j] && errno==EDOM && slot==-1 && f.calls==1
+check-resource-mutations.sh/fdzero	tests/check-resource-release.c:141	r.attempted && r.fd==fds[i] && r.raw_result==f.raw
+check-resource-mutations.sh/pins	tests/check-resource-release.c:71	generation_registry_reclaim(r,a) == GENERATION_REGISTRY_BUSY && !f.reclaim_calls
+plan-envelope/duplicate-node	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/duplicate-goal	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/node-scope	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/cross-scope-link	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/node-cap	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/byte-cap	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/multiply-overflow	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/addition-overflow	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/full-id	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/required-link	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/absent-operation	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/template-profile	tests/check-plan-envelope.c:107	actual == wanted
+plan-envelope/duplicate-link	tests/check-plan-envelope.c:107	actual == wanted

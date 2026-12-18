@@ -208,7 +208,7 @@ add_acc_bool(unsigned char *var, const char *val)
 /* Add expiration time - convert date to epoch seconds
 */
 static int
-add_acc_expire_time(fko_srv_options_t *opts, time_t *access_expire_time, const char *val)
+add_acc_expire_time(time_t *access_expire_time, const char *val)
 {
     struct tm tm;
 
@@ -1184,7 +1184,7 @@ set_acc_defaults(fko_srv_options_t *opts)
             acc->max_fw_timeout = DEF_MAX_FW_TIMEOUT;
 
         if(acc->max_fw_timeout < acc->fw_access_timeout)
-            log_msg(LOG_INFO,
+            log_msg(LOG_WARNING,
                 "Warning: MAX_FW_TIMEOUT < FW_ACCESS_TIMEOUT, honoring MAX_FW_TIMEOUT for stanza source: '%s' (#%d)",
                 acc->source, i
             );
@@ -1201,7 +1201,7 @@ set_acc_defaults(fko_srv_options_t *opts)
             {
                 if (acc->gpg_disable_sig)
                 {
-                    log_msg(LOG_INFO,
+                    log_msg(LOG_WARNING,
                         "Warning: GPG_REQUIRE_SIG should really be enabled for stanza source: '%s' (#%d)",
                         acc->source, i
                     );
@@ -1217,7 +1217,7 @@ set_acc_defaults(fko_srv_options_t *opts)
             {
                 if (acc->gpg_disable_sig)
                 {
-                    log_msg(LOG_INFO,
+                    log_msg(LOG_WARNING,
                         "Warning: GPG_REQUIRE_SIG and GPG_DISABLE_SIG are both set, will check sigs (stanza source: '%s' #%d)",
                         acc->source, i
                     );
@@ -1230,7 +1230,7 @@ set_acc_defaults(fko_srv_options_t *opts)
             if(! acc->gpg_disable_sig
                     && (acc->gpg_remote_id == NULL && acc->gpg_remote_fpr == NULL))
             {
-                log_msg(LOG_INFO,
+                log_msg(LOG_WARNING,
                     "Warning: Must have either sig ID's or fingerprints to check via GPG_REMOTE_ID or GPG_FINGERPRINT_ID (stanza source: '%s' #%d)",
                     acc->source, i
                 );
@@ -1287,7 +1287,7 @@ acc_data_is_valid(fko_srv_options_t *opts,
         if((acc->encryption_mode == FKO_ENC_MODE_CBC_LEGACY_IV)
                 && (acc->key_len > 16))
         {
-            log_msg(LOG_INFO,
+            log_msg(LOG_WARNING,
                 "Warning: truncating encryption key in legacy mode to 16 bytes for access stanza source: '%s'",
                 acc->source
             );
@@ -1311,7 +1311,8 @@ acc_data_is_valid(fko_srv_options_t *opts,
         }
         else if((acc->gpg_allow_no_pw == 0)
                 && acc->gpg_decrypt_pw != NULL
-                && (strlen(acc->gpg_decrypt_pw) == acc->hmac_key_len))
+                && acc->hmac_key_len > 0
+                && strlen(acc->gpg_decrypt_pw) == (size_t)acc->hmac_key_len)
         {
             if(memcmp(acc->gpg_decrypt_pw, acc->hmac_key, acc->hmac_key_len) == 0)
             {
@@ -1345,7 +1346,7 @@ acc_data_is_valid(fko_srv_options_t *opts,
 
     if(acc->require_source_address == 0)
     {
-        log_msg(LOG_INFO,
+        log_msg(LOG_WARNING,
             "Warning: REQUIRE_SOURCE_ADDRESS not enabled for access stanza source: '%s'",
             acc->source
         );
@@ -1877,7 +1878,7 @@ parse_access_file(fko_srv_options_t *opts, char *access_filename, int *depth)
             add_acc_string(&(curr_acc->gpg_remote_fpr), val, file_ptr, opts);
         else if(CONF_VAR_IS(var, "ACCESS_EXPIRE"))
         {
-            if (add_acc_expire_time(opts, &(curr_acc->access_expire_time), val) != 1)
+            if (add_acc_expire_time(&(curr_acc->access_expire_time), val) != 1)
             {
                 fclose(file_ptr);
                 return EXIT_FAILURE;

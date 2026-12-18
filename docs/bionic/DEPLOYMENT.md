@@ -2,14 +2,16 @@
 
 ## Status
 
-Production deployment is not authorized.
+The specific bionic3 two-package deployment completed technical
+acceptance on 2026-12-05. See [ACCEPTANCE.md](ACCEPTANCE.md).
 
-This document defines acceptance requirements.
-It is not an executable installation procedure.
+This policy is not a universal executable installation procedure.
+Other targets require their own configuration review, authorization,
+backups and independent access.
 
 ## Preconditions
 
-- Authenticated source provenance.
+- Source provenance review and explicit disposition of authentication limitations.
 - Successful Bionic build.
 - Approved binary package audit.
 - Successful clean installation and upgrade tests.
@@ -44,9 +46,30 @@ The package must not silently replace modified conffiles.
 
 ## Service lifecycle
 
-The candidate uses dh_installinit --no-scripts.
+Bionic4 ships only `/lib/systemd/system/fwknop-server.service` for systemd 237.
+Compat 10 installs it through `dh_installinit --no-scripts`. Empty overrides
+skip `dh_systemd_enable` and `dh_systemd_start`. The new package performs
+no automatic enable, disable, start, stop or restart. Keep the existing
+local unit under /etc and all drop-ins. A full local unit takes precedence.
 
-This suppresses service lifecycle snippets from dh_installinit.
+Before upgrading, back up both /etc/init.d/fwknop-server and
+/etc/default/fwknop-server if present, including any previous .dpkg-bak
+copies. Review local ordering, SysV boot links and overrides. Stop the old
+service explicitly before replacing the packages. A generated SysV unit
+does not transfer its boot policy to the native unit automatically.
+The migration also covers earlier builds at the same bionic4 version.
+dpkg-maintscript-helper retires unchanged files and keeps edits under
+.dpkg-bak on successful configuration. Purge can remove these backups.
+On an aborted unpack verify restoration before retrying.
+
+Review the new unit and any local overrides before startup. START_DAEMON
+has no effect. Reconcile boot enablement explicitly. Translate DAEMON_ARGS
+to a reviewed systemd drop-in if needed, clearing ExecStart before replacing
+it and retaining foreground operation. Never source legacy shell settings
+as part of the migration. Reload systemd after the transaction, check
+FragmentPath, DropInPaths and enablement, then verify the effective command.
+Stop the daemon before removal and review local unit files and boot links
+separately. A rollback requires the previous packages and saved settings.
 
 Generated package scripts and scripts belonging to the
 previously installed version must still be audited.
@@ -70,5 +93,17 @@ Service status alone is not sufficient to establish readiness.
 - Correct firewall rule expiration.
 - No unintended access to protected services.
 
-The final executable deployment runbook will be prepared
-only after successful isolated testing.
+The isolated two-package upgrade/downgrade and controlled target
+upgrade have been completed. The deployment retained local
+conffiles, with one intentional MAX_FW_TIMEOUT migration.
+The old package lifecycle restart request was blocked during
+isolated rollback testing using temporary policy-rc.d.
+
+The target upgrade was administrator-controlled: verified backups,
+independent SSH access, controlled dependent service stop/start,
+temporary service-start suppression, package and configuration
+verification, SPA checks, and cold boot verification. The temporary
+policy-rc.d was removed. Local firewall initialization scripts
+required a separate compatibility correction (RISK-067).
+Do not copy target-specific firewall settings or secrets into
+generic deployment instructions.

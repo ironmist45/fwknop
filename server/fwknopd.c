@@ -44,6 +44,10 @@
   #include "pcap_capture.h"
 #endif
 
+#ifndef FWKNOP_BUILD_SUFFIX
+#define FWKNOP_BUILD_SUFFIX ""
+#endif
+
 /* Prototypes
 */
 static int check_dir_path(const char * const path,
@@ -72,6 +76,25 @@ static void enable_fault_injections(fko_srv_options_t * const opts);
 #define AFL_MAX_PKT_SIZE  MAX_SPA_ENCODED_MSG_SIZE
 #define AFL_DUMP_CTX_SIZE 4096
 #endif
+
+static void
+initialize_firewall_or_exit(fko_srv_options_t *opts)
+{
+    if(!opts->test && opts->enable_fw && (fw_initialize(opts) != 1))
+    {
+#if FIREWALL_IPTABLES
+#if USE_LIBNETFILTER_QUEUE
+        if(opts->enable_nfq_capture ||
+                strncasecmp(opts->config[CONF_ENABLE_NFQ_CAPTURE], "Y", 1) == 0)
+            clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+        else
+#endif
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+#else
+        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+#endif
+    }
+}
 
 int
 main(int argc, char **argv)
@@ -148,8 +171,13 @@ main(int argc, char **argv)
 
         if(opts.fw_list == 1 || opts.fw_list_all == 1)
         {
+#if FIREWALL_IPTABLES
+            int list_status = fw_dump_rules(&opts);
+            clean_exit(&opts, NO_FW_CLEANUP, list_status ? EXIT_FAILURE : EXIT_SUCCESS);
+#else
             fw_dump_rules(&opts);
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+#endif
         }
 
         if(opts.fw_flush == 1)
@@ -241,8 +269,7 @@ main(int argc, char **argv)
         /* Prepare the firewall - i.e. flush any old rules and (for iptables)
          * create fwknop chains.
         */
-        if(!opts.test && opts.enable_fw && (fw_initialize(&opts) != 1))
-            clean_exit(&opts, FW_CLEANUP, EXIT_FAILURE);
+        initialize_firewall_or_exit(&opts);
 
 #if USE_LIBNETFILTER_QUEUE
         /* If we are to acquire SPA data via a libnetfilter_queue, start it up here.
@@ -546,7 +573,7 @@ static void setup_pid(fko_srv_options_t *opts)
             }
         }
 
-        log_msg(LOG_INFO, "Starting %s", MY_NAME);
+        log_msg(LOG_INFO, "Starting " MY_NAME " " MY_VERSION FWKNOP_BUILD_SUFFIX);
     }
     else
     {
@@ -930,7 +957,8 @@ static int
 write_pid_file(fko_srv_options_t *opts)
 {
     pid_t   old_pid, my_pid;
-    int     op_fd, lck_res, num_bytes;
+    int     op_fd, lck_res;
+    ssize_t num_bytes;
     char    buf[PID_BUFLEN] = {0};
 
     /* Reset errno (just in case)
@@ -993,7 +1021,7 @@ write_pid_file(fko_srv_options_t *opts)
 
     num_bytes = write(op_fd, buf, strlen(buf));
 
-    if(errno || num_bytes != strlen(buf))
+    if(num_bytes < 0 || (size_t)num_bytes != strlen(buf))
         perror("Lock may not be valid. PID file write error: ");
 
     /* Sync/flush regardless...

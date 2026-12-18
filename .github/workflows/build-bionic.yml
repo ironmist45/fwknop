@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - backport/bionic
+      - audit/bionic4-warning-remediation
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: fwknop-bionic-${{ github.ref }}
@@ -20,7 +22,7 @@ defaults:
 jobs:
   build:
     name: Bionic amd64 binary packages
-    if: github.repository == 'ironmist45/fwknop' && github.ref == 'refs/heads/backport/bionic'
+    if: github.repository == 'ironmist45/fwknop' && (github.ref == 'refs/heads/backport/bionic' || github.ref == 'refs/heads/audit/bionic4-warning-remediation')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -160,6 +162,7 @@ jobs:
           set -euo pipefail
 
           docker create \
+            --env "FWKNOP_QUALIFY_AUDIT=1" \
             --name "$CONTAINER_NAME" \
             --platform linux/amd64 \
             --network none \
@@ -167,6 +170,7 @@ jobs:
             --security-opt no-new-privileges:true \
             --mount "type=bind,source=$INPUT_DIR/source.tar,target=/input/source.tar,readonly" \
             --env "SOURCE_COMMIT=$GITHUB_SHA" \
+            --env "BUILD_NUMBER=$GITHUB_RUN_NUMBER" \
             --env "SOURCE_SHA256=$SOURCE_SHA256" \
             "$IMAGE_NAME" |
             tee "$ARTIFACT_ROOT/runner/container-id.txt"
@@ -274,6 +278,24 @@ jobs:
             printf '\n[PASS] Package artifacts verified.\n'
           fi
 
+      - name: Compare with previous successful build
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          report="$ARTIFACT_ROOT/runner/build-diff.txt"
+          if ! python3 -I -u ci/compare-bionic.py > "$report"; then
+            echo "::warning::Previous build comparison incomplete. See build-diff.txt."
+          fi
+          # Backfill the last pair built before per-package comparisons existed.
+          if [[ $(git rev-parse HEAD^) == 518f2ac40b298804776d21c769c5d960be4ba39a ]]; then
+            if ! python3 -I -u ci/compare-bionic.py 49089213150 49098867671 >> "$report"; then
+              echo "::warning::Historical comparison #28 to #29 incomplete."
+            fi
+          fi
+          cat "$report"
+
       - name: Verify source checkout remains unchanged
         if: steps.package_build.outcome == 'success'
         run: |
@@ -307,3 +329,36 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+      - name: Final qualification summary
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          ARTIFACT_ROOT=${ARTIFACT_ROOT:-"$RUNNER_TEMP/fwknop-artifacts"}
+          report="$ARTIFACT_ROOT/packages/test-summary.txt"
+          diff="$ARTIFACT_ROOT/runner/build-diff.txt"
+          {
+            if [[ -s "$diff" ]]; then cat "$diff"; else echo 'Previous build comparison unavailable'; fi
+            printf '\nWorkflow before summary: %s\n' "$RESULT"
+            if [[ -s "$report" ]]; then
+              if [[ "$RESULT" == success ]]; then
+                cat "$report"
+              else
+                sed '/^=== RELEASE READINESS:/d; /^=== CI CHECKS:/d' "$report"
+                echo '=== CI CHECKS: NOT READY ==='
+                echo '=== RELEASE READINESS: NOT READY (workflow incomplete or failed) ==='
+              fi
+            else
+              echo '=== TEST SUMMARY ==='
+              echo 'Container report unavailable'
+              echo '=== RELEASE READINESS: NOT READY (missing report) ==='
+            fi
+          } | tee "$RUNNER_TEMP/final-summary.txt"
+          {
+            echo '### Bionic qualification'
+            echo
+            sed 's/^/    /' "$RUNNER_TEMP/final-summary.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test -s "$report"

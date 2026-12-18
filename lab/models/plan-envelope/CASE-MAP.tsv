@@ -1,0 +1,16 @@
+id	cases_per_profile	status	expectation_and_boundary
+PE-01	1	PASS_SCOPED_SHAPE	zero description INVALID; no publication interface exists
+PE-02	1	PASS_SCOPED_SHAPE	duplicate full node identity CONTRADICTION
+PE-03	1	PASS_SCOPED_SHAPE	duplicate full goal identity CONTRADICTION
+PE-04	5	PASS_SCOPED_SHAPE	foreign node/goal scope, dangling node/goal, cross-scope link MISMATCH; owner namespace resolution deferred
+PE-05	0	PENDING_SEMANTIC	invalid later SPA spec needs independently resolved complete static branch/spec fixtures; no semantic result claimed
+PE-06	0	PENDING_SEMANTIC	configured slot overlap needs canonical slot identity and independently resolved active slot inventory
+PE-07	4	PASS_SCOPED_SHAPE	count cap and descriptor array byte cap LIMIT; multiplication and addition OVERFLOW; full accounting deferred
+PE-08	2	PASS_SCOPED_SHAPE	valid multi-scope inert envelope; full ID distinguishes same serial with different incarnation; no authority or graph claim
+PE-09	0	PENDING_EXPANSION	immutable expansion policy, authorized envelope and graph unchanged checks not implemented
+PE-10	0	PENDING_EXPANSION	independent bounded expansion/decreasing measure and resource/budget inputs absent in this model
+PE-11	1	PASS_SCOPED_SHAPE	mutation-template node missing goal link CONTRADICTION
+PE-12	2	PASS_SCOPED_SHAPE	nonmutation node carrying operation or residual operation field CONTRADICTION
+S01..09	9	SUPPLEMENTAL_PASS	duplicate scope; malformed span; trusted extent; nonempty graph unavailable; malformed spec reference; predicate requirement; footprint record; duplicate link; foreign unlinked observation
+NULL	2	SUPPLEMENTAL_PASS	null description or extent INVALID
+S10..12	3	SUPPLEMENTAL_PASS_GCC	foreign serial, foreign incarnation, and coherent nondefault profile
