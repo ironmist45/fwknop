@@ -1,3 +1,33 @@
+fwknop for Ubuntu 18.04 LTS (backport/bionic)
+=============================================
+
+After Bionic4 - repository maintenance
+    - Removed historical clients, legacy Perl sources, archived AFL results
+      and old OpenBSD ports. Updated the source distribution metadata.
+    - Removed commented-out code and clarified comments in the client,
+      server and library. These changes are outside the Bionic4 release.
+
+Bionic4 - 2.6.11-0+local.bionic4 (2026-12-19)
+    - Shipped a native systemd unit for fwknop-server and retired the
+      SysV script and defaults file. Administrators control service startup.
+    - Matched expired iptables rules by full specification and rechecked
+      deletions when the initial result was uncertain.
+    - Fixed NAT request formatting, HTTP proxy handling and short TCP
+      writes in the client. Added build and commit IDs to the daemon log.
+
+See debian/changelog for the package history, including Bionic1 through
+Bionic3. The entries below describe upstream fwknop releases.
+
+Русский
+    В Bionic4 добавили юнит systemd, уточнили обработку просроченных
+    правил iptables и исправили ошибки клиента при работе с NAT, HTTP-прокси
+    и TCP. После выпуска удалили устаревшие компоненты и привели в порядок
+    комментарии. Эти изменения не входят в опубликованные пакеты Bionic4.
+    История пакетов находится в debian/changelog.
+
+Upstream release history / История выпусков upstream
+----------------------------------------------------
+
 fwknop-2.6.11 (02/06/2024):
     - [server] (Amin Massad) Fixed two bugs in PF handling code - one for
       indefinitely repeating error messages "Did not find expire comment in

@@ -1,5 +1,36 @@
+fwknop for Ubuntu 18.04 LTS (Bionic) - amd64
+============================================
 
-*** Current news is available in the ChangeLog file, or in git history ***
+Bionic4 - 19 December 2026
+--------------------------
+
+The published packages for 2.6.11-0+local.bionic4 come from Build 37
+(commit 4c24e32b3a47). Other CI builds share this version. Use the
+release SHA256SUMS to identify the published files.
+
+Before upgrading fwknop-server, review INSTALL. The package now ships a
+native systemd unit. If you used /etc/default/fwknop-server, migrate any
+required DAEMON_ARGS to a systemd drop-in. START_DAEMON no longer applies.
+
+Bionic4 - 19 декабря 2026 года
+------------------------------
+
+Опубликованные пакеты 2.6.11-0+local.bionic4 собраны в Build 37
+(коммит 4c24e32b3a47). Номер версии совпадает у нескольких сборок.
+Сверьте пакеты с файлом SHA256SUMS из релиза.
+
+Перед обновлением fwknop-server прочитайте INSTALL. Теперь пакет содержит
+юнит systemd. Если вы использовали /etc/default/fwknop-server, перенесите
+нужные параметры DAEMON_ARGS в drop-in для systemd. Параметр START_DAEMON
+больше не действует.
+
+https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4
+
+Upstream news archive / Архив новостей upstream
+-----------------------------------------------
+
+See ChangeLog for later upstream releases.
+О более поздних выпусках upstream см. ChangeLog.
 
 Noteworthy changes in version 2.5 (2013-06-16)
 -------------------------------------------------------
