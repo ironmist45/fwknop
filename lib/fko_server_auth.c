@@ -35,12 +35,6 @@
 int
 fko_set_spa_server_auth(fko_ctx_t ctx, const char * const msg)
 {
-    /****************************************
-     *   --DSS This is not supported yet
-     ****************************************
-    */
-    //return(FKO_ERROR_UNSUPPORTED_FEATURE);
-
 #if HAVE_LIBFIU
     fiu_return_on("fko_set_spa_server_auth_init", FKO_ERROR_CTX_NOT_INITIALIZED);
 #endif
@@ -61,16 +55,11 @@ fko_set_spa_server_auth(fko_ctx_t ctx, const char * const msg)
     if(strnlen(msg, MAX_SPA_SERVER_AUTH_SIZE) == MAX_SPA_SERVER_AUTH_SIZE)
         return(FKO_ERROR_DATA_TOO_LARGE);
 
-    /* --DSS TODO: ???
-     * Do we want to add message type and format checking here
-     * or continue to leave it to the implementor?
-    */
+    /* TODO: Decide whether to validate the message type and format here
+     * or leave these checks to the caller.
+     */
 
-    /**/
-
-    /* Just in case this is a subsequent call to this function.  We
-     * do not want to be leaking memory.
-    */
+    /* Release the previous value before replacing it. */
     if(ctx->server_auth != NULL)
         free(ctx->server_auth);
 
@@ -84,8 +73,7 @@ fko_set_spa_server_auth(fko_ctx_t ctx, const char * const msg)
     return(FKO_SUCCESS);
 }
 
-/* Return the SPA message data.
-*/
+/* Return the server authentication data stored in the SPA context. */
 int
 fko_get_spa_server_auth(fko_ctx_t ctx, char **server_auth)
 {

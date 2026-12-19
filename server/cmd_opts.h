@@ -30,16 +30,12 @@
 #ifndef CMD_OPTS_H
 #define CMD_OPTS_H
 
-/* The config entry indexes are defined in the fwknopd_common.h, and now we
- * create a config entry name map as well (too lazy to make a hash table).
- *
- * Note: It is very important this list matches the enum in fwknopd_common.h
- *
-*/
+/* Keep the order and conditional guards of these names in sync with
+ * the configuration enum in fwknopd_common.h.
+ */
 static char *config_map[NUMBER_OF_CONFIG_ENTRIES] = {
     "CONFIG_FILE",
     "OVERRIDE_CONFIG",
-    //"FIREWALL_TYPE",
     "PCAP_INTF",
     "PCAP_FILE",
     "ENABLE_PCAP_PROMISC",
@@ -54,7 +50,6 @@ static char *config_map[NUMBER_OF_CONFIG_ENTRIES] = {
     "ENABLE_DIGEST_PERSISTENCE",
     "RULES_CHECK_THRESHOLD",
     "CMD_EXEC_TIMEOUT",
-    //"BLACKLIST",
     "ENABLE_SPA_OVER_HTTP",
     "ALLOW_ANY_USER_AGENT",
     "ENABLE_TCP_SERVER",
@@ -74,12 +69,6 @@ static char *config_map[NUMBER_OF_CONFIG_ENTRIES] = {
     "LOCALE",
     "SYSLOG_IDENTITY",
     "SYSLOG_FACILITY",
-    //"ENABLE_EXTERNAL_CMDS",
-    //"EXTERNAL_CMD_OPEN",
-    //"EXTERNAL_CMD_CLOSE",
-    //"EXTERNAL_CMD_ALARM",
-    //"ENABLE_EXT_CMD_PREFIX",
-    //"EXT_CMD_PREFIX",
     "ENABLE_X_FORWARDED_FOR",
     "ENABLE_DESTINATION_RULE",
     "ENABLE_RULE_PREPEND",

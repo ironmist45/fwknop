@@ -50,22 +50,19 @@ int cmd_cycle_open(fko_srv_options_t *opts, acc_stanza_t *acc,
         spa_data_t *spadat, const int stanza_num, int *res);
 
 /**
- * \brief Launches the command cycle close command
+ * \brief Run close commands for command cycles that have expired.
  *
- * TODO: finish me
+ * A failed command may already have had side effects. Keep its entry
+ * until shutdown and skip it on subsequent passes.
  *
- * \param opts
- *
+ * \param opts Server options containing the command cycle list.
  */
 void cmd_cycle_close(fko_srv_options_t *opts);
 
 /**
- * \brief frees the command cycle list
+ * \brief Free all command cycle entries without running close commands.
  *
- * TODO: Finish me
- *
- * \param opts
- *
+ * \param opts Server options containing the command cycle list.
  */
 void free_cmd_cycle_list(fko_srv_options_t *opts);
 

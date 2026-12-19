@@ -454,15 +454,9 @@ gpg_decrypt(fko_ctx_t ctx, const char *dec_key)
 
     cipher_len = b64_decode_len;
 
-    /* Create a bucket for the plaintext data and decrypt the message
-     * data into it.
-    */
-    /* --DSS Actually, the needed memory will be malloced in the gpgme_decrypt
-    //       function. Just leaving this here for reference (for now).
-    //ctx->encoded_msg = malloc(cipher_len);
-    //if(ctx->encoded_msg == NULL)
-    //    return(FKO_ERROR_MEMORY_ALLOCATION);
-    */
+    /* gpgme_decrypt() allocates the plaintext buffer.
+     * The FKO context owns the resulting allocation.
+     */
 
     res = gpgme_decrypt(ctx, cipher, cipher_len,
         dec_key, (unsigned char**)&ctx->encoded_msg, &cipher_len

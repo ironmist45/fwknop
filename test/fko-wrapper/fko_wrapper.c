@@ -655,7 +655,6 @@ static void spa_default_ctx(fko_ctx_t *ctx)
     fko_spa_data_final(*ctx, ENC_KEY, 16, HMAC_KEY, 16);
     fko_set_spa_hmac_type(*ctx, FKO_HMAC_SHA256);
     fko_spa_data_final(*ctx, ENC_KEY, 16, HMAC_KEY, 16);
-    // display_ctx(*ctx);
 
     spa_calls += 16;
     return;

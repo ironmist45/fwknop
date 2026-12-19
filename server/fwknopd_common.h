@@ -231,17 +231,12 @@
 */
 #define MIN_SPA_DATA_SIZE   140
 
-/* Configuration file parameter tags.
- * This will correspond to entries in the configuration parameters
- * array.
- *
- * Note: It is important to maintain an equivalence between this enum and the
- *       config_map[] array in server/cmd_opts.h
-*/
+/* These indexes must match config_map[] in cmd_opts.h for every
+ * combination of build options.
+ */
 enum {
     CONF_CONFIG_FILE = 0,
     CONF_OVERRIDE_CONFIG,
-    //CONF_FIREWALL_TYPE,
     CONF_PCAP_INTF,
     CONF_PCAP_FILE,
     CONF_ENABLE_PCAP_PROMISC,
@@ -256,7 +251,6 @@ enum {
     CONF_ENABLE_DIGEST_PERSISTENCE,
     CONF_RULES_CHECK_THRESHOLD,
     CONF_CMD_EXEC_TIMEOUT,
-    //CONF_BLACKLIST,
     CONF_ENABLE_SPA_OVER_HTTP,
     CONF_ALLOW_ANY_USER_AGENT,
     CONF_ENABLE_TCP_SERVER,
@@ -276,13 +270,6 @@ enum {
     CONF_LOCALE,
     CONF_SYSLOG_IDENTITY,
     CONF_SYSLOG_FACILITY,
-    //CONF_IPT_EXEC_TRIES,
-    //CONF_ENABLE_EXTERNAL_CMDS,
-    //CONF_EXTERNAL_CMD_OPEN,
-    //CONF_EXTERNAL_CMD_CLOSE,
-    //CONF_EXTERNAL_CMD_ALARM,
-    //CONF_ENABLE_EXT_CMD_PREFIX,
-    //CONF_EXT_CMD_PREFIX,
     CONF_ENABLE_X_FORWARDED_FOR,
     CONF_ENABLE_DESTINATION_RULE,
     CONF_ENABLE_RULE_PREPEND,
@@ -492,7 +479,6 @@ typedef struct cmd_cycle_list
   struct fw_chain {
       int     type;
       char    target[MAX_TARGET_NAME_LEN];
-      //int     direction;
       char    table[MAX_TABLE_NAME_LEN];
       char    from_chain[MAX_CHAIN_NAME_LEN];
       int     jump_rule_pos;
@@ -552,7 +538,6 @@ typedef struct cmd_cycle_list
   struct fw_chain {
       int     type;
       char    target[MAX_TARGET_NAME_LEN];
-      //int     direction;
       char    table[MAX_TABLE_NAME_LEN];
       char    from_chain[MAX_CHAIN_NAME_LEN];
       int     jump_rule_pos;

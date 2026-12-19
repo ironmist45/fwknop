@@ -168,8 +168,6 @@ typedef struct fko_cli_options
 
     int input_fd;
 
-    //char            config_file[MAX_PATH_LEN];
-
 } fko_cli_options_t;
 
 void free_configs(fko_cli_options_t *opts);

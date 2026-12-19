@@ -63,23 +63,17 @@ verify_file_perms_ownership(const char *file, int fd)
 #if HAVE_FSTAT && HAVE_STAT
     struct stat st;
 
-    /* Every file that the fwknop client deals with should be owned
-     * by the user and permissions set to 600 (user read/write)
-    */
+    /* Report unexpected file types, modes other than 0600 and owner
+     * mismatches without rejecting the file on those grounds.
+     */
     if((fd >= 0 && fstat(fd, &st) == 0) || stat(file, &st) == 0)
     {
-        /* Make sure it is a regular file
-        */
         if(S_ISREG(st.st_mode) != 1 && S_ISLNK(st.st_mode) != 1)
         {
             log_msg(LOG_VERBOSITY_ERROR,
                 "[-] file: %s is not a regular file or symbolic link.",
                 file
             );
-            /* when we start in enforcing this instead of just warning
-             * the user
-            res = 0;
-            */
         }
 
         if((st.st_mode & (S_IRWXU|S_IRWXG|S_IRWXO)) != (S_IRUSR|S_IWUSR))
@@ -88,20 +82,12 @@ verify_file_perms_ownership(const char *file, int fd)
                 "[-] file: %s permissions should only be user read/write (0600, -rw-------)",
                 file
             );
-            /* when we start in enforcing this instead of just warning
-             * the user
-            res = 0;
-            */
         }
 
         if(st.st_uid != getuid())
         {
             log_msg(LOG_VERBOSITY_ERROR, "[-] file: %s not owned by current effective user id",
                 file);
-            /* when we start in enforcing this instead of just warning
-             * the user
-            res = 0;
-            */
         }
     }
     else

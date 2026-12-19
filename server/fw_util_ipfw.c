@@ -441,30 +441,7 @@ fw_cleanup(const fko_srv_options_t * const opts)
         }
     }
 
-/* --DSS Keep expired rule list so any existing established
-         are not lost */
-#if 0
-
-    if(fwc.expire_set_num > 0)
-    {
-        /* Create the set delete command for expired rules
-        */
-        snprintf(cmd_buf, CMD_BUFSIZE-1, "%s " IPFW_DEL_RULE_SET_ARGS,
-            fwc.fw_command,
-            fwc.expire_set_num
-        );
-
-        //printf("CMD: '%s'\n", cmd_buf);
-        res = system(cmd_buf);
-
-        /* Expect full success on this */
-        if(! EXTCMD_IS_SUCCESS(res))
-        {
-            log_msg(LOG_ERR, "Error %i from cmd:'%s': %s", res, cmd_buf, err_buf); 
-            got_err++;
-        }
-    }
-#endif
+    /* Keep the expired rule set to preserve established connections. */
 
     /* Free the rule map.
     */

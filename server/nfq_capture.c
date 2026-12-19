@@ -60,12 +60,6 @@ static int process_nfq_packet(struct nfq_q_handle *qh,
     ph = nfq_get_msg_packet_hdr(nfa);
     if (ph) {
 
-        /* --DSS for ref
-          id = ntohl(ph->packet_id);
-          hook = ph->hook;
-          hw_proto = ph->protocol;
-        */
-
         /* Retrieve packet payload
         */
         pkt_len = nfq_get_payload(nfa, &full_packet);
