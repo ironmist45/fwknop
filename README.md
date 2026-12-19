@@ -31,8 +31,13 @@ logs its build number and source commit at startup.
 
 **Test coverage.** [Docker tests][runtime] passed for the two server packages
 from version `2.6.9-2` to Build 37 and back. They covered configuration retention,
-replay rejection across versions and TCP access. Build 37 did not undergo a
-final Bionic VM or systemd 237 run. Direct upgrades from bionic3 remain untested.
+replay rejection across versions and TCP access.
+
+**Production acceptance.** On 19 December 2026, one Ubuntu 18.04.6 server
+passed a direct upgrade from Bionic3 to Build 37 under systemd 237 with its
+existing local unit. An Arch Linux client renewed access automatically.
+The daemon removed the first rule on schedule and kept the renewed rule.
+See the [acceptance record](TESTING.md#production-acceptance).
 
 [Test results and limits](TESTING.md#english) · [Build guide](docs/bionic/BUILD.md) ·
 [Workflow](.github/workflows/build-bionic.yml) · [VM lab](lab/README.md) ·
@@ -70,8 +75,13 @@ Authorization (SPA) позволяет серверу временно откр�
 **Испытания.** В [Docker][runtime] успешно проверены обновление двух серверных
 пакетов с версии `2.6.9-2` до Build 37 и обратный переход. Проверили сохранение
 конфигурации, защиту от повторной отправки SPA-пакетов при смене версий и доступ
-по TCP. Финальных испытаний Build 37 в виртуальной машине Bionic и под управлением
-systemd 237 не проводили. Прямое обновление с bionic3 пока не проверяли.
+по TCP.
+
+**Эксплуатационная приёмка.** 19 декабря 2026 года на одном сервере с
+Ubuntu 18.04.6 успешно проверили прямое обновление с Bionic3 до Build 37.
+Сохранили локальный юнит systemd 237. Клиент Arch Linux автоматически
+продлил доступ. Демон вовремя удалил первое правило и сохранил второе.
+См. [результаты приёмки](TESTING.md#эксплуатационная-приёмка).
 
 [Результаты и ограничения](TESTING.md#русский) · [Сборка](docs/bionic/BUILD.md) ·
 [Сценарий CI](.github/workflows/build-bionic.yml) · [Испытания в VM](lab/README.md) ·

@@ -21,9 +21,38 @@ See [artifact provenance](docs/bionic/PROVENANCE.md#bionic4).
   request opened TCP/443 on loopback. The run checked 1,800-second expiry
   timestamps without waiting for the rules to expire.
 
-The maintainer published Build 37 without a final VM run. The Docker test
-started the daemon directly. Service operation under systemd 237, external
-connectivity and direct transitions between bionic3 and bionic4 remain unverified.
+The Docker test started the daemon directly. The release did not undergo
+a final Bionic VM run.
+
+### Production acceptance
+
+On 19 December 2026, one Ubuntu 18.04.6 LTS amd64 server passed a direct
+upgrade of `fwknop-server` and `libfko3` from Bionic3 to Bionic4 Build 37.
+The installed binaries matched the release packages. Configuration files,
+keys and the local systemd unit retained their checksums. The package
+removed the obsolete SysV files. The administrator restarted the services
+under systemd 237 with iptables 1.6.1.
+
+An Arch Linux client built from the same commit sent two UDP SPA requests
+for TCP access. The server granted 1,800 seconds per request.
+
+| Observation | Result |
+|---|---|
+| Automatic renewal | 1,205 seconds after the initial grant, with 595 seconds left |
+| File-backed digest cache | 113 to 114 distinct entries, both request digests retained, mode `0600` |
+| Rule expiry | The daemon logged removal at the expiry second. The next poll confirmed removal 9 seconds later. |
+| Continued access | The renewed rule remained in place and counted traffic. |
+| Service continuity | The daemon and application kept their PIDs throughout observation. |
+
+After a manual reboot, systemd started Build 37 with the same local unit.
+The cache contained 117 distinct entries, 116 dated before boot and one
+after boot. No malformed entries were found. The daemon granted access
+for another 1,800 seconds after a fresh SPA request. The new TCP rule
+counted 19 packets by the time of inspection.
+
+This run used the local unit. The packaged unit, a downgrade to Bionic3
+and active replay rejection on this host remain outside this result.
+The replay test above ran in Docker.
 
 ### Earlier VM tests
 
@@ -152,9 +181,38 @@ Multi-user tests remain deferred. See the [lab guide](lab/README.md).
   Новый корректный запрос открыл TCP/443 на loopback. Сценарий проверил расчёт
   срока действия в 1800 секунд. Фактического истечения срока не дожидались.
 
-Build 37 опубликовали без финального прогона в VM. В Docker демон запускали
-напрямую. Работу под управлением systemd 237, доступ извне и прямой переход
-между bionic3 и bionic4 в обоих направлениях не проверяли.
+В Docker демон запускали напрямую. Финального прогона Build 37 в VM
+перед выпуском не было.
+
+### Эксплуатационная приёмка
+
+19 декабря 2026 года на одном сервере Ubuntu 18.04.6 LTS amd64 успешно
+обновили `fwknop-server` и `libfko3` с Bionic3 до Bionic4 Build 37.
+Установленные бинарные файлы совпали с файлами из релизных пакетов.
+Контрольные суммы конфигурации, ключей и локального юнита сохранились.
+Пакет удалил устаревшие файлы SysV. Администратор перезапустил службы
+под управлением systemd 237. На сервере использовался iptables 1.6.1.
+
+Клиент Arch Linux, собранный из того же коммита, отправил по UDP два
+SPA-запроса на доступ по TCP. Каждый запрос дал доступ на 1800 секунд.
+
+| Проверка | Результат |
+|---|---|
+| Автоматическое продление | Через 1205 секунд после первого запроса, за 595 секунд до истечения доступа |
+| Файловый кэш дайджестов | Число уникальных записей выросло со 113 до 114. Оба дайджеста сохранились. Права `0600`. |
+| Истечение срока | Демон зарегистрировал удаление в назначенную секунду. Следующий опрос подтвердил его через 9 секунд. |
+| Сохранение доступа | Второе правило осталось активным и зарегистрировало трафик. |
+| Стабильность служб | PID демона и приложения за время наблюдения не изменились. |
+
+После ручной перезагрузки systemd запустил Build 37 с прежним локальным
+юнитом. В кэше обнаружили 117 уникальных записей. По меткам времени
+116 из них появились до загрузки системы и одна после неё. Ошибок
+формата не обнаружили. По новому SPA-запросу демон открыл доступ
+на 1800 секунд. К моменту проверки новое правило TCP учло 19 пакетов.
+
+На сервере использовали локальный юнит. Запуск с пакетным юнитом, откат
+на Bionic3 и отклонение повторно отправленного SPA на этом сервере
+не проверяли. Описанную выше проверку повторной отправки провели в Docker.
 
 ### Предыдущие испытания в VM
 

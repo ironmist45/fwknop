@@ -28,8 +28,8 @@ retires both. See NEWS for the migration of DAEMON_ARGS.
 The package installs /lib/systemd/system/fwknop-server.service. A local
 unit in /etc/systemd/system takes precedence. The administrator controls
 service restarts and boot enablement. Review the effective unit and its
-dependencies before starting the daemon. Direct upgrades from Bionic3
-to Build 37 were not tested. See TESTING.md for details.
+dependencies before starting the daemon. One direct upgrade from
+Bionic3 to Build 37 passed under systemd 237 with a local unit. See TESTING.md.
 
 Русский
 
@@ -49,8 +49,8 @@ Bionic4 больше не использует эти файлы. О перен�
 Пакет устанавливает /lib/systemd/system/fwknop-server.service. Локальный
 юнит в /etc/systemd/system имеет приоритет. Перезапуском и автозагрузкой
 управляет администратор. Перед запуском демона проверьте действующую
-конфигурацию юнита и его зависимости. Прямое обновление с Bionic3 до
-Build 37 не проверяли. Подробнее см. TESTING.md.
+конфигурацию юнита и его зависимости. На одном сервере с локальным юнитом
+systemd 237 успешно проверили переход с Bionic3 на Build 37. См. TESTING.md.
 
 In the fork / В репозитории
     docs/bionic/BUILD.md       Package build / Сборка пакетов
