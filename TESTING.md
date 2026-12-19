@@ -4,11 +4,34 @@
 
 ## English
 
+**[Bionic4 release][release] · 19 December 2026.** [Build 37][build] at
+[`4c24e32b3a47`][source] supplied all five published packages. Their SHA-256
+digests matched the [runtime test manifest][runtime] before publication.
+See [artifact provenance](docs/bionic/PROVENANCE.md#bionic4).
+
+### Build 37 in Docker
+
+- The test upgraded `fwknop-server` and `libfko3` from `2.6.9-2` and rolled them
+  back together. The client ran from an extracted package. The test checked the
+  packaged unit and removal of the two unmodified SysV files.
+- The harness added `MAX_FW_TIMEOUT 1800` to the preserved test configuration.
+  On rollback it used `--force-confmiss` for the retired files, blocked the stock
+  restart via `policy-rc.d` and restored the original `access.conf`.
+- Both versions rejected replayed packets from the other version. A fresh valid
+  request opened TCP/443 on loopback. The run checked 1,800-second expiry
+  timestamps without waiting for the rules to expire.
+
+The maintainer published Build 37 without a final VM run. The Docker test
+started the daemon directly. Service operation under systemd 237, external
+connectivity and direct transitions between bionic3 and bionic4 remain unverified.
+
+### Earlier VM tests
+
 **6E.15D · 13 December 2026.** Server Build 24 and the installed client
 (Build 21 according to the maintainer) worked together in an Ubuntu 18.04.6
 LTS amd64 VM under QEMU/KVM. Eight criteria passed, three passed with
 limitations and one remains partial. This checkpoint closes the review
-of the recorded trials. Release approval is pending.
+of the recorded trials. On that date, the branch still carried the Release Candidate label.
 
 [Requirements](#requirements) · [Builds and measurements](#evidence) · [Archives](#archives)
 
@@ -101,26 +124,45 @@ The PID file and digest cache observations (`B4-OBS-PID-01` and
 during a version check. We closed `OBS-6E-02` after correcting the test
 assumption. The original harness exit code of 1 remains on record.
 
-### CI and remaining work
+### Earlier CI runs
 
 [Build 32](https://github.com/ironmist45/fwknop/actions/runs/49135203711)
-passed CI. The server, client, common and library source trees matched
-Build 28. Build 32 used build script 1.2.1 with three documented Lintian
-overrides. The VM measurements below belong to Build 24.
-
-Before release, verify the provenance and hashes of the exact candidate
-packages, test installation, upgrade and runtime behaviour in Bionic,
-and review the remaining limits. The historical client and library build
-origins were not independently established. Multi-user tests are deferred.
-See the [build guide](docs/bionic/BUILD.md) and [lab guide](lab/README.md).
+passed CI with build script 1.2.1 and three documented Lintian overrides.
+The server, client, common and library sources matched Build 28. The origins
+of the earlier VM client and library were not independently verified.
+Multi-user tests remain deferred. See the [lab guide](lab/README.md).
 
 ## Русский
+
+**[Релиз Bionic4][release] · 19 декабря 2026 года.** Все пять пакетов выпуска
+получены из [Build 37][build], коммит [`4c24e32b3a47`][source]. Перед публикацией
+их SHA-256 сверили с контрольными суммами из [испытаний в Docker][runtime].
+См. [происхождение пакетов](docs/bionic/PROVENANCE.md#bionic4).
+
+### Build 37 в Docker
+
+- Пакеты `fwknop-server` и `libfko3` вместе обновили с `2.6.9-2` и вместе
+  вернули к исходной версии. Клиент запускали из распакованного пакета.
+  Проверили содержимое юнита и удаление двух неизменённых файлов SysV.
+- В сохранённую тестовую конфигурацию сценарий добавил `MAX_FW_TIMEOUT 1800`.
+  При откате он восстановил файлы SysV с помощью `--force-confmiss`,
+  заблокировал запрос на перезапуск через `policy-rc.d` и вернул исходный
+  `access.conf`.
+- Обе версии отклонили повторно отправленные пакеты, принятые другой версией.
+  Новый корректный запрос открыл TCP/443 на loopback. Сценарий проверил расчёт
+  срока действия в 1800 секунд. Фактического истечения срока не дожидались.
+
+Build 37 опубликовали без финального прогона в VM. В Docker демон запускали
+напрямую. Работу под управлением systemd 237, доступ извне и прямой переход
+между bionic3 и bionic4 в обоих направлениях не проверяли.
+
+### Предыдущие испытания в VM
 
 **6E.15D · 13 декабря 2026 года.** Сервер Build 24 и установленный клиент
 (Build 21 по данным сопровождающего) успешно работали вместе в VM
 с Ubuntu 18.04.6 LTS amd64 под QEMU/KVM. Восемь критериев подтверждены,
 три приняты с ограничениями, один подтверждён частично. Разбор проведённых
-испытаний завершён. Решение о выпуске отложено.
+испытаний завершён. На тот момент в ветке ещё стояла пометка Release Candidate.
 
 [Критерии](#requirements) · [Сборки и измерения](#evidence) · [Архивы](#archives)
 
@@ -219,18 +261,19 @@ PID отдельных дочерних процессов не отслежив
 файлы. Наблюдение `OBS-6E-02` закрыли после исправления ошибочного ожидания
 в тесте. В протоколе сохранили исходный код завершения теста 1.
 
-### CI и оставшиеся проверки
+### Предыдущие сборки CI
 
 [Build 32](https://github.com/ironmist45/fwknop/actions/runs/49135203711)
-прошёл CI. Содержимое каталогов server, client, common и lib совпало
-с Build 28. Использовался сборочный скрипт 1.2.1 с тремя документированными
-исключениями Lintian. Приведённые ниже измерения в VM относятся к Build 24.
+прошёл CI со сборочным скриптом 1.2.1 и тремя документированными исключениями
+Lintian. Содержимое каталогов server, client, common и lib совпало с Build 28.
+Происхождение клиента и библиотеки в той VM независимо не подтверждено.
+Многопользовательские испытания отложены. См. [руководство лаборатории](lab/README.md).
 
-До выпуска нужно сверить происхождение и хеши финальных пакетов, проверить
-установку, обновление и работу в Bionic, затем оценить оставшиеся ограничения.
-Происхождение исторических сборок клиента и библиотеки независимо не
-подтверждено. Многопользовательские испытания отложены.
-См. [руководство по сборке](docs/bionic/BUILD.md) и [руководство лаборатории](lab/README.md).
+[release]: https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4
+[sums]: https://github.com/ironmist45/fwknop/releases/download/2.6.11-0%2Blocal.bionic4/SHA256SUMS
+[build]: https://github.com/ironmist45/fwknop/actions/runs/49393009068
+[runtime]: https://github.com/ironmist45/fwknop/actions/runs/50205543050
+[source]: https://github.com/ironmist45/fwknop/commit/4c24e32b3a470e8cf25713fa4232ccd9609c16f5
 
 ## Requirements
 
@@ -254,6 +297,13 @@ PID отдельных дочерних процессов не отслежив
 ## Evidence
 
 ### Build identity / Идентификация сборок
+
+| Release / Релиз | Evidence / Основание |
+|---|---|
+| [Build 37][build] | [`4c24e32b3a47`][source] · [SHA256SUMS][sums] |
+| [Docker][runtime] | [`d905c1b0713e`](https://github.com/ironmist45/fwknop/commit/d905c1b0713ed8452637381c481a38ef7fd341ec) |
+
+**Earlier builds / Предыдущие сборки**
 
 | Component / Компонент | Evidence / Основание |
 |---|---|

@@ -2,6 +2,16 @@
 
 ## Status
 
+Bionic4 Build 37 was published on 19 December 2026. The [Docker run](../../TESTING.md#english)
+covered the stock 2.6.9-2 upgrade. Review the installed version, local unit
+and recovery plan before deploying. A direct bionic3 upgrade and a final
+systemd 237 run remain untested.
+
+**Русский.** Bionic4 опубликован 19 декабря 2026 года. В Docker проверяли
+обновление со штатной версии 2.6.9-2. Перед установкой проверьте текущую
+версию, локальный юнит и план восстановления. Прямое обновление с bionic3
+и запуск Build 37 под systemd 237 [не проверяли](../../TESTING.md#русский).
+
 The specific bionic3 two-package deployment completed technical
 acceptance on 2026-12-05. See [ACCEPTANCE.md](ACCEPTANCE.md).
 

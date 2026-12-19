@@ -2,8 +2,15 @@
 
 ## Status
 
-The release candidate on `backport/bionic` is `2.6.11-0+local.bionic4`.
-CI and Bionic VM acceptance are pending for the release commit.
+The fork published [`2.6.11-0+local.bionic4`](https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4) on 19 December 2026.
+[Build 37](https://github.com/ironmist45/fwknop/actions/runs/49393009068)
+used commit `4c24e32b3a470e8cf25713fa4232ccd9609c16f5`.
+Use the [release checksums](https://github.com/ironmist45/fwknop/releases/download/2.6.11-0%2Blocal.bionic4/SHA256SUMS) to distinguish these
+packages from other builds with the same version. See [test coverage](../../TESTING.md#english).
+
+**Русский.** 19 декабря 2026 года опубликован релиз Bionic4 (Build 37).
+У нескольких сборок совпадает номер версии. Сверяйте контрольные суммы с
+файлом `SHA256SUMS` из релиза. См. [результаты испытаний](../../TESTING.md#русский).
 
 ## Previous qualification
 
@@ -53,7 +60,7 @@ The six AES tests passed under UBSan on Bionic in run
 47423709582, attempt 1. The overall bionic2 matrix remained
 non-pass because UBSan detected a separate Base64 defect.
 
-The bionic3 candidate additionally includes:
+The bionic3 release added the following fix.
 
     0003-fix-base64-signed-left-shift.patch
 
@@ -73,13 +80,14 @@ for the separate CUnit build.
 
 The build workflow enables `FWKNOP_QUALIFY_AUDIT=1` on both
 `backport/bionic` and `audit/bionic4-warning-remediation`. It compares the
-five packages with the accepted [bionic3 policy](../../ci/bionic3/README.md),
+five packages with the [bionic4 policy](../../ci/bionic4/package-policy.txt),
 checks ELF hardening and runs model, product, sanitizer and CUnit tests.
 Review `wextra-warnings.txt` from the separate warning build. The workflow
 checks that representative compile commands include `-Wextra`.
 
-CI builds the network namespace test with `--build-only`. Run the
-kernel-backed test and verify installation in a Bionic VM before release.
+CI compiles the network namespace test with `--build-only`. To run it
+against the kernel, use `FWKNOP_TEST_NETNS=1 bash lab/run-bionic.sh` in a
+clean Bionic guest checkout. Build 37 was published without a final VM run.
 
 Record the Actions run ID, attempt, source SHA and package hashes.
 
@@ -129,9 +137,9 @@ leaves the comparison incomplete. Changed package bytes can reflect build
 metadata alone. The comparison is informational.
 
 `packages/test-summary.txt` records the container checks. CI readiness
-covers those checks only. The release verdict stays NOT READY until a
-separate review accepts installation and runtime results for the exact
-candidate packages. A green workflow cannot supply that approval.
+covers those checks only. The build-time `NOT READY` message predates the
+separate Docker run and publication decision. The [release record](PROVENANCE.md#bionic4)
+identifies the published files. Deployment still requires a target-specific review.
 
 ## Daemon startup message
 

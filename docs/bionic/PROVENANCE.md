@@ -1,5 +1,30 @@
 # Source provenance
 
+## Bionic4
+
+[Published on 19 December 2026](https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4) · [SHA256SUMS](https://github.com/ironmist45/fwknop/releases/download/2.6.11-0%2Blocal.bionic4/SHA256SUMS)
+
+The fork published five packages from Build 37. The release script matched each
+package against the build and runtime manifests and compared all six uploaded
+files byte for byte before and after publication. The release tag stays on the
+build commit. Later documentation edits do not change the published packages.
+
+В релиз вошли пять пакетов Build 37. Сценарий сверил каждый пакет с контрольными
+суммами сборки и испытаний, затем побайтово проверил все шесть файлов до и после
+публикации. Тег указывает на коммит сборки. В исходниках по тегу сохранилась
+пометка Release Candidate. Последующие правки документации не меняют пакеты.
+
+| Record / Данные | Reference / Идентификатор |
+|---|---|
+| Tag / Тег | `2.6.11-0+local.bionic4` |
+| Build 37 · [49393009068](https://github.com/ironmist45/fwknop/actions/runs/49393009068) | `4c24e32b3a470e8cf25713fa4232ccd9609c16f5` |
+| Docker · [50205543050](https://github.com/ironmist45/fwknop/actions/runs/50205543050) | `d905c1b0713ed8452637381c481a38ef7fd341ec` |
+| Build ZIP · SHA-256 | `6d9df3d96ca078141ed91c8eda12ba8c19f6a8e76a4726892665d5fa6968866f` |
+| Docker ZIP · SHA-256 | `f2146feee4873596ee81658a829035cab5c32e79fb3380162b26f2d5becdb89d` |
+| SHA256SUMS · SHA-256 | `b5f5488f8fef22f4502371fe37911abaa766614fc7ca1351c67555d0ff7ab054` |
+
+[Scope of testing](../../TESTING.md#english) · [Границы испытаний](../../TESTING.md#русский)
+
 ## Upstream repository
 
 https://github.com/mrash/fwknop

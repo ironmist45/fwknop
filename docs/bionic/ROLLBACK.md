@@ -2,12 +2,21 @@
 
 ## Status
 
-The isolated Bionic two-package upgrade and downgrade passed
-(runtime CI run 47454414031). A production downgrade was not
-required or executed. This document states the rollback policy,
-not an unconditional approval for any target.
+[Build 37 in Docker](../../TESTING.md#english) passed a controlled rollback to
+2.6.9-2. The harness restored retired SysV files with `--force-confmiss`,
+blocked the restart request and restored the test configuration. The package
+versions below describe that fixture. For another target, keep its actual
+prior packages. A rollback to bionic3 remains untested.
 
-## Original package versions
+**Русский.** В [Docker](../../TESTING.md#русский) проверили откат с Build 37
+на 2.6.9-2. Сценарий восстановил файлы SysV с помощью `--force-confmiss`,
+заблокировал перезапуск и вернул тестовую конфигурацию. Для другой системы
+сохраните именно её предыдущие версии пакетов. Откат на bionic3 не проверяли.
+
+The earlier bionic3 rollback test is recorded in [ACCEPTANCE.md](ACCEPTANCE.md)
+(runtime CI run 47454414031).
+
+## Original package versions in the Docker test
 
 - fwknop-server: 2.6.9-2
 - libfko3: 2.6.9-2
@@ -70,10 +79,7 @@ An isolated Bionic environment must demonstrate:
     Functional verification
     Re-upgrade to the backport
 
-The isolated evidence establishes the original -> backport ->
-original sequence, including conffile restoration and cross-version
-replay checks. A full additional re-upgrade in that same rollback
-scenario is not established by this evidence; the target upgrade
-was separately successful. Retain the original package pair and
+The Build 37 Docker run ended after rollback. It did not include another
+upgrade or a production deployment. Retain the original package pair and
 protected configuration backups. Do not automatically restore an
 old cache or an entire saved firewall ruleset.

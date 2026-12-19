@@ -27,5 +27,10 @@ profile are outside the scope of this backport.
 
 Existing persistent digest caches must be preserved.
 
-This is a development candidate. Production deployment
-requires completion of compatibility and regression tests.
+For release status and package checksums, see the fork's release page.
+Review service configuration and rollback options before deployment.
+
+Статус выпуска и контрольные суммы указаны на странице релиза.
+Перед установкой проверьте настройки службы и порядок отката.
+
+https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4
