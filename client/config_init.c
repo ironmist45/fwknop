@@ -827,18 +827,17 @@ create_fwknoprc(const char *rcfile)
 
     log_msg(LOG_VERBOSITY_NORMAL, "[*] Creating initial rc file: %s.", rcfile);
 
-    /* Try to create the initial rcfile with user read/write rights only.
-     * If the rcfile already exists, an error is returned */
+    /* Create the initial rc file with owner-only access.
+     * Fail if the file already exists.
+     */
     rcfile_fd = open(rcfile, FWKNOPRC_OFLAGS ,FWKNOPRC_MODE);
 
-    // If an error occurred ...
     if (rcfile_fd == -1) {
             log_msg(LOG_VERBOSITY_WARNING, "Unable to create initial rc file: %s: %s",
                 rcfile, strerror(errno));
             return(-1);
     }
 
-    // Free the rcfile descriptor
     close(rcfile_fd);
 
     if ((rc = fopen(rcfile, "w")) == NULL)

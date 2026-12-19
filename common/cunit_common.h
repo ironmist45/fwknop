@@ -42,4 +42,4 @@ void ts_init(c_unit_test_suite_t* ts, const char* description, int (*init)(void)
 void ts_add_utest(c_unit_test_suite_t* ts, void (*utest_func)(void), const char* utest_description);
 int register_ts(c_unit_test_suite_t *ts);
 
-#endif // CUNIT_COMMON_H
+#endif /* CUNIT_COMMON_H */

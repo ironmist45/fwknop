@@ -187,15 +187,14 @@ main(int argc, char **argv)
             clean_exit(&opts, FW_CLEANUP, EXIT_SUCCESS);
         }
 
-        if (opts.config[CONF_ACCESS_FOLDER] != NULL) //If we have an access folder, process it
+        /* A configured access folder takes precedence over access.conf. */
+        if (opts.config[CONF_ACCESS_FOLDER] != NULL)
         {
             if (parse_access_folder(&opts, opts.config[CONF_ACCESS_FOLDER], &depth) != EXIT_SUCCESS)
             {
                 clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
             }
         }
-        /* Process the access.conf file, but only if no access.conf folder was specified.
-        */
         else if (parse_access_file(&opts, opts.config[CONF_ACCESS_FILE], &depth) != EXIT_SUCCESS)
         {
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);

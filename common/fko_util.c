@@ -193,7 +193,8 @@ is_valid_hostname(const char * const hostname_str, const int len)
         if (*ndx == '\0')
             return 0;
 
-        if (label_size == 0) //More restrictions on first character of a label
+        /* Each label must start with an alphanumeric character. */
+        if (label_size == 0)
         {
             if (!isalnum((int)(unsigned char)*ndx))
                 return 0;
@@ -205,7 +206,8 @@ is_valid_hostname(const char * const hostname_str, const int len)
         {
             if (label_size > 63)
                 return 0;
-            if (!isalnum((int)(unsigned char)*(ndx-1)))  //checks that previous character was not a . or -
+            /* The character before a dot must also be alphanumeric. */
+            if (!isalnum((int)(unsigned char)*(ndx-1)))
                 return 0;
 
             label_size = 0;
@@ -217,10 +219,9 @@ is_valid_hostname(const char * const hostname_str, const int len)
 
         total_size++;
 
-        ndx++; //move to next character
+        ndx++;
     }
-    /* At this point, we're pointing at the null.  Decrement ndx for simplicity
-    */
+    /* Step back from the terminator to check the final character. */
     ndx--;
     if (*ndx == '-')
         return 0;
@@ -640,9 +641,9 @@ zero_buf(char *buf, int len)
 }
 
 #if defined(WIN32) || !defined(HAVE_STRNDUP)
-/* Windows does not have strndup, so we well implement it here.
- * This was the Public Domain C Library (PDCLib).
-*/
+/* Fallback for systems without strndup(), adapted from the
+ * Public Domain C Library (PDCLib).
+ */
 char
 *strndup( const char * s, size_t len )
 {
@@ -651,8 +652,7 @@ char
         ns = calloc(1, len + 1);
         if(ns) {
             ns[len] = 0;
-            // strncpy to be pedantic about modification in multithreaded
-            // applications
+            /* Limit the copy to len bytes even if the source changes. */
             return strncpy(ns, s, len);
         }
     }
@@ -661,20 +661,14 @@ char
 #endif
 
 /**
- * @brief Add a printf style message to a buffer
+ * @brief Format a message into the remaining buffer space.
  *
- * This function allows to append a printf style message to a buffer
- * and prevents buffer overflow by taking care of the size the buffer.
- * It returns the number of bytes really written to the buffer.
- * Thus if an error is encoutered during the process the number of bytes
- * written is set to 0. This way the user knows exactly how many bytes
- * can be appended afterwards.
+ * @param buf       Destination for the formatted message.
+ * @param buf_size  Available space, including the terminating NUL.
+ * @param msg       printf-style format string.
  *
- * @param buf       Buffer to write the formatted message to
- * @param buf_size  Maximum number of bytes to write to the buffer
- * @param msg       Message to format and to append to the buffer
- *
- * @return the number of bytes written to the buffer
+ * @return The formatted length excluding the NUL on success, buf_size
+ *         on truncation, or zero on error or when no space remains.
  */
 static int
 append_msg_to_buf(char *buf, size_t buf_size, const char* msg, ...)

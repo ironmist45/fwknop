@@ -49,7 +49,8 @@ enum {
 #define IPFW_ANY_IP                  "me"
 
 #ifdef __APPLE__
-    #define IPFW_DEL_RULE_ARGS           "delete %u" //--DSS diff args
+    /* The macOS delete command takes only the rule number. */
+    #define IPFW_DEL_RULE_ARGS           "delete %u"
     #define IPFW_LIST_RULES_ARGS         "-d -S -T list | grep 'set %u'"
     #define IPFW_LIST_SET_RULES_ARGS     "-S list | grep 'set %u'"
     #define IPFW_LIST_EXP_SET_RULES_ARGS "-S list | grep 'set %u'"

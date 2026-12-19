@@ -106,7 +106,7 @@
   #define S_IRUSR		_S_IREAD
   #define S_IWUSR		_S_IWRITE
   #define PATH_SEP      '\\'
-  // --DSS needed for VS versions before 2010
+  /* Provide fixed-width types for Visual Studio versions before 2010. */
   #ifndef __MINGW32__
     typedef __int8 int8_t;
   #endif

@@ -1074,11 +1074,10 @@ free_last_acc_stanza(fko_srv_options_t *opts)
 {
     acc_stanza_t *tmp_root = opts->acc_stanzas;
 
-    //deal with edge cases first, like a null list
     if (tmp_root == NULL)
         return;
 
-    //check for only one element
+    /* Removing the only stanza also clears the list head. */
     if (tmp_root->next == NULL)
     {
         free_acc_stanza_data(tmp_root);
@@ -1087,7 +1086,7 @@ free_last_acc_stanza(fko_srv_options_t *opts)
         return;
     }
 
-    //more than one element uses the general case
+    /* Stop at the penultimate stanza so we can unlink the last one. */
     while (tmp_root->next->next != NULL)
     {
         tmp_root = tmp_root->next;
@@ -1448,22 +1447,22 @@ parse_access_folder(fko_srv_options_t *opts, char *access_folder, int *depth)
 
     dir_ptr = opendir(access_folder);
 
-    //grab the file names in the directory and loop through them
     if (dir_ptr == NULL)
     {
         log_msg(LOG_ERR, "[*] Access folder: '%s' could not be opened.", access_folder);
         return EXIT_FAILURE;
     }
     while ((dp = readdir(dir_ptr)) != NULL) {
-        extension = (strrchr(dp->d_name, '.')); // Capture just the extension
+        extension = (strrchr(dp->d_name, '.'));
         if (extension && !strncmp(extension, ".conf", 5))
         {
-            if (strlen(access_folder) + 1 + strlen(dp->d_name) > MAX_PATH_LEN - 1) //Bail out rather than write past the end of include_file
+            /* Reserve space for the path separator and the terminating NUL. */
+            if (strlen(access_folder) + 1 + strlen(dp->d_name) > MAX_PATH_LEN - 1)
             {
                 closedir(dir_ptr);
                 return EXIT_FAILURE;
             }
-            strlcpy(include_file, access_folder, sizeof(include_file)); //construct the full path
+            strlcpy(include_file, access_folder, sizeof(include_file));
             strlcat(include_file, "/", sizeof(include_file));
             strlcat(include_file, dp->d_name, sizeof(include_file));
             if (parse_access_file(opts, include_file, depth) == EXIT_FAILURE)
@@ -1630,9 +1629,9 @@ parse_access_file(fko_srv_options_t *opts, char *access_filename, int *depth)
             */
             continue;
         }
-        else if(CONF_VAR_IS(var, "%include_keys")) //Only valid options from this file are those defining keys.
+        else if(CONF_VAR_IS(var, "%include_keys"))
         {
-          // This directive is only valid within a SOURCE stanza
+            /* Apply the included key and GPG settings to this SOURCE stanza. */
             log_msg(LOG_DEBUG, "[+] Processing include_keys directive for: '%s'", val);
             include_keys_file(curr_acc, val, opts);
             if(!acc_data_is_valid(opts, user_pw, sudo_user_pw, curr_acc))
@@ -1971,7 +1970,8 @@ parse_access_file(fko_srv_options_t *opts, char *access_filename, int *depth)
     if(*depth > 0)
         (*depth)--;
 
-    if(*depth == 0) //means we just closed the root access.conf
+    /* Finalize all stanzas once the top-level access file is closed. */
+    if(*depth == 0)
     {
         if(curr_acc != NULL)
         {
@@ -1991,20 +1991,13 @@ parse_access_file(fko_srv_options_t *opts, char *access_filename, int *depth)
             return EXIT_FAILURE;
         }
 
-        /* Expand our the expandable fields into their respective data buckets.
-        */
+        /* Expand access lists before applying defaults. */
         expand_acc_ent_lists(opts);
-
-        /* Make sure default values are set where needed.
-        */
         set_acc_defaults(opts);
     }
-    else // this is an %included file
+    else
     {
-        /* If this file had a stanza, check the last one.
-         *
-         *
-        */
+        /* Validate the last stanza in the included file, if present. */
         if(curr_acc != NULL)
         {
             if(!acc_data_is_valid(opts, user_pw, sudo_user_pw, curr_acc))

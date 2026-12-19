@@ -778,8 +778,7 @@ set_nat_access(fko_ctx_t ctx, fko_cli_options_t *options, const char * const acc
 
     if (nat_access_buf[0] == 0x0 && destination[0] != 0x0)
     {
-        /* Force the ':' (if any) to a ','
-        */
+        /* Normalize the host and port separator to a comma. */
         ndx = strchr(destination, ':');
         if (ndx != NULL)
             *ndx = ',';
@@ -787,14 +786,13 @@ set_nat_access(fko_ctx_t ctx, fko_cli_options_t *options, const char * const acc
         ndx = strchr(destination, ',');
         if (ndx != NULL)
         {
-            hostlen = ndx - destination; //len of host, up til either comma or null
+            hostlen = ndx - destination;
             *ndx = 0;
 
             ndx++;
             i = 0;
+            /* Reject nonnumeric or overlong port strings. */
             while(*ndx != '\0')
-            //if it goes over max length, mark as invalid
-
             {
                 tmp_nat_port[i] = *ndx;
                 if ((i >= MAX_PORT_STR_LEN) || (!isdigit((int)(unsigned char)*ndx)))
