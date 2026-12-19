@@ -873,8 +873,6 @@ EXCLUDE_SYMLINKS       = NO
 # exclude all test directories for example use the pattern */test/*
 
 EXCLUDE_PATTERNS       = */perl/* \
-                         */iphone/* \
-                         */android/* \
                          */test/* \
                          */extras/* \
                          */win32/* \

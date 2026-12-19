@@ -22,8 +22,7 @@ Ozmart
     - Assisted with getting fwknop running under the Pentoo Linux distro.
 
 Max Kastanas
-    - Contributed both an Android and an iPhone fwknop client port - see the
-      top level android/ and iphone/ directories.
+    - Contributed the original Android and iPhone client ports.
 
 Ted Wynnychenko
     - Helped test fwknop PF support on OpenBSD.
@@ -114,8 +113,7 @@ Vlad Glagolev
     - Submitted a patch to fix command exec mode under SPA message type
       validity test.  Support for command exec mode was also added to the test
       suite.
-    - Submitted an OpenBSD port for fwknop-2.0.3, and this has been checked in
-      under extras/openbsd/.
+    - Submitted an OpenBSD port for fwknop-2.0.3.
     - Added client timeouts for open/close command cycles for fwknop-2.6.8.
 
 Sean Greven
