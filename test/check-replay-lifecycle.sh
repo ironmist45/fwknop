@@ -73,6 +73,11 @@ if [[ $suite != dc2 ]]; then
             server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
             "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
             "${libs[@]}" -o "$work/reload"
+        gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-wire.c \
+            server/replay_cache_policy.c "-Wl,--wrap=time" "-Wl,--start-group" \
+            lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
+            "${libs[@]}" -o "$work/wire"
+        "$work/wire"
         cd "$work"
         printf '%s\n' 'ybbYzHw4QMLd3rAlifxSAIedifnchUyuU0NW02hC6Zs 17 127.0.0.1 37246 127.0.0.1 62201 2147483648' >cache
         printf 'DIGEST_FILE %s/cache;\n' "$work" >local.conf
@@ -99,6 +104,7 @@ if [[ $suite != dc2 ]]; then
         expect_failure
         printf '%s\n' '[PASS] daemon CLI, exit codes, redaction and no diagnostic writes'
         ./reload "$work/cache" >reload.log 2>&1 || { tail -30 reload.log; exit 1; }
+        grep -Fx '[PASS] PID lock retained across 100 signal-driven config resets' reload.log
         grep -Fx '[PASS] 100 config reloads with attempted path and policy changes' reload.log
         if [[ -n $libdir ]]; then
             printf '%s\n' 'PASS B5-03.5 packaged CLI and replay lifecycle'
@@ -150,5 +156,18 @@ if [[ $suite != lifecycle ]]; then
     if validate --rotate-digest-cache >diagnosis 2>&1; then exit 1; fi
     cmp saved converted
     [[ ! -e converted.lock && ! -e converted-old ]]
+    export_history() {
+        LD_LIBRARY_PATH="$libdir" "$daemon" -c "$work/local.conf" -a "$work/access.conf" \
+            --export-digest-cache-v1 "$work/rollback"
+    }
+    export_history >diagnosis 2>&1
+    grep -Fx 'DC2 export verified, v1 history complete' diagnosis
+    if export_history >diagnosis 2>&1; then exit 1; fi
+    cmp saved converted
+    tail -n +2 rollback >rows
+    cmp original rows
+    printf 'DIGEST_FILE %s/rollback;\n' "$work" >local.conf
+    validate >diagnosis 2>&1
+    printf '%s\n' 'PASS B5-05.2 DC2 deployment and rollback checks'
     printf '%s\n' 'PASS B5-04.3 DC2 migration, profile, clock and idle GC'
 fi

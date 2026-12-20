@@ -305,6 +305,28 @@ Uncertain time defers collection; a clock error blocks new admissions\&.
 After compaction the persistent timestamp floor remains binding even
 with expiration disabled\&. Do not downgrade to v1 or restore a stale
 snapshot without a separate recovery plan\&.
+.PP
+Before serving the first v2 request, the daemon persists the selected
+path and confidential profile identifier in
+\fI@sysconfdir@/fwknop/dc2.required\fR (mode 0600)\&.
+This file applies to one system deployment, including starts with an
+alternate configuration\&. Protect and back it up with the active history\&.
+An incompatible path, profile, format or disabled persistence prevents
+startup\&. A partial marker requires offline recovery\&. The marker does
+not detect a restored older valid snapshot at the same path\&.
+.RE
+.PP
+\fB\-\-export\-digest\-cache\-v1\fR=\fIabsolute-path\fR
+.RS 4
+Stop the writer and prevent automatic restarts before rollback\&.
+Use the active v2 configuration and access profile, with a fresh destination
+in a private directory\&. Export requires F=NONE and includes every legacy
+record and append\&. Validate the result with the target reader before
+changing packages\&. Never reuse an export after a new admission\&.
+A failed operation can leave an unconfirmed destination\&.
+Export never clears the deployment marker or authorizes a package downgrade\&.
+After pruning, prohibit direct downgrade and recover the full history or
+coordinate a new key epoch before enabling an older daemon\&.
 .RE
 .PP
 \fB\-\-rotate\-digest\-cache\fR

@@ -20,6 +20,7 @@ EXTRA_DIST = \
     server/replay_cache_file.h \
     server/replay_cache_io.h \
     test/replay-runtime.c \
+    test/replay-wire.c \
     test/replay-compact.c \
     server/replay_cache_policy.c \
     server/replay_cache_policy.h \

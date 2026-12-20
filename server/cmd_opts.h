@@ -163,6 +163,7 @@ enum {
     PCAP_FILE,
     ENABLE_PCAP_ANY_DIRECTION,
     MIGRATE_DIGEST_CACHE,
+    EXPORT_V1_CACHE,
     ROTATE_DIGEST_CACHE,
     SYSLOG_ENABLE,
     DUMP_SERVER_ERR_CODES,
@@ -218,6 +219,7 @@ static struct option cmd_opts[] =
 #if USE_LIBNETFILTER_QUEUE
     {"nfq-capture",             0, NULL, 'n' },
 #endif
+    {"export-digest-cache-v1", 1, NULL, EXPORT_V1_CACHE },
     {"migrate-digest-cache",   1, NULL, MIGRATE_DIGEST_CACHE },
     {"rotate-digest-cache",     0, NULL, ROTATE_DIGEST_CACHE },
     {"override-config",         1, NULL, 'O' },

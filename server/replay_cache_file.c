@@ -3,6 +3,7 @@
 #include "replay_cache_v2.h"
 #include "replay_cache_io.h"
 #include <stdio.h>
+#include <arpa/inet.h>
 #include <stdlib.h>
 #include <sys/file.h>
 
@@ -99,12 +100,15 @@ dc_open(const char *path)
     strcpy(s->path, path);
     strcpy(s->lockname, s->name);
     strcat(s->lockname, ".lock");
-    s->lock = cache_open(s->dir, s->lockname, O_RDWR | O_CREAT);
+    s->lock = cache_open(s->dir, s->lockname, O_RDWR);
+    if(s->lock < 0 && errno == ENOENT)
+        s->lock = cache_open(s->dir, s->lockname, O_RDWR | O_CREAT | O_EXCL);
     if(!checked_file(s->dir, s->lockname, s->lock, &st) || st.st_size ||
             flock(s->lock, LOCK_EX | LOCK_NB))
         goto fail;
     s->active = cache_open(s->dir, s->name, O_RDWR);
-    if(!checked_file(s->dir, s->name, s->active, &st))
+    if(!checked_file(s->dir, s->name, s->active, &st) ||
+            flock(s->active, LOCK_EX | LOCK_NB))
         goto fail;
     s->bytes = st.st_size;
     /* Confirm both barriers on restart, including a previous uncertain rename. */
@@ -279,7 +283,8 @@ dc_compact(struct dc_store *s, const struct dc_policy *p,
         goto done;
     reader = cache_open(s->dir, tmp, O_RDONLY);
     if(!checked_file(s->dir, tmp, reader, &st) || !same_object(&st, &created) ||
-            st.st_size != bytes || !dc_read_snapshot(reader, bytes, &next) ||
+            flock(reader, LOCK_EX | LOCK_NB) || st.st_size != bytes ||
+            !dc_read_snapshot(reader, bytes, &next) ||
             !verify(h, mask, &header, &next) || !dc_view(s) ||
             !checked_file(s->dir, tmp, reader, &st) ||
             !same_object(&st, &created) || st.st_size != bytes)
@@ -321,10 +326,59 @@ done:
     return result;
 }
 
-/* Offline conversion only. The caller holds the v1 lock until the new
- * file is durable. An exclusive link never overwrites a destination. */
-bool
-dc_export_new(const char *path, const struct dc_history *source)
+/* Bionic4 reads creation times with %ld. Preserve all rows, including
+ * duplicates and post-migration appends. Verify every byte before linking. */
+static bool
+legacy_snapshot(int fd, const struct dc_history *h, off_t *bytes)
+{
+    size_t i;
+    char line[DC_LINE], check[DC_LINE];
+    char src[INET_ADDRSTRLEN], dst[INET_ADDRSTRLEN];
+    int pass;
+    if(h->floor != DC_NONE)
+        return false;
+    for(pass = 0; pass < 2; pass++)
+    {
+        off_t pos = 0;
+        for(i = 0; i <= h->count; i++)
+        {
+            int n;
+            if(!i)
+                n = snprintf(line, sizeof(line),
+                    "# <digest> <proto> <src_ip> <src_port> <dst_ip> <dst_port> <time>\n");
+            else
+            {
+                const struct dc_record *r = &h->records[i-1];
+                if(r->created < 0 || r->created > LONG_MAX ||
+                        !inet_ntop(AF_INET, &r->src, src, sizeof(src)) ||
+                        !inet_ntop(AF_INET, &r->dst, dst, sizeof(dst)))
+                    return false;
+                n = snprintf(line, sizeof(line), "%s %u %s %u %s %u %ld\n",
+                        r->digest, (unsigned)r->proto, src, (unsigned)r->sport,
+                        dst, (unsigned)r->dport, (long)r->created);
+            }
+            if(n <= 0 || (size_t)n >= sizeof(line))
+                return false;
+            if(!pass)
+            {
+                if(!emit(fd, line, (size_t)n, bytes))
+                    return false;
+            }
+            else if(pread(fd, check, (size_t)n, pos) != n ||
+                    memcmp(check, line, (size_t)n))
+                return false;
+            pos += n;
+        }
+        if(pos != *bytes || (!pass && fsync(fd)))
+            return false;
+    }
+    return true;
+}
+
+/* The caller retains the source lock until publication completes. */
+static bool
+publish_export(const char *path, const struct dc_history *source,
+        struct dc_store *legacy_source)
 {
     char name[NAME_MAX+1], tmp[64];
     struct stat st, original;
@@ -338,16 +392,23 @@ dc_export_new(const char *path, const struct dc_history *source)
         return false;
     snprintf(tmp, sizeof(tmp), ".dc2-import-%ld", (long)getpid());
     if(!strcmp(tmp, name) || strlen(name) > NAME_MAX-5 ||
-            (source->count && !(mask = calloc(source->count, 1))))
+            (!legacy_source && source->count && !(mask = calloc(source->count, 1))))
         goto done;
     fd = cache_open(dir, tmp, O_RDWR | O_CREAT | O_EXCL);
     if(!checked_file(dir, tmp, fd, &original))
         goto done;
     owned = true;
-    if(!snapshot(fd, source, &keep, mask, &bytes, &header) ||
+    if(legacy_source)
+    {
+        if(!legacy_snapshot(fd, source, &bytes))
+            goto done;
+    }
+    else if(!snapshot(fd, source, &keep, mask, &bytes, &header) ||
             lseek(fd, 0, SEEK_SET) || !dc_read_snapshot(fd, bytes, &check) ||
-            !verify(source, mask, &header, &check) ||
-            !checked_file(dir, tmp, fd, &st) || st.st_size != bytes)
+            !verify(source, mask, &header, &check))
+        goto done;
+    if(!checked_file(dir, tmp, fd, &st) || !same_object(&original, &st) ||
+            st.st_size != bytes || (legacy_source && dc_view(legacy_source) != source))
         goto done;
     if(close(fd))
     {
@@ -355,6 +416,13 @@ dc_export_new(const char *path, const struct dc_history *source)
         goto done;
     }
     fd = -1;
+    {
+        char sidecar[NAME_MAX+1];
+        strcpy(sidecar, name);
+        strcat(sidecar, ".lock");
+        if(!fstatat(dir, sidecar, &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT)
+            goto done;
+    }
     if(linkat(dir, tmp, dir, name, 0))
         goto done;
     if(unlinkat(dir, tmp, 0))
@@ -372,4 +440,17 @@ done:
     if(fd >= 0 && close(fd))
         ok = false;
     return !close(dir) && ok;
+}
+
+bool
+dc_export_new(const char *path, const struct dc_history *source)
+{
+    return publish_export(path, source, NULL);
+}
+
+bool
+dc_export_legacy(const char *path, struct dc_store *s)
+{
+    const struct dc_history *h = dc_view(s);
+    return h && h->floor == DC_NONE && publish_export(path, h, s);
 }

@@ -29,6 +29,7 @@
 */
 #include "fko_common.h"
 #include "fko.h"
+#include <stdint.h>
 #include "cipher_funcs.h"
 #include "base64.h"
 #include "digest.h"
@@ -460,7 +461,8 @@ parse_version(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 static int
 parse_timestamp(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
 {
-    int         is_err;
+    uint32_t value = 0;
+    int i;
 
     if((*t_size = strcspn(*ndx, ":")) < 1)
         return(FKO_ERROR_INVALID_DATA_DECODE_TIMESTAMP_MISSING);
@@ -473,10 +475,17 @@ parse_timestamp(char *tbuf, char **ndx, int *t_size, fko_ctx_t ctx)
     if(strspn(tbuf, "0123456789") != (size_t)*t_size)
         return(FKO_ERROR_INVALID_DATA_DECODE_TIMESTAMP_DECODEFAIL);
 
-    ctx->timestamp = (unsigned int) strtol_wrapper(tbuf,
-            0, -1, NO_EXIT_UPON_ERR, &is_err);
-    if(is_err != FKO_SUCCESS)
-        return(FKO_ERROR_INVALID_DATA_DECODE_TIMESTAMP_DECODEFAIL);
+    /* Match the unsigned 32-bit wire range without narrowing through int. */
+    for(i = 0; i < *t_size; i++)
+    {
+        unsigned digit = (unsigned)(tbuf[i] - '0');
+        if(value > (UINT32_MAX - digit) / 10)
+            return FKO_ERROR_INVALID_DATA_DECODE_TIMESTAMP_DECODEFAIL;
+        value = value * 10 + digit;
+    }
+    if((uint64_t)(time_t)value != (uint64_t)value)
+        return FKO_ERROR_INVALID_DATA_DECODE_TIMESTAMP_DECODEFAIL;
+    ctx->timestamp = (time_t)value;
 
     *ndx += *t_size + 1;
 

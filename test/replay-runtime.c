@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "replay_cache.h"
+#include "replay_cache_file.h"
+#include <sys/file.h>
+#include <fcntl.h>
 #include "replay_cache_clock.h"
 #include "fwknopd_errors.h"
 #include <assert.h>
@@ -100,7 +103,12 @@ main(int argc, char **argv)
     FILE *fp;
     int i;
     time_t stamp;
+    char marker[4096], rollback[4096];
+    int fd;
     assert(argc == 3);
+    assert(strlen(argv[2]) < sizeof(marker)-16);
+    sprintf(marker, "%s.required", argv[2]);
+    sprintf(rollback, "%s.rollback", argv[2]);
     clock_checks();
     umask(0077);
     a.key = "synthetic";
@@ -132,11 +140,51 @@ main(int argc, char **argv)
     a.next = &a;
     assert(replay_cache_init(&o) < 0);
     a.next = NULL;
+    fd = open(argv[2], O_RDONLY);
+    assert(fd >= 0 && !flock(fd, LOCK_SH | LOCK_NB));
+    assert(!dc_open(argv[2]));
+    assert(!close(fd));
+    assert(replay_guard(&o, marker, 0) && access(marker, F_OK));
     assert(replay_cache_init(&o) == 1);
+    assert(replay_guard(&o, marker, 1));
+    {
+        fko_srv_options_t cold = o;
+        cold.digest_cache = NULL;
+        assert(replay_guard(&cold, marker, 0));
+        a.key = "different";
+        assert(!replay_guard(&cold, marker, 0));
+        a.key = "synthetic";
+        cold.config[CONF_DIGEST_FILE] = argv[1];
+        assert(!replay_guard(&cold, marker, 0));
+        cold.config[CONF_DIGEST_CACHE_FORMAT] = NULL;
+        cold.config[CONF_ENABLE_DIGEST_EXPIRATION] = NULL;
+        cold.config[CONF_DIGEST_CLEANUP_INTERVAL] = NULL;
+        cold.config[CONF_DIGEST_RETENTION_TIME] = NULL;
+        assert(replay_settings_ok(&cold) && !replay_guard(&cold, marker, 0));
+        cold.config[CONF_ENABLE_DIGEST_PERSISTENCE] = "N";
+        assert(replay_settings_ok(&cold) && !replay_guard(&cold, marker, 0));
+    }
+    puts("[PASS] Cold-start deployment guard and first writer exclusion");
     assert(is_replay(&o, OLD) == SPA_MSG_REPLAY);
     stamp = now;
     assert(replay_register(&o, NEW, stamp) == SPA_MSG_SUCCESS);
     assert(replay_time_ok(&o, stamp));
+    {
+        fko_srv_options_t offline = o;
+        char line[256];
+        offline.digest_cache = NULL;
+        offline.export_v1 = rollback;
+        assert(!replay_export_v1(&offline));
+        free_replay_list(&o);
+        assert(replay_export_v1(&offline) && !replay_export_v1(&offline));
+        fp = fopen(rollback, "r");
+        assert(fp && fgets(line, sizeof(line), fp) && line[0] == '#');
+        assert(fgets(line, sizeof(line), fp) && !strncmp(line, OLD, 43));
+        assert(fgets(line, sizeof(line), fp) && !strncmp(line, NEW, 43));
+        assert(fgetc(fp) == EOF && !ferror(fp) && !fclose(fp));
+        assert(!unlink(rollback));
+        assert(replay_cache_init(&o) == 2);
+    }
     assert(!replay_time_ok(&o, stamp+121));
     assert(!stat(argv[2], &before));
     for(i = 0; i < 4; i++)
@@ -187,6 +235,11 @@ main(int argc, char **argv)
     assert(replay_cache_init(&o) == 1);
     assert(replay_time_ok(&o, stamp+1));
     free_replay_list(&o);
+    assert(!truncate(marker, 0));
+    assert(!replay_guard(&o, marker, 0));
+    o.export_v1 = rollback;
+    assert(!replay_export_v1(&o) && access(rollback, F_OK));
+    puts("[PASS] Complete v1 export before pruning and refusal after floor");
     puts("[PASS] Profile binding, reload, restart, disabled GC and persistent floor");
     return 0;
 }

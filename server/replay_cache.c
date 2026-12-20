@@ -560,6 +560,73 @@ settings(const fko_srv_options_t *opts, struct dc_policy *p)
         dc_options(p, DC_NONE, 0);
 }
 
+/* One system deployment. Remember the required path and binding independently
+ * of command-line and configuration overrides. Never clear this on reload,
+ * export or failure. A partial marker is reserved for manual recovery. */
+int
+replay_guard(const fko_srv_options_t *opts, const char *marker, int commit)
+{
+    struct dc_policy p;
+    struct stat st;
+    char tag[65], name[NAME_MAX+1], expected[PATH_MAX+80], actual[PATH_MAX+80];
+    const char *path = opts->config[CONF_DIGEST_FILE];
+    int dir, fd, n, ok = 0;
+
+    if(!settings(opts, &p))
+        return 0;
+    if(!p.file_v2)
+        return lstat(marker, &st) < 0 && errno == ENOENT;
+    if(commit && (!opts->digest_cache || !opts->digest_cache->dc ||
+            !dc_view(opts->digest_cache->dc)))
+        return 0;
+    if(!path || !profile_tag(opts, tag))
+        return 0;
+    n = snprintf(expected, sizeof(expected), "DC2 %s %s\n", tag, path);
+    if(n <= 0 || (size_t)n >= sizeof(expected))
+        return 0;
+    dir = cache_dir(marker, name);
+    if(dir < 0)
+        return 0;
+    fd = cache_open(dir, name, O_RDONLY);
+    if(fd < 0 && errno == ENOENT)
+    {
+        if(!commit)
+            return !close(dir);
+        fd = cache_open(dir, name, O_RDWR | O_CREAT | O_EXCL);
+        if(!checked_file(dir, name, fd, &st) || !write_record(fd, expected, (size_t)n))
+            goto done;
+    }
+    ok = checked_file(dir, name, fd, &st) && st.st_size == n &&
+        pread(fd, actual, sizeof(actual), 0) == n &&
+        !memcmp(expected, actual, (size_t)n) &&
+        (!commit || (!fsync(fd) && !fsync(dir)));
+done:
+    if(fd >= 0 && close(fd))
+        ok = 0;
+    return !close(dir) && ok;
+}
+
+int
+replay_export_v1(const fko_srv_options_t *opts)
+{
+    struct dc_policy p;
+    struct dc_store *store;
+    const struct dc_history *h;
+    char tag[65];
+    int ok;
+    if(!opts->export_v1 || opts->migrate_digest || opts->digest_cache ||
+            !settings(opts, &p) || !p.file_v2 || !profile_tag(opts, tag))
+        return 0;
+    store = dc_open(opts->config[CONF_DIGEST_FILE]);
+    if(!store)
+        return 0;
+    h = dc_view(store);
+    ok = h && h->floor == DC_NONE && !strcmp(tag, h->profile) &&
+        dc_export_legacy(opts->export_v1, store);
+    dc_close(store);
+    return ok;
+}
+
 int
 replay_settings_ok(const fko_srv_options_t *opts)
 {
@@ -827,6 +894,12 @@ again:
     }
     if(fd < 0 || flock(fd, (diagnostic ? LOCK_SH : LOCK_EX) | LOCK_NB) ||
             !checked_file(s->dir, s->name, fd, &s->file))
+        goto done;
+    /* When no sidecar existed, keep the data lock and check again.
+     * The first DC2 writer must also lock this inode before publication. */
+    if(diagnostic && s->lock < 0 &&
+            (!fstatat(s->dir, s->lockname, &st, AT_SYMLINK_NOFOLLOW) ||
+             errno != ENOENT))
         goto done;
     if(created && (!write_record(fd, header, sizeof(header)-1) ||
                 fsync(s->dir) || lseek(fd, 0, SEEK_SET) < 0 ||

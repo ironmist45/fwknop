@@ -34,6 +34,7 @@
 #include "fw_util.h"
 #include "sig_handler.h"
 #include "replay_cache.h"
+#include <stdbool.h>
 #include "tcp_server.h"
 #include "udp_server.h"
 
@@ -60,6 +61,7 @@ static int restart_fwknopd(fko_srv_options_t * const opts);
 static int write_pid_file(fko_srv_options_t *opts);
 static int handle_signals(fko_srv_options_t *opts);
 static void setup_pid(fko_srv_options_t *opts);
+static int retain_pid(fko_srv_options_t *, int);
 static void init_digest_cache(fko_srv_options_t *opts);
 static void set_locale(fko_srv_options_t *opts);
 static pid_t get_running_pid(const fko_srv_options_t *opts);
@@ -101,6 +103,7 @@ main(int argc, char **argv)
 {
     fko_srv_options_t   opts = {0};
     int depth = 0;
+    int pid_owner = -1; /* Process lifetime, independent of config_init(). */
 
     while(1)
     {
@@ -120,7 +123,7 @@ main(int argc, char **argv)
             log_msg(LOG_ERR, "Incompatible digest settings or format change");
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
         }
-        if(opts.migrate_digest)
+        if(opts.migrate_digest || opts.export_v1)
         {
             if(opts.test || opts.afl_fuzzing || opts.exit_parse_digest_cache ||
                     opts.exit_after_parse_config || opts.rotate_digest_cache ||
@@ -129,16 +132,20 @@ main(int argc, char **argv)
                     opts.config[CONF_ACCESS_FOLDER] ||
                     strcmp(opts.config[CONF_ENABLE_DIGEST_PERSISTENCE], "Y") ||
                     parse_access_file(&opts, opts.config[CONF_ACCESS_FILE], &depth) ||
-                    !valid_access_stanzas(opts.acc_stanzas) || replay_cache_init(&opts) < 0)
+                    !valid_access_stanzas(opts.acc_stanzas) ||
+                    (opts.export_v1 ? !replay_export_v1(&opts) : replay_cache_init(&opts) < 0))
             {
-                log_msg(LOG_ERR, "DC2 migration failed, inspect destination before retry");
+                log_msg(LOG_ERR, "DC2 conversion failed, inspect destination before retry");
                 clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
             }
-            log_msg(LOG_INFO, "DC2 migration verified, legacy records pinned");
+            if(opts.export_v1)
+                log_msg(LOG_INFO, "DC2 export verified, v1 history complete");
+            else
+                log_msg(LOG_INFO, "DC2 migration verified, legacy records pinned");
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_SUCCESS);
         }
 #else
-        if(opts.migrate_digest || opts.config[CONF_DIGEST_CACHE_FORMAT] ||
+        if(opts.migrate_digest || opts.export_v1 || opts.config[CONF_DIGEST_CACHE_FORMAT] ||
                 opts.config[CONF_ENABLE_DIGEST_EXPIRATION] ||
                 opts.config[CONF_DIGEST_RETENTION_TIME] ||
                 opts.config[CONF_DIGEST_CLEANUP_INTERVAL])
@@ -295,7 +302,7 @@ main(int argc, char **argv)
         /* Acquire pid, become a daemon or run in the foreground, write pid
          * to pid file.
         */
-        setup_pid(&opts);
+        pid_owner = retain_pid(&opts, pid_owner);
 
         if(opts.verbose > 1 && opts.foreground)
         {
@@ -307,7 +314,21 @@ main(int argc, char **argv)
          * with dbm support or with the default simple cache file strategy)
          * if so configured.
         */
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
+        if(!opts.test && !replay_guard(&opts, DEF_CONF_DIR "/dc2.required", false))
+        {
+            log_msg(LOG_ERR, "Required DC2 deployment missing or incompatible");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+#endif
         init_digest_cache(&opts);
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
+        if(!opts.test && !replay_guard(&opts, DEF_CONF_DIR "/dc2.required", true))
+        {
+            log_msg(LOG_ERR, "Cannot confirm durable DC2 deployment");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+#endif
 
 #if AFL_FUZZING
         /* SPA data from STDIN. */
@@ -605,6 +626,33 @@ static void init_digest_cache(fko_srv_options_t *opts)
     return;
 }
 
+static int
+retain_pid(fko_srv_options_t *opts, int pid_owner)
+{
+    if(pid_owner < 0)
+    {
+        opts->lock_fd = -1;
+        setup_pid(opts);
+        pid_owner = opts->lock_fd;
+    }
+    else
+    {
+        /* Closing even a second descriptor for this inode drops lockf. */
+        struct stat held, named;
+        if(fstat(pid_owner, &held) ||
+                lstat(opts->config[CONF_FWKNOP_PID_FILE], &named) ||
+                !S_ISREG(named.st_mode) || held.st_dev != named.st_dev ||
+                held.st_ino != named.st_ino || held.st_nlink != 1)
+        {
+            log_msg(LOG_ERR, "PID file changed during reload");
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+        opts->lock_fd = pid_owner;
+        log_msg(LOG_INFO, "Re-starting %s", MY_NAME);
+    }
+    return pid_owner;
+}
+
 static void setup_pid(fko_srv_options_t *opts)
 {
     pid_t    old_pid;
@@ -614,43 +662,30 @@ static void setup_pid(fko_srv_options_t *opts)
         return;
 #endif
 
-    /* If we are a new process (just being started), proceed with normal
-     * start-up. Otherwise, we are here as a result of a signal sent to an
-     * existing process and we want to restart.
-    */
-    if(get_running_pid(opts) != getpid())
+    /* Always acquire the initial lock, even on PID reuse. */
+    if(opts->foreground == 0)
     {
-        /* If foreground mode is not set, then fork off and become a daemon.
-        * Otherwise, attempt to get the pid file lock and go on.
-        */
-        if(opts->foreground == 0)
-        {
-            daemonize_process(opts);
-        }
-        else
-        {
-            old_pid = write_pid_file(opts);
-            if(old_pid > 0)
-            {
-                fprintf(stderr,
-                    "[*] An instance of fwknopd is already running: (PID=%i).\n", old_pid
-                );
-
-                clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
-            }
-            else if(old_pid < 0)
-            {
-                fprintf(stderr, "[*] PID file error. The lock may not be effective.\n");
-            }
-        }
-
-        log_msg(LOG_INFO, "Starting " MY_NAME " " MY_VERSION FWKNOP_BUILD_SUFFIX);
+        daemonize_process(opts);
     }
     else
     {
-        log_msg(LOG_INFO, "Re-starting %s", MY_NAME);
+        old_pid = write_pid_file(opts);
+        if(old_pid > 0)
+        {
+            fprintf(stderr,
+                "[*] An instance of fwknopd is already running: (PID=%i).\n", old_pid
+            );
+
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+        else if(old_pid < 0)
+        {
+            fprintf(stderr, "[*] PID file lock unavailable.\n");
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
     }
 
+    log_msg(LOG_INFO, "Starting " MY_NAME " " MY_VERSION FWKNOP_BUILD_SUFFIX);
     return;
 }
 
@@ -1005,7 +1040,8 @@ daemonize_process(fko_srv_options_t * const opts)
     else if(old_pid < 0)
     {
         fprintf(stderr,
-                "[*] PID file error. The lock may not be effective.\n");
+                "[*] PID file lock unavailable.\n");
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
     }
 
     /* Chdir to the root of the filesystem
@@ -1029,6 +1065,7 @@ write_pid_file(fko_srv_options_t *opts)
 {
     pid_t   old_pid, my_pid;
     int     op_fd, lck_res;
+    struct stat pid_stat;
     ssize_t num_bytes;
     char    buf[PID_BUFLEN] = {0};
 
@@ -1039,7 +1076,8 @@ write_pid_file(fko_srv_options_t *opts)
     /* Open the PID file
     */
     op_fd = open(
-        opts->config[CONF_FWKNOP_PID_FILE], O_WRONLY|O_CREAT, S_IRUSR|S_IWUSR
+        opts->config[CONF_FWKNOP_PID_FILE], O_WRONLY|O_CREAT|O_NOFOLLOW|O_NONBLOCK,
+        S_IRUSR|S_IWUSR
     );
 
     if(op_fd == -1)
@@ -1048,10 +1086,12 @@ write_pid_file(fko_srv_options_t *opts)
         return -1;
     }
 
-    if(fcntl(op_fd, F_SETFD, FD_CLOEXEC) == -1)
+    if(fstat(op_fd, &pid_stat) || !S_ISREG(pid_stat.st_mode) ||
+            pid_stat.st_uid != geteuid() || pid_stat.st_nlink != 1 ||
+            fcntl(op_fd, F_SETFD, FD_CLOEXEC) == -1)
     {
         close(op_fd);
-        perror("Unexpected error from fcntl: ");
+        log_msg(LOG_ERR, "PID descriptor rejected");
         return -1;
     }
 
@@ -1090,18 +1130,18 @@ write_pid_file(fko_srv_options_t *opts)
     log_msg(LOG_DEBUG, "[+] Writing my PID (%i) to the lock file: %s",
         my_pid, opts->config[CONF_FWKNOP_PID_FILE]);
 
+    if(ftruncate(op_fd, 0))
+    {
+        close(op_fd);
+        return -1;
+    }
     num_bytes = write(op_fd, buf, strlen(buf));
 
-    if(num_bytes < 0 || (size_t)num_bytes != strlen(buf))
-        perror("Lock may not be valid. PID file write error: ");
-
-    /* Sync/flush regardless...
-    */
-    fsync(op_fd);
-
-    /* Put the lock file discriptor in out options struct so any
-     * child processes we my spawn can close and release it.
-    */
+    if(num_bytes < 0 || (size_t)num_bytes != strlen(buf) || fsync(op_fd))
+    {
+        close(op_fd);
+        return -1;
+    }
     opts->lock_fd = op_fd;
 
     return 0;

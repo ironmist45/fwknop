@@ -1475,8 +1475,14 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
             case ENABLE_PCAP_ANY_DIRECTION:
                 opts->pcap_any_direction = 1;
                 break;
+            case EXPORT_V1_CACHE:
+                if(opts->migrate_digest || opts->export_v1 || !optarg || *optarg != '/')
+                    clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+                opts->export_v1 = optarg;
+                opts->foreground = 1;
+                break;
             case MIGRATE_DIGEST_CACHE:
-                if(opts->migrate_digest || !optarg || *optarg != '/')
+                if(opts->migrate_digest || opts->export_v1 || !optarg || *optarg != '/')
                     clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
                 opts->migrate_digest = optarg;
                 opts->foreground = 1;
@@ -1599,6 +1605,7 @@ usage(void)
       " -P, --pcap-filter       - Specify a Berkeley packet filter statement to\n"
       "                           override the PCAP_FILTER variable in fwknopd.conf.\n"
       " -R, --restart           - Force the currently running fwknopd to restart.\n"
+      "     --export-digest-cache-v1 PATH - Export complete DC2 history before pruning.\n"
       "     --migrate-digest-cache PATH - Export v1 to a new bound DC2 file and exit.\n"
       "     --rotate-digest-cache\n"
       "                         - Rotate the digest cache file by renaming the file\n"

@@ -31,6 +31,7 @@
 */
 #include "fko_common.h"
 #include "fko.h"
+#include <stdint.h>
 #include "base64.h"
 #include "digest.h"
 
@@ -88,6 +89,9 @@ fko_encode_spa_data(fko_ctx_t ctx)
     */
     if(!CTX_INITIALIZED(ctx))
         return(FKO_ERROR_CTX_NOT_INITIALIZED);
+
+    if((uint64_t)ctx->timestamp > UINT32_MAX)
+        return FKO_ERROR_INVALID_DATA_TIMESTAMP_VALIDFAIL;
 
     /* Check prerequisites.
      * --DSS XXX:  Needs review.  Also, we could make this more robust (or

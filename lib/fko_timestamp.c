@@ -29,6 +29,7 @@
 */
 #include "fko_common.h"
 #include "fko.h"
+#include <stdint.h>
 
 
 /* Set the timestamp.
@@ -47,7 +48,15 @@ fko_set_timestamp(fko_ctx_t ctx, const int offset)
     if(!CTX_INITIALIZED(ctx))
         return FKO_ERROR_CTX_NOT_INITIALIZED;
 
-    ts = time(NULL) + offset;
+    ts = time(NULL);
+    if(ts == (time_t)-1 || (uint64_t)ts > UINT32_MAX)
+        return FKO_ERROR_INVALID_DATA_TIMESTAMP_VALIDFAIL;
+    {
+        int64_t adjusted = (int64_t)ts + offset;
+        if(adjusted < 0 || adjusted > UINT32_MAX || (int64_t)(time_t)adjusted != adjusted)
+            return FKO_ERROR_INVALID_DATA_TIMESTAMP_VALIDFAIL;
+        ts = (time_t)adjusted;
+    }
 
 #if HAVE_LIBFIU
     fiu_return_on("fko_set_timestamp_val",

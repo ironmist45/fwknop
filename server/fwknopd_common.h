@@ -702,6 +702,7 @@ typedef struct fko_srv_options
      * indexed by their tag name.
     */
     const char     *migrate_digest;
+    const char     *export_v1;
     char           *config[NUMBER_OF_CONFIG_ENTRIES];
 
     /* Data elements that are derived from configuration entries - avoids
