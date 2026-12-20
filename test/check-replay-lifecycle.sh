@@ -51,6 +51,11 @@ gcc "${flags[@]}" test/replay-reload.c \
     server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
     "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
     "${libs[@]}" -o "$work/reload"
+gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-v2.c \
+    server/replay_cache_policy.c server/replay_cache_v2.c \
+    lib/.libs/libfko.a -o "$work/replay-v2"
+"$work/replay-v2"
+cp test/cache-v2/mixed.dc2 "$work/snapshot"
 cd "$work"
 printf '%s\n' 'ybbYzHw4QMLd3rAlifxSAIedifnchUyuU0NW02hC6Zs 17 127.0.0.1 37246 127.0.0.1 62201 2147483648' >cache
 printf 'DIGEST_FILE %s/cache;\n' "$work" >local.conf
@@ -81,6 +86,12 @@ cmp invalid cache
 mv cache broken
 expect_failure
 [[ ! -e cache && ! -e cache.lock ]]
+cp snapshot cache
+expect_failure
+grep -F 'Incomplete or invalid digest file entry at line 1' diagnosis >/dev/null
+cmp snapshot cache
+[[ ! -e cache.lock && ! -e cache-old ]]
+printf '%s\n' 'PASS B5-04.1 DC2 codec, retention and v1 refusal'
 mv reference cache
 printf 'ENABLE_DIGEST_PERSISTENCE N;\n' >>local.conf
 expect_failure

@@ -16,6 +16,23 @@ SUBDIRS = \
     doc
 
 EXTRA_DIST = \
+    server/replay_cache_policy.c \
+    server/replay_cache_policy.h \
+    server/replay_cache_v2.c \
+    server/replay_cache_v2.h \
+    test/replay-v2.c \
+    test/cache-v2/bad-address.dc2 \
+    test/cache-v2/bad-port.dc2 \
+    test/cache-v2/bad-spacing.dc2 \
+    test/cache-v2/bad-time.dc2 \
+    test/cache-v2/bad-type.dc2 \
+    test/cache-v2/conflict.dc2 \
+    test/cache-v2/duplicate.dc2 \
+    test/cache-v2/empty.dc2 \
+    test/cache-v2/mixed.dc2 \
+    test/cache-v2/overflow.dc2 \
+    test/cache-v2/wrong-count.dc2 \
+    test/cache-v2/wrong-sequence.dc2 \
     ChangeLog \
     CREDITS \
     extras/upstart/fwknop.conf \

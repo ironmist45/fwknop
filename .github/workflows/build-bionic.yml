@@ -124,6 +124,10 @@ jobs:
             test/check-replay-lifecycle.sh \
             test/replay-lifecycle.c \
             test/replay-reload.c \
+            test/replay-v2.c \
+            server/replay_cache_policy.c \
+            server/replay_cache_v2.c \
+            test/cache-v2/mixed.dc2 \
             debian/patches/series
           do
             grep -Fx "$file" \
@@ -284,6 +288,7 @@ jobs:
             test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA"
             test "$(cat SOURCE_SHA256)" = "$SOURCE_SHA256"
             test "$(cat replay-lifecycle.status)" = PASS
+            grep -Fx 'PASS B5-04.1 DC2 codec, retention and v1 refusal' replay-lifecycle.log
             grep -Fx 'PASS B5-03.5 packaged CLI and replay lifecycle' replay-lifecycle.log
             grep -Fx '=== CI CHECKS: READY ===' test-summary.txt
 

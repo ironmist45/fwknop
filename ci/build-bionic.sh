@@ -461,6 +461,8 @@ build_main() {
             tee "$OUT/replay-lifecycle.log"
         grep -Fxq 'PASS B5-03.5 packaged CLI and replay lifecycle' "$OUT/replay-lifecycle.log" ||
             fail "Missing replay lifecycle completion marker"
+        grep -Fxq 'PASS B5-04.1 DC2 codec, retention and v1 refusal' "$OUT/replay-lifecycle.log" ||
+            fail "Missing DC2 qualification marker"
         record replay-lifecycle PASS
 
         record sigchld FAIL
