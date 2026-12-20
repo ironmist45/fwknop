@@ -16,6 +16,10 @@ SUBDIRS = \
     doc
 
 EXTRA_DIST = \
+    server/replay_cache_file.c \
+    server/replay_cache_file.h \
+    server/replay_cache_io.h \
+    test/replay-compact.c \
     server/replay_cache_policy.c \
     server/replay_cache_policy.h \
     server/replay_cache_v2.c \

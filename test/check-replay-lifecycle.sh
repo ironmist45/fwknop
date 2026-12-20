@@ -4,6 +4,11 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 [[ -f config.h && -f lib/.libs/libfko.a && -f common/libfko_util.a ]]
+suite=all
+case ${1:-} in
+    --dc2) suite=dc2; shift ;;
+    --lifecycle) suite=lifecycle; shift ;;
+esac
 daemon=$PWD/server/fwknopd
 libdir=
 if (( $# == 2 )); then
@@ -31,34 +36,6 @@ flags=(-std=gnu11 -include config.h -O1 -g -DHAVE_CONFIG_H -I. -Icommon -Ilib -I
        '-DSYSCONFDIR="/etc"' '-DSYSRUNDIR="/run"'
        -ffunction-sections -fdata-sections "-Wl,--gc-sections" -no-pie
        "-fsanitize=address,undefined" -fno-sanitize-recover=all)
-wrap=("-Wl,--wrap=time,--wrap=write,--wrap=fgetc,--wrap=fsync,--wrap=close,--wrap=calloc")
-libs=()
-if grep -Fx '#define HAVE_LIBGPGME 1' config.h; then
-    if pkg-config --exists gpgme; then
-        gpgflags=$(pkg-config --libs gpgme)
-    else
-        gpgflags=$(gpgme-config --libs)
-    fi
-    read -r -a libs <<<"$gpgflags"
-fi
-gcc "${flags[@]}" -Wall -Wextra -Werror -fsyntax-only \
-    server/{fwknopd,replay_cache,config_init,incoming_spa,tcp_server,access}.c lib/fko_message.c
-gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-lifecycle.c \
-    server/replay_cache.c common/fko_util.c common/strlcpy.c common/strlcat.c \
-    "${wrap[@]}" -o "$work/lifecycle"
-"$work/lifecycle" "$work/fixtures"
-gcc "${flags[@]}" test/replay-reload.c \
-    server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
-    "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
-    "${libs[@]}" -o "$work/reload"
-gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-v2.c \
-    server/replay_cache_policy.c server/replay_cache_v2.c \
-    lib/.libs/libfko.a -o "$work/replay-v2"
-"$work/replay-v2"
-cp test/cache-v2/mixed.dc2 "$work/snapshot"
-cd "$work"
-printf '%s\n' 'ybbYzHw4QMLd3rAlifxSAIedifnchUyuU0NW02hC6Zs 17 127.0.0.1 37246 127.0.0.1 62201 2147483648' >cache
-printf 'DIGEST_FILE %s/cache;\n' "$work" >local.conf
 validate() {
     if [[ -n $libdir ]]; then
         LD_LIBRARY_PATH="$libdir" "$daemon" -c "$work/local.conf" --exit-parse-digest-cache "$@"
@@ -72,32 +49,78 @@ expect_failure() {
     [[ $rc == 1 ]]
     grep -F 'Digest validation unavailable, busy or failed' diagnosis >/dev/null
 }
-cp cache reference
-validate
-expect_failure --rotate-digest-cache
-[[ ! -e cache.lock && ! -e cache-old ]]
-cmp reference cache
-printf 'invalid-private-marker\n' >>cache
-cp cache invalid
-expect_failure
-grep -F 'invalid digest file entry at line 2' diagnosis
-if grep -F 'invalid-private-marker' diagnosis >/dev/null; then exit 1; fi
-cmp invalid cache
-mv cache broken
-expect_failure
-[[ ! -e cache && ! -e cache.lock ]]
-cp snapshot cache
-expect_failure
-grep -F 'Incomplete or invalid digest file entry at line 1' diagnosis >/dev/null
-cmp snapshot cache
-[[ ! -e cache.lock && ! -e cache-old ]]
-printf '%s\n' 'PASS B5-04.1 DC2 codec, retention and v1 refusal'
-mv reference cache
-printf 'ENABLE_DIGEST_PERSISTENCE N;\n' >>local.conf
-expect_failure
-printf '%s\n' '[PASS] daemon CLI, exit codes, redaction and no diagnostic writes'
-./reload "$work/cache" >reload.log 2>&1 || { tail -30 reload.log; exit 1; }
-grep -Fx '[PASS] 100 config reloads with attempted path and policy changes' reload.log
-if [[ -n $libdir ]]; then
-    printf '%s\n' 'PASS B5-03.5 packaged CLI and replay lifecycle'
+if [[ $suite != dc2 ]]; then
+    (
+        wrap=("-Wl,--wrap=time,--wrap=write,--wrap=fgetc,--wrap=fsync,--wrap=close,--wrap=calloc")
+        libs=()
+        if grep -Fx '#define HAVE_LIBGPGME 1' config.h; then
+            if pkg-config --exists gpgme; then
+                gpgflags=$(pkg-config --libs gpgme)
+            else
+                gpgflags=$(gpgme-config --libs)
+            fi
+            read -r -a libs <<<"$gpgflags"
+        fi
+        gcc "${flags[@]}" -Wall -Wextra -Werror -fsyntax-only \
+            server/{fwknopd,replay_cache,config_init,incoming_spa,tcp_server,access}.c lib/fko_message.c
+        gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-lifecycle.c \
+            server/replay_cache.c common/fko_util.c common/strlcpy.c common/strlcat.c \
+            "${wrap[@]}" -o "$work/lifecycle"
+        "$work/lifecycle" "$work/fixtures"
+        gcc "${flags[@]}" test/replay-reload.c \
+            server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
+            "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
+            "${libs[@]}" -o "$work/reload"
+        cd "$work"
+        printf '%s\n' 'ybbYzHw4QMLd3rAlifxSAIedifnchUyuU0NW02hC6Zs 17 127.0.0.1 37246 127.0.0.1 62201 2147483648' >cache
+        printf 'DIGEST_FILE %s/cache;\n' "$work" >local.conf
+        cp cache reference
+        validate >diagnosis 2>&1
+        grep -Fx 'Digest cache parsed, exiting.' diagnosis >/dev/null
+        printf '%s\n' '[PASS] Valid digest cache accepted'
+        expect_failure --rotate-digest-cache
+        [[ ! -e cache.lock && ! -e cache-old ]]
+        cmp reference cache
+        printf 'invalid-private-marker\n' >>cache
+        cp cache invalid
+        expect_failure
+        grep -Fx 'Incomplete or invalid digest file entry at line 2' diagnosis >/dev/null
+        if grep -F 'invalid-private-marker' diagnosis >/dev/null; then exit 1; fi
+        cmp invalid cache
+        printf '%s\n' '[EXPECTED] Incomplete or invalid digest file entry at line 2' \
+            '[PASS] Malformed digest cache rejected without modification'
+        mv cache broken
+        expect_failure
+        [[ ! -e cache && ! -e cache.lock ]]
+        mv reference cache
+        printf 'ENABLE_DIGEST_PERSISTENCE N;\n' >>local.conf
+        expect_failure
+        printf '%s\n' '[PASS] daemon CLI, exit codes, redaction and no diagnostic writes'
+        ./reload "$work/cache" >reload.log 2>&1 || { tail -30 reload.log; exit 1; }
+        grep -Fx '[PASS] 100 config reloads with attempted path and policy changes' reload.log
+        if [[ -n $libdir ]]; then
+            printf '%s\n' 'PASS B5-03.5 packaged CLI and replay lifecycle'
+        fi
+    )
+fi
+if [[ $suite != lifecycle ]]; then
+    gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-v2.c \
+        server/replay_cache_policy.c server/replay_cache_v2.c \
+        lib/.libs/libfko.a -o "$work/replay-v2"
+    "$work/replay-v2"
+    mkdir "$work/compact"
+    gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-compact.c \
+        server/replay_cache_{policy,v2,file}.c lib/.libs/libfko.a \
+        "-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=write,--wrap=read" \
+        "-Wl,--wrap=fsync,--wrap=close,--wrap=renameat" -o "$work/replay-compact"
+    "$work/replay-compact" "$work/compact"
+    cp test/cache-v2/mixed.dc2 "$work/snapshot"
+    cd "$work"
+    printf 'DIGEST_FILE %s/v2sample;\n' "$work" >local.conf
+    cp snapshot v2sample
+    expect_failure
+    grep -Fx 'Incomplete or invalid digest file entry at line 1' diagnosis >/dev/null
+    cmp snapshot v2sample
+    [[ ! -e v2sample.lock && ! -e v2sample-old ]]
+    printf '%s\n' 'PASS B5-04.1 DC2 codec, retention and v1 refusal'
 fi

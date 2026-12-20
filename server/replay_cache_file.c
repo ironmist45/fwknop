@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "replay_cache_file.h"
+#include "replay_cache_v2.h"
+#include "replay_cache_io.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/file.h>
+
+struct dc_store {
+    int dir, lock, active;
+    bool blocked;
+    off_t bytes;
+    char path[PATH_MAX], name[NAME_MAX+1], lockname[NAME_MAX+1];
+    struct dc_history history;
+};
+
+/* Keep an open reference to the active inode across namespace checks. */
+static bool
+matches(struct dc_store *s, int fd, off_t bytes)
+{
+    char name[NAME_MAX+1];
+    struct stat a, b;
+    int dir = cache_dir(s->path, name);
+    bool ok = dir >= 0 && !fstat(dir, &a) && !fstat(s->dir, &b) &&
+        same_object(&a, &b) && checked_file(dir, s->lockname, s->lock, &a) &&
+        !a.st_size && checked_file(dir, name, fd, &a) && a.st_size == bytes;
+    if(dir >= 0 && close(dir))
+        ok = false;
+    return ok;
+}
+
+const struct dc_history *
+dc_view(struct dc_store *s)
+{
+    if(!s || s->blocked)
+        return NULL;
+    if(!matches(s, s->active, s->bytes))
+    {
+        s->blocked = true;
+        return NULL;
+    }
+    return &s->history;
+}
+
+void
+dc_close(struct dc_store *s)
+{
+    if(!s)
+        return;
+    dc_release(&s->history);
+    if(s->active >= 0)
+        close(s->active);
+    if(s->lock >= 0)
+        close(s->lock);
+    if(s->dir >= 0)
+        close(s->dir);
+    free(s);
+}
+
+static bool
+load(int fd, off_t size, struct dc_history *out)
+{
+    char *buf;
+    size_t used = 0;
+    bool ok;
+    if(size <= 0 || size > DC_MAX_BYTES || !(buf = malloc((size_t)size)))
+        return false;
+    while(used < (size_t)size)
+    {
+        ssize_t n = read(fd, buf+used, (size_t)size-used);
+        if(n < 0 && errno == EINTR)
+            continue;
+        if(n <= 0)
+            break;
+        used += (size_t)n;
+    }
+    ok = used == (size_t)size && dc_decode(buf, used, out);
+    free(buf);
+    return ok;
+}
+
+struct dc_store *
+dc_open(const char *path)
+{
+    struct stat st;
+    struct dc_store *s = calloc(1, sizeof(*s));
+    if(!s)
+        return NULL;
+    s->lock = s->active = -1;
+    s->dir = cache_dir(path, s->name);
+    if(s->dir < 0 || strlen(s->name) + 5 > NAME_MAX)
+        goto fail;
+    strcpy(s->path, path);
+    strcpy(s->lockname, s->name);
+    strcat(s->lockname, ".lock");
+    s->lock = cache_open(s->dir, s->lockname, O_RDWR | O_CREAT);
+    if(!checked_file(s->dir, s->lockname, s->lock, &st) || st.st_size ||
+            flock(s->lock, LOCK_EX | LOCK_NB))
+        goto fail;
+    s->active = cache_open(s->dir, s->name, O_RDWR);
+    if(!checked_file(s->dir, s->name, s->active, &st))
+        goto fail;
+    s->bytes = st.st_size;
+    /* Confirm both barriers on restart, including a previous uncertain rename. */
+    if(!load(s->active, s->bytes, &s->history) || fsync(s->active) ||
+            fsync(s->dir) || !dc_view(s))
+        goto fail;
+    return s;
+fail:
+    dc_close(s);
+    return NULL;
+}
+
+static bool
+emit(int fd, const char *buf, size_t len, off_t *size)
+{
+    if(!len || len > DC_MAX_BYTES || *size > (off_t)(DC_MAX_BYTES - len))
+        return false;
+    while(len)
+    {
+        ssize_t n = write(fd, buf, len);
+        if(n < 0 && errno == EINTR)
+            continue;
+        if(n <= 0)
+            return false;
+        buf += n;
+        *size += n;
+        len -= (size_t)n;
+    }
+    return true;
+}
+
+bool
+dc_append(struct dc_store *s, const struct dc_record *record)
+{
+    char line[DC_LINE];
+    struct dc_record *records, copy;
+    struct dc_history *h;
+    struct stat a, b;
+    size_t i, len;
+    off_t bytes;
+    int fd;
+    bool ok;
+    if(!dc_view(s) || !record)
+        return false;
+    h = &s->history;
+    if(h->count >= DC_MAX_RECORDS)
+        return false;
+    len = dc_entry(line, h->count+1, record);
+    if(!len || s->bytes > (off_t)(DC_MAX_BYTES - len))
+        return false;
+    for(i = 0; i < h->count; i++)
+        if(!strcmp(h->records[i].digest, record->digest))
+            return false;
+    copy = *record;
+    records = realloc(h->records, (h->count+1)*sizeof(*records));
+    if(!records)
+        return false;
+    h->records = records;
+    bytes = s->bytes;
+    fd = cache_open(s->dir, s->name, O_WRONLY | O_APPEND);
+    ok = checked_file(s->dir, s->name, fd, &a) && !fstat(s->active, &b) &&
+        same_object(&a, &b) && matches(s, fd, bytes) &&
+        emit(fd, line, len, &bytes) && !fsync(fd);
+    if(fd >= 0 && close(fd))
+        ok = false;
+    if(!ok || !matches(s, s->active, bytes))
+    {
+        s->blocked = true;
+        return false;
+    }
+    s->bytes = bytes;
+    records[h->count++] = copy;
+    return true;
+}
+
+/* Serialize only retained records. The decoded candidate becomes the new RAM
+ * owner, so a successful rename never needs another allocation. */
+static bool
+snapshot(int fd, const struct dc_history *h, const struct dc_plan *plan,
+        const unsigned char *mask, off_t *bytes, struct dc_history *header)
+{
+    char line[DC_LINE];
+    size_t i, seq = 0;
+    header->generation = h->generation + 1;
+    header->floor = plan->floor;
+    header->count = h->count - plan->removed;
+    for(i = 0; i < h->count; i++)
+        if(!mask[i] && h->records[i].stamp == DC_NONE)
+            header->base_l++;
+    header->base_n = header->count - header->base_l;
+    if(!emit(fd, line, dc_header(line, header), bytes))
+        return false;
+    for(i = 0; i < h->count; i++)
+        if(!mask[i] && !emit(fd, line, dc_entry(line, ++seq, h->records+i), bytes))
+            return false;
+    return seq == header->count && !fsync(fd);
+}
+
+static bool
+verify(const struct dc_history *old, const unsigned char *mask,
+        const struct dc_history *header, const struct dc_history *next)
+{
+    size_t i, j = 0;
+    if(next->generation != header->generation || next->floor != header->floor ||
+            next->count != header->count || next->base_l != header->base_l ||
+            next->base_n != header->base_n)
+        return false;
+    for(i = 0; i < old->count; i++)
+    {
+        char a[DC_LINE], b[DC_LINE];
+        size_t n;
+        if(mask[i])
+            continue;
+        if(j >= next->count)
+            return false;
+        n = dc_entry(a, j+1, old->records+i);
+        if(!n || n != dc_entry(b, j+1, next->records+j) || memcmp(a, b, n))
+            return false;
+        j++;
+    }
+    return j == next->count;
+}
+
+enum dc_status
+dc_compact(struct dc_store *s, const struct dc_policy *p,
+        const struct dc_observation *o)
+{
+    const struct dc_history *h = dc_view(s);
+    struct dc_history header = {0}, next = {0};
+    struct dc_plan plan;
+    struct stat created, st;
+    unsigned char *mask = NULL;
+    char tmp[64];
+    off_t bytes = 0;
+    int fd = -1, reader = -1, attempt;
+    bool owned = false, ok;
+    enum dc_status result = DC_RETRY;
+    enum dc_result selection;
+
+    if(!h)
+        return DC_BLOCKED;
+    if(h->count && !(mask = malloc(h->count)))
+        return DC_RETRY;
+    selection = dc_select(p, o, h, &plan, mask, h->count);
+    if(selection != DC_COMPACT)
+    {
+        free(mask);
+        if(selection == DC_INVALID)
+        {
+            s->blocked = true;
+            return DC_BLOCKED;
+        }
+        return selection == DC_KEEP ? DC_UNCHANGED : DC_DELAYED;
+    }
+    for(attempt = 0; attempt < 64; attempt++)
+    {
+        snprintf(tmp, sizeof(tmp), ".dc2-%ld-%d", (long)getpid(), attempt);
+        fd = cache_open(s->dir, tmp, O_WRONLY | O_CREAT | O_EXCL);
+        if(fd >= 0 || errno != EEXIST)
+            break;
+    }
+    if(fd < 0 || fstat(fd, &created))
+        goto done;
+    owned = true;
+    ok = checked_file(s->dir, tmp, fd, &st) &&
+        snapshot(fd, h, &plan, mask, &bytes, &header);
+    if(close(fd))
+        ok = false;
+    fd = -1;
+    if(!ok)
+        goto done;
+    reader = cache_open(s->dir, tmp, O_RDONLY);
+    if(!checked_file(s->dir, tmp, reader, &st) || !same_object(&st, &created) ||
+            st.st_size != bytes || !load(reader, bytes, &next) ||
+            !verify(h, mask, &header, &next) || !dc_view(s) ||
+            !checked_file(s->dir, tmp, reader, &st) ||
+            !same_object(&st, &created) || st.st_size != bytes)
+        goto done;
+    if(renameat(s->dir, tmp, s->dir, s->name))
+        goto done;
+    owned = false;
+    if(fsync(s->dir) || !matches(s, reader, bytes))
+    {
+        s->blocked = true;
+        goto done;
+    }
+    /* No allocation or namespace operation between barrier and handover. */
+    fd = s->active;
+    s->active = reader;
+    reader = -1;
+    s->bytes = bytes;
+    dc_release(&s->history);
+    s->history = next;
+    next.records = NULL;
+    result = DC_PUBLISHED;
+done:
+    if(fd >= 0)
+        close(fd);
+    if(reader >= 0)
+        close(reader);
+    if(owned && !fstatat(s->dir, tmp, &st, AT_SYMLINK_NOFOLLOW) &&
+            same_object(&created, &st))
+        unlinkat(s->dir, tmp, 0);
+    dc_release(&next);
+    free(mask);
+    if(result != DC_PUBLISHED && !dc_view(s))
+        return DC_BLOCKED;
+    return result;
+}

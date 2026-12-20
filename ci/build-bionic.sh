@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.3.1"
+readonly SCRIPT_VERSION="1.3.2"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
@@ -209,6 +209,7 @@ packages|Packages and versions
 info|Texinfo freshness
 policy|Package policy and ELF
 replay-lifecycle|B5-03.5 replay lifecycle
+dc2|B5-04 DC2 format/policy/GC
 sigchld|B4-BE-001 SIGCHLD
 models-c99|Model suite (c99)
 mutants-c99|Synthetic mutants (c99)
@@ -456,14 +457,27 @@ build_main() {
         # Use the two extracted package payloads. Never install or start a service.
         printf '\n--- B5-03.5 REPLAY CACHE QUALIFICATION ---\n'
         record replay-lifecycle FAIL
-        timeout -k 10s 180s bash test/check-replay-lifecycle.sh \
+        timeout -k 10s 180s bash test/check-replay-lifecycle.sh --lifecycle \
             "$unpacked/usr/sbin/fwknopd" "$client_lib" 2>&1 |
             tee "$OUT/replay-lifecycle.log"
         grep -Fxq 'PASS B5-03.5 packaged CLI and replay lifecycle' "$OUT/replay-lifecycle.log" ||
             fail "Missing replay lifecycle completion marker"
-        grep -Fxq 'PASS B5-04.1 DC2 codec, retention and v1 refusal' "$OUT/replay-lifecycle.log" ||
-            fail "Missing DC2 qualification marker"
+        grep -Fxq '[EXPECTED] Incomplete or invalid digest file entry at line 2' "$OUT/replay-lifecycle.log" ||
+            fail "Missing expected rejection marker"
         record replay-lifecycle PASS
+
+        printf '\n--- B5-04 DC2 FORMAT, POLICY AND COMPACTION ---\n'
+        record dc2 FAIL
+        timeout -k 10s 180s bash test/check-replay-lifecycle.sh --dc2 \
+            "$unpacked/usr/sbin/fwknopd" "$client_lib" 2>&1 |
+            tee "$OUT/dc2.log"
+        grep -Fxq 'PASS B5-04.1 DC2 codec, retention and v1 refusal' "$OUT/dc2.log" ||
+            fail "Missing DC2 qualification marker"
+        grep -Fxq '[PASS] Retention oracle: 38688 cases' "$OUT/dc2.log" ||
+            fail "Missing retention oracle marker"
+        grep -Fxq 'PASS B5-04.2 atomic DC2 compaction' "$OUT/dc2.log" ||
+            fail "Missing compaction marker"
+        record dc2 'PASS (38688 oracle cases)'
 
         record sigchld FAIL
 

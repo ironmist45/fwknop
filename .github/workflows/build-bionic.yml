@@ -125,6 +125,10 @@ jobs:
             test/replay-lifecycle.c \
             test/replay-reload.c \
             test/replay-v2.c \
+            test/replay-compact.c \
+            server/replay_cache_file.c \
+            server/replay_cache_file.h \
+            server/replay_cache_io.h \
             server/replay_cache_policy.c \
             server/replay_cache_v2.c \
             test/cache-v2/mixed.dc2 \
@@ -288,7 +292,9 @@ jobs:
             test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA"
             test "$(cat SOURCE_SHA256)" = "$SOURCE_SHA256"
             test "$(cat replay-lifecycle.status)" = PASS
-            grep -Fx 'PASS B5-04.1 DC2 codec, retention and v1 refusal' replay-lifecycle.log
+            test "$(cat dc2.status)" = 'PASS (38688 oracle cases)'
+            grep -Fx 'PASS B5-04.1 DC2 codec, retention and v1 refusal' dc2.log
+            grep -Fx 'PASS B5-04.2 atomic DC2 compaction' dc2.log
             grep -Fx 'PASS B5-03.5 packaged CLI and replay lifecycle' replay-lifecycle.log
             grep -Fx '=== CI CHECKS: READY ===' test-summary.txt
 
