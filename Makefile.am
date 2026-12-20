@@ -21,12 +21,17 @@ EXTRA_DIST = \
     server/replay_cache_io.h \
     test/replay-runtime.c \
     test/replay-wire.c \
+    test/check-replay-modes.sh \
+    test/check-replay-bench.sh \
+    test/replay-bench.c \
+    docs/bionic/DC2.md \
     test/replay-compact.c \
     server/replay_cache_policy.c \
     server/replay_cache_policy.h \
     server/replay_cache_v2.c \
     server/replay_cache_v2.h \
     test/replay-v2.c \
+    test/cache-v2/bound.dc2 \
     test/cache-v2/bad-address.dc2 \
     test/cache-v2/bad-port.dc2 \
     test/cache-v2/bad-spacing.dc2 \

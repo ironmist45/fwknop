@@ -125,7 +125,7 @@ by_digest(const void *a, const void *b)
 
 /* Preserve identical historical duplicates, never merge conflicting history. */
 static bool
-consistent(const struct dc_history *h)
+consistent(const struct dc_history *h, struct dc_error *error)
 {
     const struct dc_record **index;
     size_t i;
@@ -133,7 +133,10 @@ consistent(const struct dc_history *h)
         return true;
     index = malloc(h->count * sizeof(*index));
     if(!index)
+    {
+        *error = (struct dc_error){"allocation", 0};
         return false;
+    }
     for(i = 0; i < h->count; i++)
         index[i] = h->records + i;
     qsort(index, h->count, sizeof(*index), by_digest);
@@ -146,6 +149,11 @@ consistent(const struct dc_history *h)
                  a->src != b->src || a->dst != b->dst ||
                  a->sport != b->sport || a->dport != b->dport))
             break;
+    }
+    if(i < h->count)
+    {
+        const struct dc_record *later = index[i] > index[i-1] ? index[i] : index[i-1];
+        *error = (struct dc_error){"conflict", (size_t)(later - h->records) + 2};
     }
     free(index);
     return i == h->count;
@@ -164,23 +172,50 @@ dc_release(struct dc_history *h)
 bool
 dc_decode(const char *data, size_t size, struct dc_history *out)
 {
+    struct dc_error error;
+    return dc_decode_checked(data, size, out, &error);
+}
+
+bool
+dc_decode_checked(const char *data, size_t size, struct dc_history *out,
+        struct dc_error *error)
+{
     struct dc_history h = {0};
     size_t i, l = 0, n = 0;
-    if(!data || !size || size > DC_MAX_BYTES || !out || out->records ||
-            data[size-1] != '\n' || memchr(data, 0, size))
+    if(!error)
         return false;
-    /* Each LF before the required final LF starts one more record.
-     * Count those boundaries directly, including the header/record split. */
-    for(i = 0; i + 1 < size; i++)
-        if(data[i] == '\n' && ++h.count > DC_MAX_RECORDS)
+    *error = (struct dc_error){"input", 0};
+    if(!data || !out || out->records || size > DC_MAX_BYTES)
+        return false;
+    for(i = 0; i < size; i++)
+    {
+        if(!data[i])
+        {
+            *error = (struct dc_error){"nul", h.count+1};
             return false;
-    if(h.count && !(h.records = calloc(h.count, sizeof(*h.records))))
+        }
+        if(data[i] == '\n' && i+1 < size && ++h.count > DC_MAX_RECORDS)
+        {
+            *error = (struct dc_error){"limit", h.count+1};
+            return false;
+        }
+    }
+    if(!size || data[size-1] != '\n')
+    {
+        *error = (struct dc_error){"incomplete", h.count+1};
         return false;
+    }
+    if(h.count && !(h.records = calloc(h.count, sizeof(*h.records))))
+    {
+        *error = (struct dc_error){"allocation", 0};
+        return false;
+    }
     for(i = 0; i <= h.count; i++)
     {
         char buf[DC_LINE], canonical[DC_LINE], *v[11], *s;
         const char *end = memchr(data, '\n', size);
         size_t len = (size_t)(end - data) + 1, fields = 0, written;
+        *error = (struct dc_error){"syntax", i+1};
         if(len >= DC_LINE)
             goto fail;
         memcpy(buf, data, len);
@@ -188,7 +223,7 @@ dc_decode(const char *data, size_t size, struct dc_history *out)
         s = buf;
         for(;;)
         {
-            if(fields == 11 || !*s)
+            if(fields == 11 || !*s || *s == ' ')
                 goto fail;
             v[fields++] = s;
             s = strchr(s, ' ');
@@ -198,6 +233,7 @@ dc_decode(const char *data, size_t size, struct dc_history *out)
         }
         if(!i)
         {
+            error->kind = "header";
             if(!parse_header(v, fields, &h) || h.base_l + h.base_n > h.count)
                 goto fail;
             written = dc_header(canonical, &h);
@@ -205,8 +241,15 @@ dc_decode(const char *data, size_t size, struct dc_history *out)
         else
         {
             struct dc_record *r = h.records + i - 1;
+            int64_t seq;
+            error->kind = "record";
             if(!parse_entry(v, fields, r))
                 goto fail;
+            if(!dc_seconds(v[1], &seq) || seq != (int64_t)i)
+            {
+                error->kind = "sequence";
+                goto fail;
+            }
             if(i <= h.base_l + h.base_n)
             {
                 if(r->stamp == DC_NONE)
@@ -218,12 +261,19 @@ dc_decode(const char *data, size_t size, struct dc_history *out)
         }
         /* Exact re-encoding verifies sequence, canonical fields, SHA and LF. */
         if(written != len || memcmp(canonical, data, len))
+        {
+            if(written && written == len && len >= 66 &&
+                    !memcmp(canonical, data, len-65))
+                error->kind = "checksum";
             goto fail;
+        }
         data += len;
         size -= len;
     }
-    if(l != h.base_l || n != h.base_n || !consistent(&h))
+    *error = (struct dc_error){"counts", 1};
+    if(l != h.base_l || n != h.base_n || !consistent(&h, error))
         goto fail;
+    *error = (struct dc_error){0};
     *out = h;
     return true;
 fail:

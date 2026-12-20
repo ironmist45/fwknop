@@ -5,6 +5,9 @@
 #include "replay_cache_policy.h"
 
 struct dc_store;
+struct dc_error;
+struct dc_store *dc_open_checked(const char *, struct dc_error *);
+bool dc_read_checked(int, int64_t, struct dc_history *, struct dc_error *);
 enum dc_status {
     DC_UNCHANGED, DC_DELAYED, DC_PUBLISHED, DC_RETRY, DC_BLOCKED
 };

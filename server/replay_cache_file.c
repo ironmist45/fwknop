@@ -67,10 +67,21 @@ dc_close(struct dc_store *s)
 bool
 dc_read_snapshot(int fd, int64_t size, struct dc_history *out)
 {
+    struct dc_error error;
+    return dc_read_checked(fd, size, out, &error);
+}
+
+bool
+dc_read_checked(int fd, int64_t size, struct dc_history *out, struct dc_error *error)
+{
     char *buf;
     size_t used = 0;
     bool ok;
-    if(size <= 0 || size > DC_MAX_BYTES || !(buf = malloc((size_t)size)))
+    *error = (struct dc_error){"size", 0};
+    if(size <= 0 || size > DC_MAX_BYTES)
+        return false;
+    error->kind = "allocation";
+    if(!(buf = malloc((size_t)size)))
         return false;
     while(used < (size_t)size)
     {
@@ -81,7 +92,8 @@ dc_read_snapshot(int fd, int64_t size, struct dc_history *out)
             break;
         used += (size_t)n;
     }
-    ok = used == (size_t)size && dc_decode(buf, used, out);
+    error->kind = "read";
+    ok = used == (size_t)size && dc_decode_checked(buf, used, out, error);
     free(buf);
     return ok;
 }
@@ -89,10 +101,19 @@ dc_read_snapshot(int fd, int64_t size, struct dc_history *out)
 struct dc_store *
 dc_open(const char *path)
 {
+    struct dc_error error;
+    return dc_open_checked(path, &error);
+}
+
+struct dc_store *
+dc_open_checked(const char *path, struct dc_error *error)
+{
     struct stat st;
     struct dc_store *s = calloc(1, sizeof(*s));
+    *error = (struct dc_error){"allocation", 0};
     if(!s)
         return NULL;
+    error->kind = "path";
     s->lock = s->active = -1;
     s->dir = cache_dir(path, s->name);
     if(s->dir < 0 || strlen(s->name) + 5 > NAME_MAX)
@@ -100,21 +121,27 @@ dc_open(const char *path)
     strcpy(s->path, path);
     strcpy(s->lockname, s->name);
     strcat(s->lockname, ".lock");
+    error->kind = "lock";
     s->lock = cache_open(s->dir, s->lockname, O_RDWR);
     if(s->lock < 0 && errno == ENOENT)
         s->lock = cache_open(s->dir, s->lockname, O_RDWR | O_CREAT | O_EXCL);
     if(!checked_file(s->dir, s->lockname, s->lock, &st) || st.st_size ||
             flock(s->lock, LOCK_EX | LOCK_NB))
         goto fail;
+    error->kind = "identity";
     s->active = cache_open(s->dir, s->name, O_RDWR);
     if(!checked_file(s->dir, s->name, s->active, &st) ||
             flock(s->active, LOCK_EX | LOCK_NB))
         goto fail;
     s->bytes = st.st_size;
     /* Confirm both barriers on restart, including a previous uncertain rename. */
-    if(!dc_read_snapshot(s->active, s->bytes, &s->history) || fsync(s->active) ||
-            fsync(s->dir) || !dc_view(s))
+    if(!dc_read_checked(s->active, s->bytes, &s->history, error))
         goto fail;
+    if(fsync(s->active) || fsync(s->dir) || !dc_view(s))
+    {
+        error->kind = "barrier-or-identity";
+        goto fail;
+    }
     return s;
 fail:
     dc_close(s);

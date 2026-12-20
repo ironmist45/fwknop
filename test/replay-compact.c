@@ -66,7 +66,7 @@ __wrap_write(int fd, const void *b, size_t n)
     writer = fd;
     if(fault == ZERO)
         return 0;
-    if(fault == FULL && ((const char *)b)[0] == 'L')
+    if(fault == FULL && (((const char *)b)[0] == 'L' || ((const char *)b)[0] == 'N'))
     {
         errno = ENOSPC;
         return -1;
@@ -204,6 +204,66 @@ same_file(const struct stat *before)
     assert(after.st_ino == before->st_ino && after.st_size == before->st_size);
     assert(after.st_mtim.tv_sec == before->st_mtim.tv_sec);
     assert(after.st_mtim.tv_nsec == before->st_mtim.tv_nsec);
+}
+
+static void
+import_append_faults(void)
+{
+    struct dc_store *s;
+    struct dc_error error;
+    struct dc_record extra = row('F', 990);
+    struct stat before;
+    unsigned i, total;
+    const enum fault errors[] = {ZERO, FULL, FILE_SYNC, CLOSE};
+    seed();
+    assert(!stat(path, &before));
+    allocations = 0;
+    s = dc_open(path);
+    total = allocations;
+    assert(s && total >= 4);
+    dc_close(s);
+    for(i = 1; i <= total; i++)
+    {
+        allocations = 0;
+        alloc_fail = i;
+        assert(!dc_open_checked(path, &error));
+        alloc_fail = 0;
+        assert(error.kind && !strcmp(error.kind, "allocation"));
+        same_file(&before);
+    }
+    fault = READ;
+    assert(!dc_open_checked(path, &error) && !strcmp(error.kind, "read"));
+    fault = NORMAL;
+    s = dc_open(path);
+    assert(s);
+    allocations = 0;
+    alloc_fail = 1;
+    assert(!dc_append(s, &extra));
+    alloc_fail = 0;
+    same_file(&before);
+    check(s, 7, 0);
+    fault = INTERRUPT;
+    assert(dc_append(s, &extra));
+    fault = NORMAL;
+    dc_close(s);
+    s = dc_open(path);
+    check(s, 7, 1);
+    dc_close(s);
+    for(i = 0; i < sizeof(errors)/sizeof(errors[0]); i++)
+    {
+        seed();
+        s = dc_open(path);
+        assert(s);
+        fault = errors[i];
+        assert(!dc_append(s, &extra));
+        fault = NORMAL;
+        assert(!dc_view(s) && !dc_append(s, &extra));
+        dc_close(s);
+        s = dc_open(path);
+        check(s, 7, errors[i] == FILE_SYNC || errors[i] == CLOSE);
+        dc_close(s);
+    }
+    puts("[PASS] T21 DC2 import allocation, read and append failure recovery");
 }
 
 static void
@@ -391,6 +451,7 @@ main(int argc, char **argv)
     s = dc_open(path);
     assert(s && !unlink("cache.lock") && !dc_view(s));
     dc_close(s);
+    import_append_faults();
     publication();
     empty_generation();
     failures();

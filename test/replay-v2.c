@@ -59,9 +59,17 @@ codec(void)
         len = fread(buf, 1, sizeof(buf), f);
         assert(len && feof(f) && !ferror(f));
         assert(!fclose(f));
-        assert(dc_decode(buf, len, &h) == (i < 3));
+        struct dc_error error;
+        assert(dc_decode_checked(buf, len, &h, &error) == (i < 3));
         if(i >= 3)
         {
+            static const char *const classes[] = {
+                "sequence", "counts", "conflict", "header", "record",
+                "record", "record", "syntax", "record"
+            };
+            const size_t numbers[] = {2,1,3,1,2,2,2,2,2};
+            assert(error.kind && !strcmp(error.kind, classes[i-3]));
+            assert(error.line == numbers[i-3]);
             assert(!h.records && !h.generation);
             continue;
         }
@@ -251,6 +259,7 @@ main(void)
 {
     record_count();
     codec();
+    puts("[PASS] T17 DC2 failure classes and physical line numbers");
     policy();
     selection();
     boundaries();

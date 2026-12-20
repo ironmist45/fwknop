@@ -297,6 +297,10 @@ A bound file requires the same single CBC and HMAC-SHA256 key pair,
 packet aging, persistence and live Linux pcap capture\&.
 Rotation, test mode and profile changes are refused in v2\&.
 The read-only digest diagnostic checks structure without comparing keys\&.
+DC2 errors report the stage, failure class and physical line when available.
+Line zero denotes a failure without a specific input line. Maintenance
+reports generation totals, clock deferrals and per-pass removal counts.
+Elapsed seconds are negative when timing is unavailable.
 .PP
 Expiration defaults to N\&. With ENABLE_DIGEST_EXPIRATION Y, the defaults
 for DIGEST_RETENTION_TIME and DIGEST_CLEANUP_INTERVAL are 86400 and

@@ -215,7 +215,8 @@ static const char header[] =
 struct replay_store {
     struct dc_store *dc;
     struct dc_clock clock;
-    uint64_t skipped;
+    uint64_t skipped, cycles, published, removed;
+    int waiting;
     struct dc_policy policy;
     int dir, lock, count, blocked;
     struct stat file;
@@ -687,6 +688,13 @@ report_generation(struct replay_store *s, const struct dc_history *h)
             h->count-pinned, dc_size(s->dc), (int)s->policy.expire, s->skipped);
 }
 
+static void
+dc_failure(const char *stage, const struct dc_error *error)
+{
+    log_msg(LOG_ERR, "DC2 stage=%s error=%s line=%zu", stage,
+            error->kind ? error->kind : "unknown", error->line);
+}
+
 static int
 activate(fko_srv_options_t *opts, struct dc_policy p)
 {
@@ -695,6 +703,7 @@ activate(fko_srv_options_t *opts, struct dc_policy p)
     const struct dc_history *h;
     struct dc_observation o;
     char tag[65];
+    struct dc_error error = {"allocation", 0};
     if(!path || !profile_tag(opts, tag) || (s && (!s->dc || strcmp(path, s->path))))
         return -1;
     if(!s)
@@ -703,12 +712,16 @@ activate(fko_srv_options_t *opts, struct dc_policy p)
         if(!s)
             return -1;
         s->dir = s->lock = -1;
-        if(!(s->path = strdup(path)) || !(s->dc = dc_open(path)))
+        if(!(s->path = strdup(path)) || !(s->dc = dc_open_checked(path, &error)))
             goto fail;
     }
     h = dc_view(s->dc);
     if(!h || strcmp(h->profile, tag) || !dc_options(&p, h->floor, time(NULL)))
+    {
+        error.kind = !h ? "identity" : strcmp(h->profile, tag) ? "profile" : "floor-or-time";
+        error.line = h ? 1 : 0;
         goto fail;
+    }
     memset(&s->clock, 0, sizeof(s->clock));
     dc_sample(&s->clock, &o, true);
     s->policy = p;
@@ -716,6 +729,7 @@ activate(fko_srv_options_t *opts, struct dc_policy p)
     report_generation(s, h);
     return (int)h->count;
 fail:
+    dc_failure("activate", &error);
     if(!opts->digest_cache)
         release_store(s);
     return -1;
@@ -738,21 +752,34 @@ replay_maintenance(fko_srv_options_t *opts)
     int64_t last;
     struct timespec start, end;
     bool timed;
+    const struct dc_history *view;
+    size_t before, removed = 0;
+    double elapsed = -1.0;
     if(!s || !s->dc || s->blocked || !s->policy.expire)
         return;
     last = s->clock.checked;
     if(!dc_due(&s->clock, s->policy.interval, &o))
     {
         if(last != s->clock.checked && !s->clock.ready)
+        {
+            int reason = s->clock.tracking ? 1 : 2;
             s->skipped++;
+            if(reason != s->waiting)
+                log_msg(LOG_INFO, "DC2 stage=gc wait=%s skipped=%" PRIu64,
+                        reason == 1 ? "stabilizing" : "clock-untrusted", s->skipped);
+            s->waiting = reason;
+        }
         return;
     }
+    s->waiting = 0;
+    s->cycles++;
+    view = dc_view(s->dc);
+    before = view ? view->count : 0;
     timed = !clock_gettime(CLOCK_MONOTONIC, &start);
     o.fully_loaded = true;
     result = dc_compact(s->dc, &s->policy, &o, confirm_clock, s);
     if(timed && !clock_gettime(CLOCK_MONOTONIC, &end) && end.tv_sec >= start.tv_sec)
-        log_msg(LOG_DEBUG, "DC2 maintenance result=%d elapsed=%.6f s", (int)result,
-                difftime(end.tv_sec, start.tv_sec) + (end.tv_nsec-start.tv_nsec)/1e9);
+        elapsed = difftime(end.tv_sec, start.tv_sec) + (end.tv_nsec-start.tv_nsec)/1e9;
     if(result == DC_BLOCKED)
     {
         s->blocked = 1;
@@ -766,14 +793,26 @@ replay_maintenance(fko_srv_options_t *opts)
     else if(result == DC_PUBLISHED)
     {
         const struct dc_history *h = dc_view(s->dc);
-        if(h)
+        if(h && h->count <= before)
+        {
+            removed = before - h->count;
+            s->published++;
+            s->removed += removed;
             report_generation(s, h);
+        }
         else
         {
             s->blocked = 1;
             log_msg(LOG_ERR, "DC2 lost after publication, admissions blocked");
         }
     }
+    log_msg(result == DC_UNCHANGED ? LOG_DEBUG : LOG_INFO,
+            "DC2 stage=gc result=%s removed=%zu elapsed_s=%.6f cycles=%" PRIu64
+            " published=%" PRIu64 " total_removed=%" PRIu64 " skipped=%" PRIu64,
+            s->blocked ? "blocked" : result == DC_PUBLISHED ? "published" :
+            result == DC_UNCHANGED ? "unchanged" : result == DC_RETRY ?
+            "prepare-failed" : "deferred", removed, elapsed, s->cycles,
+            s->published, s->removed, s->skipped);
 }
 
 int
@@ -908,10 +947,20 @@ again:
     if(policy.file_v2)
     {
         struct dc_history h = {0};
-        if(dc_read_snapshot(fd, s->file.st_size, &h) && *h.profile &&
-                checked_file(s->dir, s->name, fd, &st) &&
-                st.st_size == s->file.st_size && dc_options(&policy, h.floor, time(NULL)))
-            result = (int)h.count;
+        struct dc_error error;
+        if(dc_read_checked(fd, s->file.st_size, &h, &error))
+        {
+            if(!*h.profile)
+                error = (struct dc_error){"unbound", 1};
+            else if(!checked_file(s->dir, s->name, fd, &st) || st.st_size != s->file.st_size)
+                error = (struct dc_error){"identity", 0};
+            else if(!dc_options(&policy, h.floor, time(NULL)))
+                error = (struct dc_error){"floor-or-time", 1};
+            else
+                result = (int)h.count;
+        }
+        if(result < 0)
+            dc_failure("validate", &error);
         dc_release(&h);
         goto done;
     }

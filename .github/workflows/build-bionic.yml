@@ -125,6 +125,8 @@ jobs:
             test/replay-lifecycle.c \
             test/replay-reload.c \
             test/replay-v2.c \
+            test/replay-wire.c \
+            test/cache-v2/bound.dc2 \
             test/replay-runtime.c \
             server/replay_cache_clock.c \
             server/replay_cache_clock.h \
@@ -294,6 +296,10 @@ jobs:
             test "$(cat BUILD_EXIT_CODE)" = 0
             test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA"
             test "$(cat SOURCE_SHA256)" = "$SOURCE_SHA256"
+            test "$(cat safeguards.status)" = PASS
+            test "$(cat diagnostics.status)" = PASS
+            grep -Ex 'B5-05[.]2 runtime safeguards +PASS' test-summary.txt
+            grep -Ex 'B5-05[.]3 DC2 diagnostics +PASS' test-summary.txt
             test "$(cat replay-lifecycle.status)" = PASS
             test "$(cat dc2.status)" = 'PASS (38688 oracle cases)'
             grep -Fx 'PASS B5-04.1 DC2 codec, retention and v1 refusal' dc2.log

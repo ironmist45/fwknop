@@ -128,6 +128,8 @@ if [[ $suite != lifecycle ]]; then
         -o "$work/replay-runtime"
     "$work/replay-runtime" "$work/legacy" "$work/bound"
     cp test/cache-v2/mixed.dc2 "$work/snapshot"
+    cp test/cache-v2/bound.dc2 "$work/expected"
+    cp test/cache-v2/bad-address.dc2 "$work/bad-address"
     cd "$work"
     printf 'DIGEST_FILE %s/v2sample;\n' "$work" >local.conf
     cp snapshot v2sample
@@ -146,6 +148,7 @@ if [[ $suite != lifecycle ]]; then
     }
     migrate >diagnosis 2>&1 || { echo 'DC2 CLI migration failed'; exit 1; }
     grep -Fx 'DC2 migration verified, legacy records pinned' diagnosis
+    cmp expected converted
     cp converted saved
     if migrate >diagnosis 2>&1; then exit 1; fi
     cmp original legacy
@@ -156,6 +159,30 @@ if [[ $suite != lifecycle ]]; then
     if validate --rotate-digest-cache >diagnosis 2>&1; then exit 1; fi
     cmp saved converted
     [[ ! -e converted.lock && ! -e converted-old ]]
+    # Isolated negative cases. The CLI must preserve the exact input.
+    check_bad() {
+        cp converted rejected
+        expect_failure
+        grep -F "DC2 stage=validate error=$1 line=$2" diagnosis >/dev/null
+        if grep -E 'ybbYzHw4|127\.0\.0\.1|192\.0\.2|private-marker|[a-f0-9]{64}' diagnosis >/dev/null; then
+            exit 1
+        fi
+        cmp rejected converted
+        [[ ! -e converted.lock && ! -e converted-old ]]
+    }
+    cp bad-address converted
+    check_bad record 2
+    cp snapshot converted
+    check_bad unbound 1
+    sed '2s/.$/x/' saved >converted
+    check_bad checksum 2
+    head -c -1 saved >converted
+    check_bad incomplete 2
+    cp saved converted
+    printf 'private-marker\0\n' >>converted
+    check_bad nul 3
+    cp saved converted
+    printf '%s\n' '[PASS] DC2 bound fixture, CLI diagnostics and redaction'
     export_history() {
         LD_LIBRARY_PATH="$libdir" "$daemon" -c "$work/local.conf" -a "$work/access.conf" \
             --export-digest-cache-v1 "$work/rollback"

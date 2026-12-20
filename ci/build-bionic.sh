@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.3.2"
+readonly SCRIPT_VERSION="1.3.3"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
@@ -210,6 +210,8 @@ info|Texinfo freshness
 policy|Package policy and ELF
 replay-lifecycle|B5-03.5 replay lifecycle
 dc2|B5-04 DC2 format/policy/GC
+safeguards|B5-05.2 runtime safeguards
+diagnostics|B5-05.3 DC2 diagnostics
 sigchld|B4-BE-001 SIGCHLD
 models-c99|Model suite (c99)
 mutants-c99|Synthetic mutants (c99)
@@ -456,6 +458,8 @@ build_main() {
 
         # Use the two extracted package payloads. Never install or start a service.
         printf '\n--- B5-03.5 REPLAY CACHE QUALIFICATION ---\n'
+        record safeguards FAIL
+        record diagnostics FAIL
         record replay-lifecycle FAIL
         timeout -k 10s 180s bash test/check-replay-lifecycle.sh --lifecycle \
             "$unpacked/usr/sbin/fwknopd" "$client_lib" 2>&1 |
@@ -482,6 +486,24 @@ build_main() {
         grep -Fxq 'PASS B5-05.2 DC2 deployment and rollback checks' "$OUT/dc2.log" ||
             fail "Missing DC2 deployment and rollback marker"
         record dc2 'PASS (38688 oracle cases)'
+        grep -Fxq '[PASS] PID lock retained across 100 signal-driven config resets' "$OUT/replay-lifecycle.log" ||
+            fail "Missing safeguards evidence (1)"
+        grep -Fxq '[PASS] SPA wire round trips at INT32_MAX, 2038 rollover and UINT32_MAX' "$OUT/replay-lifecycle.log" ||
+            fail "Missing safeguards evidence (2)"
+        grep -Fxq '[PASS] Cold-start deployment guard and first writer exclusion' "$OUT/dc2.log" ||
+            fail "Missing safeguards evidence (3)"
+        grep -Fxq '[PASS] Complete v1 export before pruning and refusal after floor' "$OUT/dc2.log" ||
+            fail "Missing safeguards evidence (4)"
+        record safeguards PASS
+        grep -Fxq '[PASS] T17 DC2 failure classes and physical line numbers' "$OUT/dc2.log" ||
+            fail "Missing diagnostics evidence (5)"
+        grep -Fxq '[PASS] DC2 bound fixture, CLI diagnostics and redaction' "$OUT/dc2.log" ||
+            fail "Missing diagnostics evidence (6)"
+        grep -Fxq '[PASS] DC2 maintenance counters, deferrals and redacted output' "$OUT/dc2.log" ||
+            fail "Missing diagnostics evidence (7)"
+        grep -Fxq '[PASS] T21 DC2 import allocation, read and append failure recovery' "$OUT/dc2.log" ||
+            fail "Missing diagnostics evidence (8)"
+        record diagnostics PASS
 
         record sigchld FAIL
 

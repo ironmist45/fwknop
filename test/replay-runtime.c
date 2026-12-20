@@ -6,6 +6,7 @@
 #include "replay_cache_clock.h"
 #include "fwknopd_errors.h"
 #include <assert.h>
+#include <stdarg.h>
 #include <sys/timex.h>
 #include <sys/stat.h>
 
@@ -15,10 +16,23 @@ static long bound = 2500000;
 static int state = TIME_OK, flags, reads, fail_at;
 static time_t now = 10000, mono = 100;
 
+static int published, delayed, waiting;
 void log_msg(int level, char *format, ...)
 {
+    char text[512];
+    va_list args;
     (void)level;
-    (void)format;
+    va_start(args, format);
+    assert(vsnprintf(text, sizeof(text), format, args) > 0);
+    va_end(args);
+    assert(!strstr(text, OLD) && !strstr(text, NEW) && !strstr(text, "synthetic"));
+    if(strstr(text, "stage=gc result=published removed=1 elapsed_s=") &&
+            strstr(text, "published=1 total_removed=1 skipped="))
+        published++;
+    if(strstr(text, "stage=gc result=deferred"))
+        delayed++;
+    if(strstr(text, "stage=gc wait="))
+        waiting++;
 }
 
 int __wrap_adjtimex(struct timex *tx)
@@ -205,6 +219,8 @@ main(int argc, char **argv)
     assert(!stat(argv[2], &after) && before.st_ino != after.st_ino);
     assert(is_replay(&o, NEW) == SPA_MSG_SUCCESS);
     assert(is_replay(&o, OLD) == SPA_MSG_REPLAY);
+    assert(published == 1 && delayed && waiting);
+    puts("[PASS] DC2 maintenance counters, deferrals and redacted output");
     puts("[PASS] Idle GC, pre-rename trust loss, stabilization and pinned legacy history");
     assert(replay_cache_init(&o) == 1);
     o.config[CONF_PCAP_FILE] = "offline";

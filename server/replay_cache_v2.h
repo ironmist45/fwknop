@@ -3,6 +3,14 @@
 #define REPLAY_CACHE_V2_H
 #include "replay_cache_policy.h"
 
+/* Only constant labels and physical line numbers cross the log boundary.
+ * Zero means that the failure is not attributable to an input line. */
+struct dc_error {
+    const char *kind;
+    size_t line;
+};
+bool dc_decode_checked(const char *, size_t, struct dc_history *, struct dc_error *);
+
 /* Input and output buffers are distinct. Pass an empty destination to decode.
  * No file I/O. Successful decode transfers ownership of records to caller. */
 bool dc_decode(const char *, size_t, struct dc_history *);
