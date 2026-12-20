@@ -15,6 +15,30 @@ static const struct dc_policy normal = {
 };
 
 static void
+record_count(void)
+{
+    static char buf[DC_MAX_RECORDS + 2];
+    struct dc_history h = { .generation = 1, .floor = DC_NONE };
+    struct dc_history decoded = {0};
+    struct dc_record r = { .stamp = DC_NONE };
+    size_t len = dc_header(buf, &h);
+    assert(len && !dc_decode(buf, 0, &decoded));
+    assert(!dc_decode(buf, len-1, &decoded));
+    assert(dc_decode(buf, len, &decoded));
+    assert(!decoded.count && !decoded.records);
+    dc_release(&decoded);
+    memset(r.digest, 'A', 43);
+    len += dc_entry(buf+len, 1, &r);
+    assert(dc_decode(buf, len, &decoded));
+    assert(decoded.count == 1 && decoded.records);
+    dc_release(&decoded);
+    memset(buf, '\n', sizeof(buf));
+    assert(!dc_decode(buf, sizeof(buf), &decoded));
+    assert(!decoded.count && !decoded.records);
+    puts("[PASS] DC2 empty input, header only, one append and record limit");
+}
+
+static void
 codec(void)
 {
     const char *names[] = {
@@ -225,6 +249,7 @@ boundaries(void)
 int
 main(void)
 {
+    record_count();
     codec();
     policy();
     selection();

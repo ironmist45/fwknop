@@ -160,17 +160,18 @@ bool
 dc_decode(const char *data, size_t size, struct dc_history *out)
 {
     struct dc_history h = {0};
-    size_t i, lines = 0, l = 0, n = 0;
+    size_t i, l = 0, n = 0;
     if(!data || !size || size > DC_MAX_BYTES || !out || out->records ||
             data[size-1] != '\n' || memchr(data, 0, size))
         return false;
-    for(i = 0; i < size; i++)
-        if(data[i] == '\n' && ++lines > DC_MAX_RECORDS + 1)
+    /* Each LF before the required final LF starts one more record.
+     * Count those boundaries directly, including the header/record split. */
+    for(i = 0; i + 1 < size; i++)
+        if(data[i] == '\n' && ++h.count > DC_MAX_RECORDS)
             return false;
-    h.count = lines - 1;
     if(h.count && !(h.records = calloc(h.count, sizeof(*h.records))))
         return false;
-    for(i = 0; i < lines; i++)
+    for(i = 0; i <= h.count; i++)
     {
         char buf[DC_LINE], canonical[DC_LINE], *v[11], *s;
         const char *end = memchr(data, '\n', size);
