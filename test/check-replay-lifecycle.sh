@@ -3,37 +3,63 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
-[[ -f config.h && -x server/fwknopd && -f lib/.libs/libfko.a ]]
+[[ -f config.h && -f lib/.libs/libfko.a && -f common/libfko_util.a ]]
+daemon=$PWD/server/fwknopd
+libdir=
+if (( $# == 2 )); then
+    daemon=$1
+    libdir=$2
+    [[ $daemon == /* && $libdir == /* && -f $libdir/libfko.so.3 ]]
+    grep -Fx '#define HAVE_LIBGPGME 1' config.h
+    grep -Fx '#define USE_LIBPCAP 1' config.h
+    grep -Fx '#define FIREWALL_IPTABLES 1' config.h
+    sha256sum "$daemon" "$libdir/libfko.so.3"
+    getconf GNU_LIBC_VERSION
+elif (( $# != 0 )); then
+    echo 'Expected no arguments or an absolute daemon path and library directory' >&2
+    exit 2
+fi
+[[ -x $daemon ]]
+gcc -dumpfullversion -dumpversion
 grep -Fx '#define USE_FILE_CACHE 1' config.h
 work=$(mktemp -d /tmp/fwknop-cache.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
 export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
-flags=(-std=gnu17 -O1 -g -DHAVE_CONFIG_H -I. -Icommon -Ilib -Iserver
+# GCC 7 on Bionic supports GNU C11. Load feature macros before libc headers.
+flags=(-std=gnu11 -include config.h -O1 -g -DHAVE_CONFIG_H -I. -Icommon -Ilib -Iserver
        '-DSYSCONFDIR="/etc"' '-DSYSRUNDIR="/run"'
        -ffunction-sections -fdata-sections "-Wl,--gc-sections" -no-pie
        "-fsanitize=address,undefined" -fno-sanitize-recover=all)
 wrap=("-Wl,--wrap=time,--wrap=write,--wrap=fgetc,--wrap=fsync,--wrap=close,--wrap=calloc")
 libs=()
 if grep -Fx '#define HAVE_LIBGPGME 1' config.h; then
-    gpgflags=$(pkg-config --libs gpgme)
+    if pkg-config --exists gpgme; then
+        gpgflags=$(pkg-config --libs gpgme)
+    else
+        gpgflags=$(gpgme-config --libs)
+    fi
     read -r -a libs <<<"$gpgflags"
 fi
 gcc "${flags[@]}" -Wall -Wextra -Werror -fsyntax-only \
     server/{fwknopd,replay_cache,config_init,incoming_spa,tcp_server,access}.c lib/fko_message.c
 gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-lifecycle.c \
-    server/replay_cache.c common/fko_util.c "${wrap[@]}" -o "$work/lifecycle"
+    server/replay_cache.c common/fko_util.c common/strlcpy.c common/strlcat.c \
+    "${wrap[@]}" -o "$work/lifecycle"
 "$work/lifecycle" "$work/fixtures"
 gcc "${flags[@]}" test/replay-reload.c \
     server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
     "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
     "${libs[@]}" -o "$work/reload"
-daemon=$PWD/server/fwknopd
 cd "$work"
 printf '%s\n' 'ybbYzHw4QMLd3rAlifxSAIedifnchUyuU0NW02hC6Zs 17 127.0.0.1 37246 127.0.0.1 62201 2147483648' >cache
 printf 'DIGEST_FILE %s/cache;\n' "$work" >local.conf
 validate() {
-    "$daemon" -c "$work/local.conf" --exit-parse-digest-cache "$@"
+    if [[ -n $libdir ]]; then
+        LD_LIBRARY_PATH="$libdir" "$daemon" -c "$work/local.conf" --exit-parse-digest-cache "$@"
+    else
+        "$daemon" -c "$work/local.conf" --exit-parse-digest-cache "$@"
+    fi
 }
 expect_failure() {
     local rc=0
@@ -60,4 +86,7 @@ printf 'ENABLE_DIGEST_PERSISTENCE N;\n' >>local.conf
 expect_failure
 printf '%s\n' '[PASS] daemon CLI, exit codes, redaction and no diagnostic writes'
 ./reload "$work/cache" >reload.log 2>&1 || { tail -30 reload.log; exit 1; }
-tail -1 reload.log
+grep -Fx '[PASS] 100 config reloads with attempted path and policy changes' reload.log
+if [[ -n $libdir ]]; then
+    printf '%s\n' 'PASS B5-03.5 packaged CLI and replay lifecycle'
+fi

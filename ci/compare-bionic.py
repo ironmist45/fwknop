@@ -11,6 +11,11 @@ import zipfile
 from pathlib import Path
 
 PACKAGES = {"fwknop-server", "fwknop-client", "libfko3", "libfko3-dev", "libfko-doc"}
+BRANCHES = {
+    "backport/bionic",
+    "audit/bionic4-warning-remediation",
+    "feature/bionic5-digest-cache",
+}
 
 
 def api(path):
@@ -107,7 +112,8 @@ def main():
     current = json.loads(api("runs/" + os.environ["GITHUB_RUN_ID"]))
     branch = os.environ["GITHUB_REF_NAME"]
     if (
-        branch not in ("backport/bionic", "audit/bionic4-warning-remediation")
+        branch not in BRANCHES
+        or current["head_branch"] != branch
         or current["head_sha"] != os.environ["GITHUB_SHA"]
     ):
         raise ValueError("unexpected branch or commit")
@@ -122,7 +128,11 @@ def main():
             and r["head_repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"]
         ),
         key=lambda r: r["run_number"],
+        default=None,
     )
+    if old is None:
+        print(f"No previous successful run found for {branch}. Comparison skipped.")
+        return
     compare(old, current, Path(os.environ["ARTIFACT_ROOT"]) / "packages")
 
 

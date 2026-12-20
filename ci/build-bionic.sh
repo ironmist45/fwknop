@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.3.0"
+readonly SCRIPT_VERSION="1.3.1"
 readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
 
 readonly SOURCE="/input/source.tar"
@@ -208,6 +208,7 @@ test_summary() {
 packages|Packages and versions
 info|Texinfo freshness
 policy|Package policy and ELF
+replay-lifecycle|B5-03.5 replay lifecycle
 sigchld|B4-BE-001 SIGCHLD
 models-c99|Model suite (c99)
 mutants-c99|Synthetic mutants (c99)
@@ -451,6 +452,17 @@ build_main() {
         printf '\n--- BIONIC BINARY PACKAGE CHECKS ---\n'
         bash ci/check-bionic-packages.sh "$OUT" "$PACKAGE_VERSION" "$OUT"
         record policy PASS
+
+        # Use the two extracted package payloads. Never install or start a service.
+        printf '\n--- B5-03.5 REPLAY CACHE QUALIFICATION ---\n'
+        record replay-lifecycle FAIL
+        timeout -k 10s 180s bash test/check-replay-lifecycle.sh \
+            "$unpacked/usr/sbin/fwknopd" "$client_lib" 2>&1 |
+            tee "$OUT/replay-lifecycle.log"
+        grep -Fxq 'PASS B5-03.5 packaged CLI and replay lifecycle' "$OUT/replay-lifecycle.log" ||
+            fail "Missing replay lifecycle completion marker"
+        record replay-lifecycle PASS
+
         record sigchld FAIL
 
         printf '\n--- BIONIC AUDIT REGRESSIONS ---\n'

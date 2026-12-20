@@ -5,6 +5,7 @@ on:
     branches:
       - backport/bionic
       - audit/bionic4-warning-remediation
+      - feature/bionic5-digest-cache
   workflow_dispatch:
 
 permissions:
@@ -22,7 +23,11 @@ defaults:
 jobs:
   build:
     name: Bionic amd64 binary packages
-    if: github.repository == 'ironmist45/fwknop' && (github.ref == 'refs/heads/backport/bionic' || github.ref == 'refs/heads/audit/bionic4-warning-remediation')
+    if: >-
+      github.repository == 'ironmist45/fwknop' &&
+      (github.ref == 'refs/heads/backport/bionic' ||
+       github.ref == 'refs/heads/audit/bionic4-warning-remediation' ||
+       github.ref == 'refs/heads/feature/bionic5-digest-cache')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -83,6 +88,7 @@ jobs:
           test -x ci/build-bionic.sh
 
           bash -n ci/build-bionic.sh
+          bash -n test/check-replay-lifecycle.sh
 
           git log -1 --format=fuller \
             > "$ARTIFACT_ROOT/runner/source-commit.txt"
@@ -115,6 +121,9 @@ jobs:
             debian/control \
             debian/rules \
             debian/changelog \
+            test/check-replay-lifecycle.sh \
+            test/replay-lifecycle.c \
+            test/replay-reload.c \
             debian/patches/series
           do
             grep -Fx "$file" \
@@ -274,6 +283,9 @@ jobs:
             test "$(cat BUILD_EXIT_CODE)" = 0
             test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA"
             test "$(cat SOURCE_SHA256)" = "$SOURCE_SHA256"
+            test "$(cat replay-lifecycle.status)" = PASS
+            grep -Fx 'PASS B5-03.5 packaged CLI and replay lifecycle' replay-lifecycle.log
+            grep -Fx '=== CI CHECKS: READY ===' test-summary.txt
 
             printf '\n[PASS] Package artifacts verified.\n'
           fi
