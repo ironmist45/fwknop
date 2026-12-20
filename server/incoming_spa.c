@@ -43,6 +43,7 @@
 #include "fw_util.h"
 #include "fwknopd_errors.h"
 #include "replay_cache.h"
+#include <inttypes.h>
 
 #define CTX_DUMP_BUFSIZE            4096                /*!< Maximum size allocated to a FKO context dump */
 
@@ -307,18 +308,21 @@ static int
 check_pkt_age(const fko_srv_options_t *opts, spa_data_t *spadat,
         const int stanza_num)
 {
-    int         ts_diff;
+    int64_t     ts_diff;
     time_t      now_ts;
 
     if(strncasecmp(opts->config[CONF_ENABLE_SPA_PACKET_AGING], "Y", 1) == 0)
     {
-        time(&now_ts);
-
-        ts_diff = labs(now_ts - spadat->timestamp);
+        now_ts = time(NULL);
+        if(now_ts < 0 || spadat->timestamp < 0)
+            return 0;
+        ts_diff = now_ts >= spadat->timestamp ?
+            (int64_t)now_ts - spadat->timestamp :
+            (int64_t)spadat->timestamp - now_ts;
 
         if(ts_diff > opts->max_spa_packet_age)
         {
-            log_msg(LOG_WARNING, "[%s] (stanza #%d) SPA data time difference is too great (%i seconds).",
+            log_msg(LOG_WARNING, "[%s] (stanza #%d) SPA data time difference is too great (%" PRId64 " seconds).",
                 spadat->pkt_source_ip, stanza_num, ts_diff);
             return 0;
         }
@@ -928,6 +932,7 @@ incoming_spa(fko_srv_options_t *opts)
     char            *spa_ip_demark, *raw_digest = NULL;
     int             res, enc_type, stanza_num=0;
     int             added_replay_digest = 0;
+    time_t          registered_time = 0, candidate_time;
     int             cmd_exec_success = 0, attempted_decrypt = 0;
     char            dump_buf[CTX_DUMP_BUFSIZE];
 
@@ -1024,12 +1029,17 @@ incoming_spa(fko_srv_options_t *opts)
 
         /* Add this SPA packet into the replay detection cache
         */
+        if(raw_digest && !opts->test)
+        {
+            if(fko_get_timestamp(ctx, &candidate_time) != FKO_SUCCESS ||
+                    candidate_time < 0 ||
+                    (added_replay_digest && registered_time != candidate_time))
+                break;
+            registered_time = candidate_time;
+        }
         if(! add_replay_cache(opts, &spadat, raw_digest,
                     &added_replay_digest, stanza_num, &res))
-        {
-            acc = acc->next;
-            continue;
-        }
+            break;
 
         /* At this point the SPA data is authenticated via the HMAC (if used
          * for now). Next we need to see if it meets our access criteria which
@@ -1077,6 +1087,8 @@ incoming_spa(fko_srv_options_t *opts)
 
         /* Check packet age if so configured.
         */
+        if(added_replay_digest && registered_time != spadat.timestamp)
+            break;
         if(! check_pkt_age(opts, &spadat, stanza_num))
         {
             acc = acc->next;

@@ -683,7 +683,7 @@ typedef struct fko_srv_options
     int  hmac_type;
 
 #if USE_FILE_CACHE
-    struct digest_cache_list *digest_cache;   /* In-memory digest cache list */
+    struct replay_store *digest_cache;  /* Retained across config reloads */
 #endif
 
     spa_pkt_info_t  spa_pkt;            /* The current SPA packet */

@@ -182,7 +182,7 @@ Parse config files (\fI@sysconfdir@/fwknop/fwknopd\&.conf\fR, and
 .RS 4
 Parse the digest cache file
 \fI@localstatedir@/fwknop/digest\&.cache\fR
-and exit\&. This validates the structure of the digest cache file without having to start processing network traffic\&. Note that the standard configuration files are also parsed in this mode\&.
+and exit\&. This validates the structure of the digest cache file without having to start processing network traffic\&. The file backend reads the daemon configuration and the complete cache without changing either file or loading access rules\&. Missing, invalid, disabled or busy caches and rotation requests return failure\&.
 .RE
 .PP
 \fB\-l, \-\-locale\fR=\fI<locale>\fR
@@ -286,7 +286,7 @@ files\&. This will also force a flush of the current \(lqFWKNOP\(rq iptables cha
 .PP
 \fB\-\-rotate\-digest\-cache\fR
 .RS 4
-Rotate the digest cache file by renaming it to \(lq<name>\-old\(rq, and starting a new one\&. The digest cache file is typically found in
+For the file backend, preserve the validated cache as \(lq<name>\-old\(rq, then start a new one\&. An existing backup prevents rotation\&. This resets replay history and is never repeated on reload\&. The digest cache file is typically found in
 \fI@localstatedir@/fwknop/digest\&.cache\fR\&.
 .RE
 .PP
@@ -401,6 +401,10 @@ Track digest sums associated with previous SPA packets processed by
 \fBfwknopd\fR\&. The default is \(lqY\(rq\&. If set to \(lqN\(rq,
 \fBfwknopd\fR
 will not check incoming SPA packet data against any previously save digests\&. It is a good idea to leave this feature on to reduce the possibility of being vulnerable to a replay attack\&.
+.sp
+The Linux file backend requires a trusted absolute path and a private regular file (0600, daemon UID and GID, one link)\&. Use a persistent directory to retain history across reboots\&. The adjacent .lock file identifies an initialized store\&. If the cache disappears while the lock file remains, restore the verified history before restarting\&. Do not remove the lock file to bypass this check\&.
+.sp
+Version 1 accepts up to 500000 entries and 64 MiB without automatic eviction\&. New requests require a confirmed synchronous append\&. An uncertain write blocks new grants until an operator checks the file and restarts the daemon\&. Changes to the active cache path or disabling persistence require a separate restart\&.
 .RE
 .PP
 \fBRULES_CHECK_THRESHOLD\fR \fI<count>\fR

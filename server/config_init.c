@@ -30,6 +30,7 @@
 #include "fwknopd_common.h"
 #include "fwknopd_errors.h"
 #include "config_init.h"
+#include "replay_cache.h"
 #include "access.h"
 #include "cmd_opts.h"
 #include "utils.h"
@@ -1126,9 +1127,14 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
     char            override_file[MAX_LINE_LEN] = {0};
     char           *ndx, *cmrk;
 
-    /* Zero out options and opts_track.
-    */
+#if USE_FILE_CACHE
+    /* main initializes opts on first entry. Preserve the owner on HUP. */
+    struct replay_store *store = opts->digest_cache;
+#endif
     memset(opts, 0x00, sizeof(fko_srv_options_t));
+#if USE_FILE_CACHE
+    opts->digest_cache = store;
+#endif
 
     /* Set some preconfiguration options (i.e. build-time defaults)
     */
@@ -1515,6 +1521,20 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
      * start fwknopd, we can validate them.
     */
     validate_options(opts);
+#if USE_FILE_CACHE
+    if(store)
+    {
+        const char *path = replay_store_path(opts);
+        opts->rotate_digest_cache = 0;
+        if(strcmp(path, opts->config[CONF_DIGEST_FILE]) ||
+                strncasecmp(opts->config[CONF_ENABLE_DIGEST_PERSISTENCE], "Y", 1))
+        {
+            log_msg(LOG_WARNING, "Ignoring digest path or disable request on reload");
+            set_config_entry(opts, CONF_DIGEST_FILE, path);
+            set_config_entry(opts, CONF_ENABLE_DIGEST_PERSISTENCE, "Y");
+        }
+    }
+#endif
 
     return;
 }

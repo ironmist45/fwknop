@@ -78,8 +78,8 @@
 #include <fcntl.h>
 
 #define DATE_LEN 18
-#define MAX_DIGEST_SIZE 64
 
+#if !USE_FILE_CACHE
 /* Rotate the digest file by simply renaming it.
 */
 static void
@@ -93,11 +93,7 @@ rotate_digest_cache_file(fko_srv_options_t *opts)
 
     log_msg(LOG_INFO, "Rotating digest cache file.");
 
-#if USE_FILE_CACHE
-    new_file = calloc(1, strlen(opts->config[CONF_DIGEST_FILE])+5);
-#else
     new_file = calloc(1, strlen(opts->config[CONF_DIGEST_DB_FILE])+5);
-#endif
 
     if(new_file == NULL)
     {
@@ -107,37 +103,24 @@ rotate_digest_cache_file(fko_srv_options_t *opts)
 
     /* The new filename is just the original with a trailing '-old'.
     */
-#if USE_FILE_CACHE
-    strlcpy(new_file, opts->config[CONF_DIGEST_FILE],
-        strlen(opts->config[CONF_DIGEST_FILE])+5);
-    strlcat(new_file, "-old",
-            strlen(opts->config[CONF_DIGEST_FILE])+5);
-#else
     strlcpy(new_file, opts->config[CONF_DIGEST_DB_FILE],
         strlen(opts->config[CONF_DIGEST_DB_FILE])+5);
     strlcat(new_file, "-old",
             strlen(opts->config[CONF_DIGEST_DB_FILE])+5);
-#endif
 
-#if USE_FILE_CACHE
-    res = rename(opts->config[CONF_DIGEST_FILE], new_file);
-#else
     res = rename(opts->config[CONF_DIGEST_DB_FILE], new_file);
-#endif
 
     if(res < 0)
         log_msg(LOG_ERR, "Unable to rename digest file: %s to %s: %s",
-#if USE_FILE_CACHE
-            opts->config[CONF_DIGEST_FILE], new_file, strerror(errno)
-#else
             opts->config[CONF_DIGEST_DB_FILE], new_file, strerror(errno)
-#endif
         );
 #endif /* NO_DIGEST_CACHE */
 
     free(new_file);
     return;
 }
+
+#endif
 
 static void
 replay_warning(fko_srv_options_t *opts, digest_cache_info_t *digest_info)
@@ -174,7 +157,11 @@ replay_warning(fko_srv_options_t *opts, digest_cache_info_t *digest_info)
     strftime(last, DATE_LEN, "%D %H:%M:%S", localtime(&(digest_info->last_replay)));
 #endif
 
-    strftime(created, DATE_LEN, "%D %H:%M:%S", localtime(&(digest_info->created)));
+    {
+        struct tm tm;
+        if(localtime_r(&digest_info->created, &tm))
+            strftime(created, DATE_LEN, "%D %H:%M:%S", &tm);
+    }
 
     log_msg(LOG_WARNING,
         "Replay detected from source IP: %s, "
@@ -209,163 +196,489 @@ replay_warning(fko_srv_options_t *opts, digest_cache_info_t *digest_info)
 }
 
 #if USE_FILE_CACHE
+#include <inttypes.h>
+#include <limits.h>
+#include <sys/file.h>
+
+/* File cache v1. A single event-loop owner survives option reloads. */
+#define CACHE_FLAGS (O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+#define CACHE_LIMIT (64 * 1024 * 1024)
+#define ENTRY_LIMIT 500000
+#define DIGEST_CHARS 43
+static const char header[] =
+    "# <digest> <proto> <src_ip> <src_port> <dst_ip> <dst_port> <time>\n";
+
+struct replay_store {
+    int dir, lock, count, blocked;
+    struct stat file;
+    char name[NAME_MAX+1], lockname[NAME_MAX+1];
+    char *path;
+    struct digest_cache_list *head;
+};
+
+static void
+clear_nodes(struct replay_store *store)
+{
+    struct digest_cache_list *node;
+
+    while((node = store->head) != NULL)
+    {
+        store->head = node->next;
+        free(node->cache_info.digest);
+        free(node);
+    }
+    store->count = 0;
+}
+
+static void
+release_store(struct replay_store *store)
+{
+    if(!store)
+        return;
+    clear_nodes(store);
+    if(store->lock >= 0)
+        close(store->lock);
+    if(store->dir >= 0)
+        close(store->dir);
+    free(store->path);
+    free(store);
+}
+
+const char *
+replay_store_path(const fko_srv_options_t *opts)
+{
+    return opts->digest_cache ? opts->digest_cache->path : NULL;
+}
+
+void
+free_replay_list(fko_srv_options_t *opts)
+{
+    release_store(opts->digest_cache);
+    opts->digest_cache = NULL;
+}
+
+/* A daemon can have closed stdio. Keep logging and command redirection
+ * away from both the lock and the data stream. */
+static int
+cache_open(int dir, const char *name, int flags)
+{
+    int fd = openat(dir, name, flags | CACHE_FLAGS, 0600);
+    if(fd >= 0 && fd <= STDERR_FILENO)
+    {
+        int high = fcntl(fd, F_DUPFD_CLOEXEC, STDERR_FILENO+1);
+        int saved = errno;
+        if(close(fd) && high >= 0)
+        {
+            close(high);
+            return -1;
+        }
+        errno = saved;
+        return high;
+    }
+    return fd;
+}
+
+/* Do not follow symlinks. Linux /var/run is an alias for /run.
+ * Permit a sticky root-owned ancestor such as /tmp, never as the parent.
+ */
+static int
+cache_dir(const char *path, char *name)
+{
+    char buf[PATH_MAX], *part, *next;
+    struct stat st;
+    int fd, child;
+
+    if(!path || *path != '/' || strlen(path) >= sizeof(buf))
+        return -1;
+    if(!strncmp(path, "/var/run/", 9))
+        path += 4;
+    strcpy(buf, path);
+    fd = cache_open(AT_FDCWD, "/", O_RDONLY | O_DIRECTORY);
+    for(part = buf + 1; fd >= 0; part = next + 1)
+    {
+        next = strchr(part, '/');
+        if(next)
+            *next = '\0';
+        if(!*part || !strcmp(part, ".") || !strcmp(part, "..") ||
+                strlen(part) > NAME_MAX || fstat(fd, &st) ||
+                (st.st_uid != 0 && st.st_uid != geteuid()) ||
+                ((st.st_mode & 0022) &&
+                 !(next && st.st_uid == 0 && (st.st_mode & S_ISVTX))))
+        {
+            close(fd);
+            return -1;
+        }
+        if(!next)
+        {
+            strcpy(name, part);
+            return fd;
+        }
+        child = cache_open(fd, part, O_RDONLY | O_DIRECTORY);
+        close(fd);
+        fd = child;
+    }
+    return -1;
+}
+
+static int
+same_object(const struct stat *a, const struct stat *b)
+{
+    return a->st_dev == b->st_dev && a->st_ino == b->st_ino;
+}
+
+static int
+checked_file(int dir, const char *name, int fd, struct stat *st)
+{
+    struct stat named;
+
+    return fd >= 0 && !fstat(fd, st) && S_ISREG(st->st_mode) &&
+        st->st_nlink == 1 && (st->st_mode & 07777) == 0600 &&
+        st->st_uid == geteuid() && st->st_gid == getegid() &&
+        !fstatat(dir, name, &named, AT_SYMLINK_NOFOLLOW) &&
+        same_object(st, &named);
+}
+
+static int
+current_file(struct replay_store *s, int fd, off_t size)
+{
+    struct stat st, parent, pinned;
+    char name[NAME_MAX+1];
+    int dir = cache_dir(s->path, name);
+    int ok = dir >= 0 && !fstat(dir, &parent) && !fstat(s->dir, &pinned) &&
+        same_object(&parent, &pinned) &&
+        checked_file(dir, s->lockname, s->lock, &st) &&
+        checked_file(dir, name, fd, &st) && same_object(&st, &s->file) &&
+        st.st_size == size;
+
+    if(dir >= 0 && close(dir))
+        ok = 0;
+    return ok;
+}
+
+static int
+write_record(int fd, const char *p, size_t left)
+{
+    while(left)
+    {
+        ssize_t n = write(fd, p, left);
+        if(n < 0 && errno == EINTR)
+            continue;
+        if(n <= 0)
+            return 0;
+        p += n;
+        left -= (size_t)n;
+    }
+    return fsync(fd) == 0;
+}
+
+static int
+decimal_field(const char *text, uintmax_t limit, uintmax_t *out)
+{
+    char *end;
+
+    if(!text || *text < '0' || *text > '9')
+        return 0;
+    errno = 0;
+    *out = strtoumax(text, &end, 10);
+    return !errno && !*end && *out <= limit;
+}
+
+static int
+valid_digest(const char *d)
+{
+    return d && strlen(d) == DIGEST_CHARS &&
+        strspn(d, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+            == DIGEST_CHARS;
+}
+
+static struct digest_cache_list *
+make_node(const digest_cache_info_t *info)
+{
+    struct digest_cache_list *node = calloc(1, sizeof(*node));
+
+    if(node)
+    {
+        node->cache_info = *info;
+        node->cache_info.digest = strdup(info->digest);
+        if(!node->cache_info.digest)
+        {
+            free(node);
+            return NULL;
+        }
+    }
+    return node;
+}
+
+static int
+parse_record(char *line, digest_cache_info_t *info)
+{
+    char *field[7], *save = NULL;
+    uintmax_t proto, src, dst, created;
+    int i;
+
+    for(i = 0; i < 7; i++)
+        if(!(field[i] = strtok_r(i ? NULL : line, " \t", &save)))
+            return 0;
+    if(strtok_r(NULL, " \t", &save) || !valid_digest(field[0]) ||
+            !decimal_field(field[1], UINT8_MAX, &proto) ||
+            inet_pton(AF_INET, field[2], &info->src_ip) != 1 ||
+            !decimal_field(field[3], UINT16_MAX, &src) ||
+            inet_pton(AF_INET, field[4], &info->dst_ip) != 1 ||
+            !decimal_field(field[5], UINT16_MAX, &dst) ||
+            !decimal_field(field[6], INT64_MAX, &created))
+        return 0;
+    info->digest = field[0];
+    info->proto = (unsigned char)proto;
+    info->src_port = (unsigned short)src;
+    info->dst_port = (unsigned short)dst;
+    info->created = (time_t)created;
+    return (uintmax_t)info->created == created;
+}
+
+static int
+compare_nodes(const void *a, const void *b)
+{
+    const struct digest_cache_list *const *x = a, *const *y = b;
+    return strcmp((*x)->cache_info.digest, (*y)->cache_info.digest);
+}
+
+/* Sort a temporary pointer array to avoid quadratic startup on large files. */
+static int
+consistent(struct replay_store *s)
+{
+    struct digest_cache_list **index, *p;
+    int i = 0, duplicates = 0;
+
+    if(s->count < 2)
+        return 1;
+    index = calloc(s->count, sizeof(*index));
+    if(!index)
+        return 0;
+    for(p = s->head; p; p = p->next)
+        index[i++] = p;
+    qsort(index, s->count, sizeof(*index), compare_nodes);
+    for(i = 1; i < s->count; i++)
+    {
+        digest_cache_info_t *a = &index[i-1]->cache_info;
+        digest_cache_info_t *b = &index[i]->cache_info;
+        if(strcmp(a->digest, b->digest))
+            continue;
+        if(a->src_ip != b->src_ip || a->dst_ip != b->dst_ip ||
+                a->src_port != b->src_port || a->dst_port != b->dst_port ||
+                a->proto != b->proto || a->created != b->created)
+        {
+            free(index);
+            log_msg(LOG_ERR, "Conflicting digest cache entries");
+            return 0;
+        }
+        duplicates++;
+    }
+    free(index);
+    if(duplicates)
+        log_msg(LOG_WARNING, "Duplicate digest entries retained: %d", duplicates);
+    return 1;
+}
+
+static int
+read_records(struct replay_store *s, FILE *fp)
+{
+    char buf[256];
+    size_t used = 0;
+    int c, line = 1, have_header = 0;
+    off_t bytes = 0;
+
+    while((c = fgetc(fp)) != EOF)
+    {
+        digest_cache_info_t info = {0};
+        struct digest_cache_list *node;
+
+        if(++bytes > s->file.st_size || !c || used >= sizeof(buf)-1)
+            goto invalid;
+        buf[used++] = (char)c;
+        if(c != '\n')
+            continue;
+        buf[used] = '\0';
+        if(!strcmp(buf, header))
+            have_header = 1;
+        else if(strspn(buf, " \t\r\n") != used)
+        {
+            buf[used-1] = '\0';
+            if(s->count >= ENTRY_LIMIT || !parse_record(buf, &info))
+                goto invalid;
+            node = make_node(&info);
+            if(!node)
+            {
+                log_msg(LOG_ERR, "Digest allocation failed at line %d", line);
+                return 0;
+            }
+            node->next = s->head;
+            s->head = node;
+            s->count++;
+        }
+        used = 0;
+        line++;
+    }
+    if(ferror(fp) || !feof(fp) || used || bytes != s->file.st_size ||
+            (!have_header && !s->count))
+        goto invalid;
+    return consistent(s);
+
+invalid:
+    log_msg(LOG_ERR, "Incomplete or invalid digest file entry at line %d", line);
+    return 0;
+}
+
+/* Rotation is an explicit v1 reset. Never overwrite an existing backup.
+ * Link the old inode before replacing its name, leaving no missing-file gap.
+ */
+static int
+rotate_file(struct replay_store *s, int original)
+{
+    char old[NAME_MAX+1], tmp[NAME_MAX+1];
+    int fd, ok;
+    struct stat staged;
+
+    if(strlen(s->name) > NAME_MAX-5)
+        return 0;
+    strcpy(old, s->name);
+    strcat(old, "-old");
+    strcpy(tmp, s->name);
+    strcat(tmp, ".new");
+    fd = cache_open(s->dir, tmp, O_WRONLY | O_CREAT | O_EXCL);
+    if(fd < 0)
+        return 0;
+    ok = checked_file(s->dir, tmp, fd, &staged) &&
+        write_record(fd, header, sizeof(header)-1);
+    if(close(fd) || !ok ||
+            !current_file(s, original, s->file.st_size) ||
+            linkat(s->dir, s->name, s->dir, old, 0))
+    {
+        unlinkat(s->dir, tmp, 0);
+        return 0;
+    }
+    if(fsync(s->dir) || renameat(s->dir, tmp, s->dir, s->name))
+    {
+        if(unlinkat(s->dir, old, 0))
+            log_msg(LOG_ERR, "Digest rotation requires manual recovery");
+        unlinkat(s->dir, tmp, 0);
+        return 0;
+    }
+    return !fsync(s->dir);
+}
+
 static int
 replay_file_cache_init(fko_srv_options_t *opts)
 {
-    FILE           *digest_file_ptr = NULL;
-    unsigned int    num_lines = 0, digest_ctr = 0;
-    char            line_buf[MAX_LINE_LEN]    = {0};
-    char            src_ip[INET_ADDRSTRLEN+1] = {0};
-    char            dst_ip[INET_ADDRSTRLEN+1] = {0};
-    long int        time_tmp;
-    int             digest_file_fd = -1;
-    char            digest_header[] = "# <digest> <proto> <src_ip> <src_port> <dst_ip> <dst_port> <time>\n";
+    const char *path = opts->config[CONF_DIGEST_FILE];
+    int diagnostic = opts->exit_parse_digest_cache || opts->test;
+    int first_start = 0;
+    struct replay_store *s = opts->digest_cache;
+    int fd = -1, ok = 0, result = -1, created = 0;
+    struct stat st;
+    FILE *fp;
 
-    struct digest_cache_list *digest_elm = NULL;
-
-    /* if the file exists, import the previous SPA digests into
-     * the cache list
-    */
-    if (access(opts->config[CONF_DIGEST_FILE], F_OK) == 0)
+    if(s)
     {
-        /* Check permissions
-        */
-        if (access(opts->config[CONF_DIGEST_FILE], R_OK|W_OK) != 0)
-        {
-            log_msg(LOG_WARNING, "Digest file '%s' exists but: '%s'",
-                opts->config[CONF_DIGEST_FILE], strerror(errno));
-            return(-1);
-        }
+        /* HUP retains the validated owner and never repeats rotation. */
+        opts->rotate_digest_cache = 0;
+        if(!path || strcmp(s->path, path) || s->blocked)
+            return -1;
+        if(diagnostic)
+            return opts->test && !opts->exit_parse_digest_cache ? s->count : -1;
+        fd = cache_open(s->dir, s->name, O_RDONLY);
+        ok = current_file(s, fd, s->file.st_size);
+        if(fd >= 0 && close(fd))
+            ok = 0;
+        return ok ? s->count : -1;
     }
-    else
+    if(!path || (diagnostic && opts->rotate_digest_cache))
+        return -1;
+    s = calloc(1, sizeof(*s));
+    if(!s)
+        return -1;
+    s->lock = -1;
+    s->dir = cache_dir(path, s->name);
+    s->path = strdup(path);
+    if(s->dir < 0 || !s->path || strlen(s->name) > NAME_MAX-5)
+        goto done;
+    strcpy(s->lockname, s->name);
+    strcat(s->lockname, ".lock");
+    s->lock = cache_open(s->dir, s->lockname, O_RDONLY);
+    if(s->lock < 0 && errno == ENOENT && !diagnostic)
     {
-        /* the file does not exist yet, so it will be created when the first
-         * successful SPA packet digest is written to disk
-        */
-        digest_file_fd = open(opts->config[CONF_DIGEST_FILE],
-                O_WRONLY|O_CREAT|O_EXCL, S_IRUSR|S_IWUSR);
-
-        if (digest_file_fd == -1)
-        {
-            log_msg(LOG_WARNING, "Could not create digest cache: %s: %s",
-                opts->config[CONF_DIGEST_FILE], strerror(errno));
-            return(-1);
-        }
-        else
-        {
-            size_t len = strlen(digest_header);
-            ssize_t written = write(digest_file_fd, digest_header, len);
-            if(written < 0 || (size_t)written != len) {
-                log_msg(LOG_WARNING,
-                    "Did not write expected number of bytes to digest cache: %s",
-                    opts->config[CONF_DIGEST_FILE]);
-            }
-            close(digest_file_fd);
-
-            return(0);
-        }
+        s->lock = cache_open(s->dir, s->lockname,
+            O_RDWR | O_CREAT | O_EXCL);
+        first_start = 1;
     }
-
-    /* File exists, and we have access - create in-memory digest cache
-    */
-    if ((digest_file_ptr = fopen(opts->config[CONF_DIGEST_FILE], "r")) == NULL)
+    if(s->lock < 0)
     {
-        log_msg(LOG_WARNING, "Could not open digest cache: %s: %s",
-            opts->config[CONF_DIGEST_FILE], strerror(errno));
-        return(-1);
+        if(!diagnostic || errno != ENOENT)
+            goto done;
     }
+    else if(!checked_file(s->dir, s->lockname, s->lock, &st) ||
+            st.st_size || flock(s->lock, (diagnostic ? LOCK_SH : LOCK_EX) | LOCK_NB))
+        goto done;
 
-#if HAVE_FILENO
-    if(verify_file_perms_ownership(opts->config[CONF_DIGEST_FILE], fileno(digest_file_ptr)) != 1)
-#else
-    if(verify_file_perms_ownership(opts->config[CONF_DIGEST_FILE], -1) != 1)
-#endif
+again:
+    fd = cache_open(s->dir, s->name, (diagnostic ? O_RDONLY : O_RDWR));
+    /* A surviving lock marks an established cache. Never silently
+     * recreate missing history, including after a failed rotation. */
+    if(fd < 0 && errno == ENOENT && first_start && !opts->rotate_digest_cache)
     {
-        fclose(digest_file_ptr);
-        return(-1);
+        fd = cache_open(s->dir, s->name, O_RDWR | O_CREAT | O_EXCL);
+        created = 1;
     }
-
-    /* Line format:
-     * <digest> <proto> <src_ip> <src_port> <dst_ip> <dst_port> <time>
-     * Example:
-     * 7XgadOyqv0tF5xG8uhg2iIrheeNKglCWKmxQDgYP1dY 17 127.0.0.1 40305 127.0.0.1 62201 1313283481
-    */
-    while ((fgets(line_buf, MAX_LINE_LEN, digest_file_ptr)) != NULL)
+    if(fd < 0 && errno == ENOENT && opts->test &&
+            !opts->exit_parse_digest_cache && s->lock < 0)
     {
-        num_lines++;
-        line_buf[MAX_LINE_LEN-1] = '\0';
-
-        if(IS_EMPTY_LINE(line_buf[0]))
-            continue;
-
-        /* Initialize a digest cache list element, and add it into the list if
-         * valid.
-        */
-        if ((digest_elm = calloc(1, sizeof(struct digest_cache_list))) == NULL)
-        {
-            log_msg(LOG_ERR, "[*] Could not allocate digest list element");
-            continue;
-        }
-        if ((digest_elm->cache_info.digest = calloc(1, MAX_DIGEST_SIZE+1)) == NULL)
-        {
-            free(digest_elm);
-            log_msg(LOG_ERR, "[*] Could not allocate digest string");
-            continue;
-        }
-        src_ip[0] = '\0';
-        dst_ip[0] = '\0';
-
-        if(sscanf(line_buf, "%64s %hhu %16s %hu %16s %hu %ld",
-            digest_elm->cache_info.digest,  /* %64s, buffer size is MAX_DIGEST_SIZE+1 */
-            &(digest_elm->cache_info.proto),
-            src_ip,  /* %16s, buffer size is INET_ADDRSTRLEN+1 */
-            &(digest_elm->cache_info.src_port),
-            dst_ip,  /* %16s, buffer size is INET_ADDRSTRLEN+1 */
-            &(digest_elm->cache_info.dst_port),
-            &time_tmp) != 7)
-        {
-            log_msg(LOG_INFO,
-                "*Skipping invalid digest file entry in %s at line %i.\n - %s",
-                opts->config[CONF_DIGEST_FILE], num_lines, line_buf
-            );
-            free(digest_elm->cache_info.digest);
-            free(digest_elm);
-            continue;
-        }
-        digest_elm->cache_info.created = time_tmp;
-
-
-        if (inet_pton(AF_INET, src_ip, &(digest_elm->cache_info.src_ip)) != 1)
-        {
-            free(digest_elm->cache_info.digest);
-            free(digest_elm);
-            continue;
-        }
-
-        if (inet_pton(AF_INET, dst_ip, &(digest_elm->cache_info.dst_ip)) != 1)
-        {
-            free(digest_elm->cache_info.digest);
-            free(digest_elm);
-            continue;
-        }
-
-        digest_elm->next   = opts->digest_cache;
-        opts->digest_cache = digest_elm;
-        digest_ctr++;
-
-        if(opts->verbose > 3)
-            log_msg(LOG_DEBUG,
-                "DIGEST FILE: %s, VALID LINE: %s",
-                opts->config[CONF_DIGEST_FILE], line_buf
-            );
-
+        /* Offline tests may start with no cache and never append. */
+        opts->digest_cache = s;
+        return 0;
     }
-
-    fclose(digest_file_ptr);
-
-    return(digest_ctr);
+    if(fd < 0 || flock(fd, (diagnostic ? LOCK_SH : LOCK_EX) | LOCK_NB) ||
+            !checked_file(s->dir, s->name, fd, &s->file))
+        goto done;
+    if(created && (!write_record(fd, header, sizeof(header)-1) ||
+                fsync(s->dir) || lseek(fd, 0, SEEK_SET) < 0 ||
+                fstat(fd, &s->file)))
+        goto done;
+    if(s->file.st_size > CACHE_LIMIT || !(fp = fdopen(fd, "r")))
+        goto done;
+    ok = read_records(s, fp) &&
+        checked_file(s->dir, s->name, fd, &st) &&
+        same_object(&s->file, &st) && s->file.st_size == st.st_size;
+    if(ok && !diagnostic)
+        ok = current_file(s, fd, st.st_size) && !fsync(fd) && !fsync(s->dir);
+    if(ok && opts->rotate_digest_cache)
+    {
+        ok = rotate_file(s, fd);
+        if(fclose(fp))
+            ok = 0;
+        fd = -1;
+        if(!ok)
+            goto done;
+        opts->rotate_digest_cache = 0;
+        clear_nodes(s);
+        goto again;
+    }
+    if(fclose(fp) || !ok)
+    {
+        fd = -1;
+        goto done;
+    }
+    fd = -1;
+    result = s->count;
+    if(!opts->exit_parse_digest_cache)
+    {
+        opts->digest_cache = s;
+        return result;
+    }
+done:
+    if(fd >= 0)
+        close(fd);
+    release_store(s);
+    return result;
 }
-
 #else /* USE_FILE_CACHE */
 
 /* Check for the existence of the replay dbm file, and create it if it does
@@ -435,94 +748,84 @@ replay_db_cache_init(fko_srv_options_t *opts)
 static int
 is_replay_file_cache(fko_srv_options_t *opts, char *digest)
 {
-    int         digest_len = 0;
+    struct replay_store *s = opts->digest_cache;
+    struct digest_cache_list *p;
 
-    struct digest_cache_list *digest_list_ptr = NULL;
-
-    digest_len = strlen(digest);
-
-    /* Check the cache for the SPA packet digest
-    */
-    for (digest_list_ptr = opts->digest_cache;
-            digest_list_ptr != NULL;
-            digest_list_ptr = digest_list_ptr->next) {
-
-        if (constant_runtime_cmp(digest_list_ptr->cache_info.digest,
-                    digest, digest_len) == 0) {
-
-            replay_warning(opts, &(digest_list_ptr->cache_info));
-
-            return(SPA_MSG_REPLAY);
+    if(!s || s->blocked || !valid_digest(digest))
+        return SPA_MSG_DIGEST_CACHE_ERROR;
+    for(p = s->head; p; p = p->next)
+    {
+        if(!constant_runtime_cmp(p->cache_info.digest, digest, DIGEST_CHARS))
+        {
+            replay_warning(opts, &p->cache_info);
+            return SPA_MSG_REPLAY;
         }
     }
-    return(SPA_MSG_SUCCESS);
+    return SPA_MSG_SUCCESS;
 }
 
 static int
 add_replay_file_cache(fko_srv_options_t *opts, char *digest)
 {
-    FILE       *digest_file_ptr = NULL;
-    int         digest_len = 0;
-    char        src_ip[INET_ADDRSTRLEN+1] = {0};
-    char        dst_ip[INET_ADDRSTRLEN+1] = {0};
+    struct replay_store *s = opts->digest_cache;
+    digest_cache_info_t info = {0};
+    struct digest_cache_list *node;
+    char src[INET_ADDRSTRLEN], dst[INET_ADDRSTRLEN], line[256];
+    int n, fd, ok;
 
-    struct digest_cache_list *digest_elm = NULL;
-
-    digest_len = strlen(digest);
-
-    if ((digest_elm = calloc(1, sizeof(struct digest_cache_list))) == NULL)
+    if(opts->test || opts->exit_parse_digest_cache || !s || s->blocked ||
+            !valid_digest(digest))
+        return SPA_MSG_DIGEST_CACHE_ERROR;
+    if(s->count >= ENTRY_LIMIT)
     {
-        log_msg(LOG_WARNING, "Error calloc() returned NULL for digest cache element",
-            fko_errstr(SPA_MSG_ERROR));
-
-        return(SPA_MSG_ERROR);
+        log_msg(LOG_ERR, "Digest cache entry limit reached");
+        return SPA_MSG_DIGEST_CACHE_ERROR;
     }
-    if ((digest_elm->cache_info.digest = calloc(1, digest_len+1)) == NULL)
+    info.digest = digest;
+    info.proto = opts->spa_pkt.packet_proto;
+    info.src_ip = opts->spa_pkt.packet_src_ip;
+    info.dst_ip = opts->spa_pkt.packet_dst_ip;
+    info.src_port = opts->spa_pkt.packet_src_port;
+    info.dst_port = opts->spa_pkt.packet_dst_port;
+    info.created = time(NULL);
+    if(info.created < 0 ||
+            !inet_ntop(AF_INET, &info.src_ip, src, sizeof(src)) ||
+            !inet_ntop(AF_INET, &info.dst_ip, dst, sizeof(dst)))
+        return SPA_MSG_DIGEST_CACHE_ERROR;
+    n = snprintf(line, sizeof(line), "%s %u %s %u %s %u %" PRId64 "\n",
+        digest, (unsigned)info.proto, src, (unsigned)info.src_port,
+        dst, (unsigned)info.dst_port, (int64_t)info.created);
+    if(n <= 0 || (size_t)n >= sizeof(line) || s->file.st_size > CACHE_LIMIT-n)
     {
-        log_msg(LOG_WARNING, "Error calloc() returned NULL for digest cache string",
-            fko_errstr(SPA_MSG_ERROR));
-        free(digest_elm);
-        return(SPA_MSG_ERROR);
+        log_msg(LOG_ERR, "Digest cache record or file exceeds the size limit");
+        return SPA_MSG_DIGEST_CACHE_ERROR;
     }
+    node = make_node(&info);
+    if(!node)
+        return SPA_MSG_DIGEST_CACHE_ERROR;
 
-    strlcpy(digest_elm->cache_info.digest, digest, digest_len+1);
-    digest_elm->cache_info.proto    = opts->spa_pkt.packet_proto;
-    digest_elm->cache_info.src_ip   = opts->spa_pkt.packet_src_ip;
-    digest_elm->cache_info.dst_ip   = opts->spa_pkt.packet_dst_ip;
-    digest_elm->cache_info.src_port = opts->spa_pkt.packet_src_port;
-    digest_elm->cache_info.dst_port = opts->spa_pkt.packet_dst_port;
-    digest_elm->cache_info.created = time(NULL);
-
-    /* First, add the digest at the head of the in-memory list
-    */
-    digest_elm->next = opts->digest_cache;
-    opts->digest_cache = digest_elm;
-
-    /* Now, write the digest to disk
-    */
-    if ((digest_file_ptr = fopen(opts->config[CONF_DIGEST_FILE], "a")) == NULL)
+    fd = cache_open(s->dir, s->name, O_WRONLY | O_APPEND);
+    ok = fd >= 0 && !flock(fd, LOCK_EX | LOCK_NB) &&
+        current_file(s, fd, s->file.st_size) &&
+        write_record(fd, line, (size_t)n) &&
+        current_file(s, fd, s->file.st_size+n);
+    if(fd >= 0 && close(fd))
+        ok = 0;
+    if(!ok)
     {
-        log_msg(LOG_WARNING, "Could not open digest cache: %s: %s",
-            opts->config[CONF_DIGEST_FILE], strerror(errno));
-        return(SPA_MSG_DIGEST_CACHE_ERROR);
+        /* Do not retry an ambiguous write or grant more requests. Keep
+         * servicing existing firewall timers until operator recovery. */
+        s->blocked = 1;
+        free(node->cache_info.digest);
+        free(node);
+        log_msg(LOG_ERR, "Digest commit failed. New access blocked until verified restart");
+        return SPA_MSG_DIGEST_CACHE_ERROR;
     }
-
-    inet_ntop(AF_INET, &(digest_elm->cache_info.src_ip),
-        src_ip, INET_ADDRSTRLEN);
-    inet_ntop(AF_INET, &(digest_elm->cache_info.dst_ip),
-        dst_ip, INET_ADDRSTRLEN);
-    fprintf(digest_file_ptr, "%s %d %s %d %s %d %d\n",
-        digest,
-        digest_elm->cache_info.proto,
-        src_ip,
-        (int) digest_elm->cache_info.src_port,
-        dst_ip,
-        digest_elm->cache_info.dst_port,
-        (int) digest_elm->cache_info.created);
-
-    fclose(digest_file_ptr);
-
-    return(SPA_MSG_SUCCESS);
+    s->file.st_size += n;
+    node->next = s->head;
+    s->head = node;
+    s->count++;
+    return SPA_MSG_SUCCESS;
 }
 #endif /* USE_FILE_CACHE */
 
@@ -680,43 +983,6 @@ add_replay_dbm_cache(fko_srv_options_t *opts, char *digest)
 }
 #endif /* USE_FILE_CACHE */
 
-#if USE_FILE_CACHE
-/* Free replay list memory
-*/
-void
-free_replay_list(fko_srv_options_t *opts)
-{
-    struct digest_cache_list *digest_list_ptr = NULL, *digest_tmp = NULL;
-
-#ifdef NO_DIGEST_CACHE
-    return;
-#endif
-
-#if AFL_FUZZING
-    if(opts->afl_fuzzing)
-        return;
-#endif
-
-    if (opts->digest_cache == NULL)
-        return;
-
-    digest_list_ptr = opts->digest_cache;
-    while (digest_list_ptr != NULL)
-    {
-        digest_tmp = digest_list_ptr->next;
-        if (digest_list_ptr->cache_info.digest != NULL
-                && digest_list_ptr->cache_info.digest[0] != '\0')
-        {
-            free(digest_list_ptr->cache_info.digest);
-        }
-        free(digest_list_ptr);
-        digest_list_ptr = digest_tmp;
-    }
-
-    return;
-}
-#endif
-
 int
 replay_cache_init(fko_srv_options_t *opts)
 {
@@ -724,14 +990,11 @@ replay_cache_init(fko_srv_options_t *opts)
     return(-1);
 #else
 
-    /* If rotation was specified, do it.
-    */
-    if(opts->rotate_digest_cache)
-        rotate_digest_cache_file(opts);
-
 #if USE_FILE_CACHE
     return replay_file_cache_init(opts);
 #else
+    if(opts->rotate_digest_cache)
+        rotate_digest_cache_file(opts);
     return replay_db_cache_init(opts);
 #endif
 

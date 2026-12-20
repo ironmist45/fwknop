@@ -348,7 +348,7 @@ add_acc_force_snat(fko_srv_options_t *opts, acc_stanza_t *curr_acc,
 static int
 add_int_ent(acc_int_list_t **ilist, const char *ip)
 {
-    char                *ndx;
+    const char          *ndx;
     char                ip_str[MAX_IPV4_STR_LEN] = {0};
     char                ip_mask_str[MAX_IPV4_STR_LEN] = {0};
     uint32_t            mask;

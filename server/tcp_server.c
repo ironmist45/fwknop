@@ -33,6 +33,7 @@
 #include "log_msg.h"
 #include "utils.h"
 #include <errno.h>
+#include "replay_cache.h"
 
 #if HAVE_SYS_SOCKET_H
   #include <sys/socket.h>
@@ -90,6 +91,9 @@ run_tcp_server(fko_srv_options_t *opts)
      * suffers a sudden death that doesn't take us out too.
     */
     close(opts->lock_fd);
+#if USE_FILE_CACHE
+    free_replay_list(opts);
+#endif
 #endif
 
     /* Now, let's make a TCP server

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Run from a configured Linux tree after building the daemon and static libfko.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+[[ -f config.h && -x server/fwknopd && -f lib/.libs/libfko.a ]]
+grep -Fx '#define USE_FILE_CACHE 1' config.h
+work=$(mktemp -d /tmp/fwknop-cache.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
+export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+flags=(-std=gnu17 -O1 -g -DHAVE_CONFIG_H -I. -Icommon -Ilib -Iserver
+       '-DSYSCONFDIR="/etc"' '-DSYSRUNDIR="/run"'
+       -ffunction-sections -fdata-sections "-Wl,--gc-sections" -no-pie
+       "-fsanitize=address,undefined" -fno-sanitize-recover=all)
+wrap=("-Wl,--wrap=time,--wrap=write,--wrap=fgetc,--wrap=fsync,--wrap=close,--wrap=calloc")
+libs=()
+if grep -Fx '#define HAVE_LIBGPGME 1' config.h; then
+    gpgflags=$(pkg-config --libs gpgme)
+    read -r -a libs <<<"$gpgflags"
+fi
+gcc "${flags[@]}" -Wall -Wextra -Werror -fsyntax-only \
+    server/{fwknopd,replay_cache,config_init,incoming_spa,tcp_server,access}.c lib/fko_message.c
+gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-lifecycle.c \
+    server/replay_cache.c common/fko_util.c "${wrap[@]}" -o "$work/lifecycle"
+"$work/lifecycle" "$work/fixtures"
+gcc "${flags[@]}" test/replay-reload.c \
+    server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
+    "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
+    "${libs[@]}" -o "$work/reload"
+daemon=$PWD/server/fwknopd
+cd "$work"
+printf '%s\n' 'ybbYzHw4QMLd3rAlifxSAIedifnchUyuU0NW02hC6Zs 17 127.0.0.1 37246 127.0.0.1 62201 2147483648' >cache
+printf 'DIGEST_FILE %s/cache;\n' "$work" >local.conf
+validate() {
+    "$daemon" -c "$work/local.conf" --exit-parse-digest-cache "$@"
+}
+expect_failure() {
+    local rc=0
+    validate "$@" >diagnosis 2>&1 || rc=$?
+    [[ $rc == 1 ]]
+    grep -F 'Digest validation unavailable, busy or failed' diagnosis >/dev/null
+}
+cp cache reference
+validate
+expect_failure --rotate-digest-cache
+[[ ! -e cache.lock && ! -e cache-old ]]
+cmp reference cache
+printf 'invalid-private-marker\n' >>cache
+cp cache invalid
+expect_failure
+grep -F 'invalid digest file entry at line 2' diagnosis
+if grep -F 'invalid-private-marker' diagnosis >/dev/null; then exit 1; fi
+cmp invalid cache
+mv cache broken
+expect_failure
+[[ ! -e cache && ! -e cache.lock ]]
+mv reference cache
+printf 'ENABLE_DIGEST_PERSISTENCE N;\n' >>local.conf
+expect_failure
+printf '%s\n' '[PASS] daemon CLI, exit codes, redaction and no diagnostic writes'
+./reload "$work/cache" >reload.log 2>&1 || { tail -30 reload.log; exit 1; }
+tail -1 reload.log

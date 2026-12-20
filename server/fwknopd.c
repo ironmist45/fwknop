@@ -99,7 +99,7 @@ initialize_firewall_or_exit(fko_srv_options_t *opts)
 int
 main(int argc, char **argv)
 {
-    fko_srv_options_t   opts;
+    fko_srv_options_t   opts = {0};
     int depth = 0;
 
     while(1)
@@ -113,6 +113,28 @@ main(int argc, char **argv)
         */
         enable_fault_injections(&opts);
 #endif
+
+        /* Validation cannot start a daemon, mutate rules or rotate a file. */
+        if(opts.exit_parse_digest_cache)
+        {
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
+            if(!opts.rotate_digest_cache && !opts.afl_fuzzing &&
+                    !strncasecmp(opts.config[CONF_ENABLE_DIGEST_PERSISTENCE], "Y", 1) &&
+                    replay_cache_init(&opts) >= 0)
+            {
+                log_msg(LOG_INFO, "Digest cache parsed, exiting.");
+                clean_exit(&opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+            }
+#endif
+            log_msg(LOG_ERR, "Digest validation unavailable, busy or failed");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+
+        if(opts.test && opts.rotate_digest_cache)
+        {
+            log_msg(LOG_ERR, "Digest rotation is incompatible with test mode");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
 
         /* Process any options that do their thing and exit.
         */
@@ -229,8 +251,7 @@ main(int argc, char **argv)
         /* Acquire pid, become a daemon or run in the foreground, write pid
          * to pid file.
         */
-        if(! opts.exit_parse_digest_cache)
-            setup_pid(&opts);
+        setup_pid(&opts);
 
         if(opts.verbose > 1 && opts.foreground)
         {
@@ -243,12 +264,6 @@ main(int argc, char **argv)
          * if so configured.
         */
         init_digest_cache(&opts);
-
-        if(opts.exit_parse_digest_cache)
-        {
-            log_msg(LOG_INFO, "Digest cache parsed, exiting.");
-            clean_exit(&opts, NO_FW_CLEANUP, EXIT_SUCCESS);
-        }
 
 #if AFL_FUZZING
         /* SPA data from STDIN. */
@@ -510,6 +525,10 @@ static void init_digest_cache(fko_srv_options_t *opts)
 
         if(rp_cache_count < 0)
         {
+#if USE_FILE_CACHE
+            log_msg(LOG_ERR, "Required digest cache unavailable, busy or invalid");
+            clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+#else
             log_msg(LOG_WARNING,
                 "Error opening digest cache file. Incoming digests will not be remembered."
             );
@@ -518,10 +537,12 @@ static void init_digest_cache(fko_srv_options_t *opts)
              * DEF_ENABLE_DIGEST_PERSISTENCE, and set_config_entry()
             */
             strlcpy(opts->config[CONF_ENABLE_DIGEST_PERSISTENCE], "N", 2);
+            return;
+#endif
         }
 
         if(opts->verbose)
-            log_msg(LOG_ERR,
+            log_msg(LOG_INFO,
                 "Using Digest Cache: '%s' (entry count = %i)",
 #if USE_FILE_CACHE
                 opts->config[CONF_DIGEST_FILE], rp_cache_count
@@ -530,6 +551,13 @@ static void init_digest_cache(fko_srv_options_t *opts)
 #endif
             );
     }
+#if USE_FILE_CACHE
+    else if(opts->digest_cache || opts->rotate_digest_cache)
+    {
+        log_msg(LOG_ERR, "Cannot disable an active digest cache or rotate a disabled cache");
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
+#endif
     return;
 }
 
@@ -749,7 +777,7 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
     struct stat     st;
     int             res = 0;
     char            tmp_path[MAX_PATH_LEN];
-    char            *ndx;
+    const char      *ndx;
 
     /*
      * FIXME:  We shouldn't use a hard-coded dir-separator here.

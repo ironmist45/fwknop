@@ -41,7 +41,7 @@
  *
  * This function sets default config options and loads the config information from the command line.
  *
- * \param opts fko_srv_options_t struct that is populated with configuration
+ * \param opts Zero-initialize before first use. Reuse the same object on reload.
  * \param argc argument count, the number of command line arguments
  * \param argv argument vector, an array of the command line arguments
  *
