@@ -49,6 +49,8 @@ expect_failure() {
     [[ $rc == 1 ]]
     grep -F 'Digest validation unavailable, busy or failed' diagnosis >/dev/null
 }
+dc_sources=(server/replay_cache_policy.c server/replay_cache_v2.c
+            server/replay_cache_file.c server/replay_cache_clock.c)
 if [[ $suite != dc2 ]]; then
     (
         wrap=("-Wl,--wrap=time,--wrap=write,--wrap=fgetc,--wrap=fsync,--wrap=close,--wrap=calloc")
@@ -65,9 +67,9 @@ if [[ $suite != dc2 ]]; then
             server/{fwknopd,replay_cache,config_init,incoming_spa,tcp_server,access}.c lib/fko_message.c
         gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-lifecycle.c \
             server/replay_cache.c common/fko_util.c common/strlcpy.c common/strlcat.c \
-            "${wrap[@]}" -o "$work/lifecycle"
+            "${dc_sources[@]}" lib/.libs/libfko.a "${wrap[@]}" -o "$work/lifecycle"
         "$work/lifecycle" "$work/fixtures"
-        gcc "${flags[@]}" test/replay-reload.c \
+        gcc "${flags[@]}" test/replay-reload.c "${dc_sources[@]}" \
             server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
             "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
             "${libs[@]}" -o "$work/reload"
@@ -114,6 +116,11 @@ if [[ $suite != lifecycle ]]; then
         "-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=write,--wrap=read" \
         "-Wl,--wrap=fsync,--wrap=close,--wrap=renameat" -o "$work/replay-compact"
     "$work/replay-compact" "$work/compact"
+    gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-runtime.c \
+        server/replay_cache.c "${dc_sources[@]}" common/fko_util.c \
+        lib/.libs/libfko.a "-Wl,--wrap=time,--wrap=adjtimex,--wrap=clock_gettime" \
+        -o "$work/replay-runtime"
+    "$work/replay-runtime" "$work/legacy" "$work/bound"
     cp test/cache-v2/mixed.dc2 "$work/snapshot"
     cd "$work"
     printf 'DIGEST_FILE %s/v2sample;\n' "$work" >local.conf
@@ -123,4 +130,25 @@ if [[ $suite != lifecycle ]]; then
     cmp snapshot v2sample
     [[ ! -e v2sample.lock && ! -e v2sample-old ]]
     printf '%s\n' 'PASS B5-04.1 DC2 codec, retention and v1 refusal'
+    printf '%s\n' 'SOURCE ANY' 'REQUIRE_SOURCE_ADDRESS Y' \
+        'KEY abcdefghijklmnopqrstuvwx' 'HMAC_KEY 12345678901234567890' >access.conf
+    cp legacy original
+    printf 'DIGEST_FILE %s/legacy;\n' "$work" >local.conf
+    migrate() {
+        LD_LIBRARY_PATH="$libdir" "$daemon" -c "$work/local.conf" -a "$work/access.conf" \
+            --migrate-digest-cache "$work/converted"
+    }
+    migrate >diagnosis 2>&1 || { echo 'DC2 CLI migration failed'; exit 1; }
+    grep -Fx 'DC2 migration verified, legacy records pinned' diagnosis
+    cp converted saved
+    if migrate >diagnosis 2>&1; then exit 1; fi
+    cmp original legacy
+    cmp converted saved
+    printf 'ENABLE_UDP_SERVER N;\nDIGEST_FILE %s/converted;\nDIGEST_CACHE_FORMAT v2;\nENABLE_DIGEST_EXPIRATION Y;\n' "$work" >local.conf
+    validate >diagnosis 2>&1
+    grep -Fx 'Digest cache parsed, exiting.' diagnosis
+    if validate --rotate-digest-cache >diagnosis 2>&1; then exit 1; fi
+    cmp saved converted
+    [[ ! -e converted.lock && ! -e converted-old ]]
+    printf '%s\n' 'PASS B5-04.3 DC2 migration, profile, clock and idle GC'
 fi

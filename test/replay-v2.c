@@ -165,7 +165,7 @@ selection(void)
         {.stamp=880}, {.stamp=1001}, {.stamp=700, .created=760},
         {.stamp=250, .created=758}, {.stamp=1, .created=1001}
     };
-    struct dc_history h = {1, 300, 1, 6, 7, rows};
+    struct dc_history h = {1, 300, 1, 6, 7, rows, {0}};
     struct dc_plan plan;
     unsigned char mask[7], expected[] = {0,1,0,0,0,1,0};
     size_t i, k = 0;
@@ -216,7 +216,7 @@ boundaries(void)
     struct dc_policy p = normal;
     struct dc_observation t = {10, 0, 10, 0, true, true, true};
     struct dc_record r = {0};
-    struct dc_history h = {1, DC_NONE, 0, 0, 1, &r};
+    struct dc_history h = {1, DC_NONE, 0, 0, 1, &r, {0}};
     struct dc_plan plan;
     unsigned char mask;
     size_t cases = 0;

@@ -114,6 +114,37 @@ main(int argc, char **argv)
         enable_fault_injections(&opts);
 #endif
 
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
+        if(!replay_settings_ok(&opts))
+        {
+            log_msg(LOG_ERR, "Incompatible digest settings or format change");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+        if(opts.migrate_digest)
+        {
+            if(opts.test || opts.afl_fuzzing || opts.exit_parse_digest_cache ||
+                    opts.exit_after_parse_config || opts.rotate_digest_cache ||
+                    opts.kill || opts.restart || opts.status || opts.fw_flush ||
+                    opts.fw_list || opts.fw_list_all || opts.dump_config ||
+                    opts.config[CONF_ACCESS_FOLDER] ||
+                    strcmp(opts.config[CONF_ENABLE_DIGEST_PERSISTENCE], "Y") ||
+                    parse_access_file(&opts, opts.config[CONF_ACCESS_FILE], &depth) ||
+                    !valid_access_stanzas(opts.acc_stanzas) || replay_cache_init(&opts) < 0)
+            {
+                log_msg(LOG_ERR, "DC2 migration failed, inspect destination before retry");
+                clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+            }
+            log_msg(LOG_INFO, "DC2 migration verified, legacy records pinned");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+        }
+#else
+        if(opts.migrate_digest || opts.config[CONF_DIGEST_CACHE_FORMAT] ||
+                opts.config[CONF_ENABLE_DIGEST_EXPIRATION] ||
+                opts.config[CONF_DIGEST_RETENTION_TIME] ||
+                opts.config[CONF_DIGEST_CLEANUP_INTERVAL])
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+#endif
+
         /* Validation cannot start a daemon, mutate rules or rotate a file. */
         if(opts.exit_parse_digest_cache)
         {
@@ -229,6 +260,19 @@ main(int argc, char **argv)
             log_msg(LOG_ERR, "Fatal, could not find any valid access.conf stanzas");
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
         }
+
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
+        if(!replay_profile_ok(&opts))
+        {
+            log_msg(LOG_ERR, "Unsupported digest cache access profile");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+#if !USE_LIBPCAP || !defined(__linux__)
+        if(opts.config[CONF_DIGEST_CACHE_FORMAT] &&
+                !strcmp(opts.config[CONF_DIGEST_CACHE_FORMAT], "v2"))
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+#endif
+#endif
 
         /* Show config (including access.conf vars) and exit dump config was
          * wanted.

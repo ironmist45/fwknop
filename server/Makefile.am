@@ -17,6 +17,14 @@ BASE_SOURCE_FILES   = fwknopd.h config_init.c config_init.h \
                       fwk_scalar.c fwk_scalar.h \
                       fwk_clock.c fwk_clock.h
 
+if CONFIG_FILE_CACHE
+# libfko exports only fko_* symbols. Link its private checksum code locally.
+BASE_SOURCE_FILES += replay_cache_clock.c replay_cache_clock.h \
+                     replay_cache_file.c replay_cache_file.h replay_cache_io.h \
+                     replay_cache_policy.c replay_cache_policy.h \
+                     replay_cache_v2.c replay_cache_v2.h ../lib/sha2.c
+endif
+
 fwknopd_SOURCES   = fwknopd.c $(BASE_SOURCE_FILES)
 
 if NFQ_CAPTURE

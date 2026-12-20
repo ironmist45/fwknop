@@ -16,6 +16,12 @@
 #error "Compaction tests require assertions"
 #endif
 
+static bool
+confirm(void *arg)
+{
+    return !arg;
+}
+
 static const struct dc_policy policy = {120, 241, 60, true, true, true, true, false, true};
 static const struct dc_observation now = {1000, 940, 200, 140, true, true, true};
 static char path[PATH_MAX];
@@ -213,18 +219,20 @@ publication(void)
     check(s, 7, 0);
     assert(!dc_open(path) && !stat(path, &a));
     t.synchronized = false;
-    assert(dc_compact(s, &policy, &t) == DC_DELAYED);
+    assert(dc_compact(s, &policy, &t, confirm, NULL) == DC_DELAYED);
+    same_file(&a);
+    assert(dc_compact(s, &policy, &now, confirm, s) == DC_DELAYED);
     same_file(&a);
     fault = INTERRUPT;
     allocations = 0;
-    assert(dc_compact(s, &policy, &now) == DC_PUBLISHED);
+    assert(dc_compact(s, &policy, &now, confirm, NULL) == DC_PUBLISHED);
     total = allocations;
     assert(total >= 4 && fault == SHORT_IO);
     fault = NORMAL;
     check(s, 8, 0);
     assert(!stat(path, &b) && a.st_ino != b.st_ino && (b.st_mode & 07777) == 0600);
     assert(!dc_open(path));
-    assert(dc_compact(s, &policy, &now) == DC_UNCHANGED);
+    assert(dc_compact(s, &policy, &now, confirm, NULL) == DC_UNCHANGED);
     same_file(&b);
     assert(dc_append(s, &extra) && !dc_append(s, &extra));
     dc_close(s);
@@ -238,7 +246,7 @@ publication(void)
         assert(s && !stat(path, &a));
         allocations = 0;
         alloc_fail = i;
-        assert(dc_compact(s, &policy, &now) == DC_RETRY);
+        assert(dc_compact(s, &policy, &now, confirm, NULL) == DC_RETRY);
         alloc_fail = 0;
         same_file(&a);
         check(s, 7, 0);
@@ -264,14 +272,14 @@ empty_generation(void)
     assert(fp && fputs("untouched", fp) >= 0 && !fclose(fp));
     s = dc_open(path);
     assert(s && dc_append(s, &old));
-    assert(dc_compact(s, &policy, &now) == DC_PUBLISHED);
+    assert(dc_compact(s, &policy, &now, confirm, NULL) == DC_PUBLISHED);
     dc_close(s);
     assert(!stat(collision, &st) && st.st_size == 9 && !unlink(collision));
     s = dc_open(path);
     view = dc_view(s);
     assert(view && !view->count && view->floor == 870 && view->generation == 2);
     assert(!dc_admit_time(&policy, view->floor, 870, 870, true));
-    assert(dc_compact(s, &policy, &now) == DC_UNCHANGED);
+    assert(dc_compact(s, &policy, &now, confirm, NULL) == DC_UNCHANGED);
     assert(dc_append(s, &fresh));
     dc_close(s);
     s = dc_open(path);
@@ -295,11 +303,11 @@ failures(void)
         s = dc_open(path);
         assert(s && !stat(path, &before));
         fault = f;
-        assert(dc_compact(s, &policy, &now) == DC_RETRY);
+        assert(dc_compact(s, &policy, &now, confirm, NULL) == DC_RETRY);
         fault = NORMAL;
         same_file(&before);
         check(s, 7, 0);
-        assert(dc_compact(s, &policy, &now) == DC_PUBLISHED);
+        assert(dc_compact(s, &policy, &now, confirm, NULL) == DC_PUBLISHED);
         dc_close(s);
     }
     for(f = DIR_SYNC; f <= AFTER_RENAME; f++)
@@ -310,7 +318,7 @@ failures(void)
         s = dc_open(path);
         assert(s);
         fault = f;
-        assert(dc_compact(s, &policy, &now) == DC_BLOCKED);
+        assert(dc_compact(s, &policy, &now, confirm, NULL) == DC_BLOCKED);
         fault = NORMAL;
         assert(!dc_view(s) && !dc_append(s, &extra));
         dc_close(s);
@@ -354,7 +362,7 @@ interruptions(void)
             if(f == STOP_APPEND)
                 dc_append(s, &extra);
             else
-                dc_compact(s, &policy, &now);
+                dc_compact(s, &policy, &now, confirm, NULL);
             _exit(1);
         }
         assert(waitpid(pid, &status, 0) == pid);

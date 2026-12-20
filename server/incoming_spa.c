@@ -870,7 +870,11 @@ add_replay_cache(fko_srv_options_t *opts,
             && strncasecmp(opts->config[CONF_ENABLE_DIGEST_PERSISTENCE], "Y", 1) == 0)
     {
 
+#if USE_FILE_CACHE
+        *res = replay_register(opts, raw_digest, spadat->timestamp);
+#else
         *res = add_replay(opts, raw_digest);
+#endif
         if (*res != SPA_MSG_SUCCESS)
         {
             log_msg(LOG_WARNING, "[%s] (stanza #%d) Could not add digest to replay cache",
@@ -1036,6 +1040,7 @@ incoming_spa(fko_srv_options_t *opts)
                     (added_replay_digest && registered_time != candidate_time))
                 break;
             registered_time = candidate_time;
+            spadat.timestamp = registered_time;
         }
         if(! add_replay_cache(opts, &spadat, raw_digest,
                     &added_replay_digest, stanza_num, &res))
@@ -1089,6 +1094,10 @@ incoming_spa(fko_srv_options_t *opts)
         */
         if(added_replay_digest && registered_time != spadat.timestamp)
             break;
+#if USE_FILE_CACHE
+        if(!opts->test && !replay_time_ok(opts, spadat.timestamp))
+            break;
+#endif
         if(! check_pkt_age(opts, &spadat, stanza_num))
         {
             acc = acc->next;

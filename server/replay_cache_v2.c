@@ -35,13 +35,14 @@ size_t
 dc_header(char line[DC_LINE], const struct dc_history *h)
 {
     char floor[24] = "NONE";
-    if(!line || !h || !h->generation || h->floor < DC_NONE ||
+    if(!line || !h || h->profile[64] || !h->generation || h->floor < DC_NONE ||
             h->base_l > DC_MAX_RECORDS || h->base_n > DC_MAX_RECORDS - h->base_l)
         return 0;
     if(h->floor != DC_NONE)
         snprintf(floor, sizeof(floor), "%" PRId64, h->floor);
-    return seal(line, snprintf(line, DC_LINE, "FWKNOP-DC2 %" PRIu64 " %s %zu %zu",
-                h->generation, floor, h->base_l, h->base_n));
+    return seal(line, snprintf(line, DC_LINE, "FWKNOP-DC2 %" PRIu64 " %s %zu %zu%s%s",
+                h->generation, floor, h->base_l, h->base_n,
+                *h->profile ? " " : "", h->profile));
 }
 
 size_t
@@ -69,7 +70,11 @@ parse_header(char **v, size_t n, struct dc_history *h)
     int64_t l, k;
     uint64_t g = 0;
     const char *s;
-    if(n != 6 || strcmp(v[0], "FWKNOP-DC2"))
+    if(n == 7 && strlen(v[5]) == 64 && strspn(v[5], "0123456789abcdef") == 64)
+        memcpy(h->profile, v[5], 65);
+    else if(n != 6)
+        return false;
+    if(strcmp(v[0], "FWKNOP-DC2"))
         return false;
     for(s = v[1]; *s; s++)
     {

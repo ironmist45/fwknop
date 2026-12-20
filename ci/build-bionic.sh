@@ -477,6 +477,8 @@ build_main() {
             fail "Missing retention oracle marker"
         grep -Fxq 'PASS B5-04.2 atomic DC2 compaction' "$OUT/dc2.log" ||
             fail "Missing compaction marker"
+        grep -Fxq 'PASS B5-04.3 DC2 migration, profile, clock and idle GC' "$OUT/dc2.log" ||
+            fail "Missing DC2 runtime marker"
         record dc2 'PASS (38688 oracle cases)'
 
         record sigchld FAIL

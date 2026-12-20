@@ -24,6 +24,7 @@ struct dc_history {
     int64_t floor;
     size_t base_l, base_n, count;
     struct dc_record *records;
+    char profile[65]; /* Empty only for unbound codec fixtures. */
 };
 
 struct dc_policy {

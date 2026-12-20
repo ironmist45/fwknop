@@ -249,6 +249,10 @@ enum {
     CONF_ENABLE_SPA_PACKET_AGING,
     CONF_MAX_SPA_PACKET_AGE,
     CONF_ENABLE_DIGEST_PERSISTENCE,
+    CONF_DIGEST_CACHE_FORMAT,
+    CONF_ENABLE_DIGEST_EXPIRATION,
+    CONF_DIGEST_RETENTION_TIME,
+    CONF_DIGEST_CLEANUP_INTERVAL,
     CONF_RULES_CHECK_THRESHOLD,
     CONF_CMD_EXEC_TIMEOUT,
     CONF_ENABLE_SPA_OVER_HTTP,
@@ -697,6 +701,7 @@ typedef struct fko_srv_options
     /* This array holds all of the config file entry values as strings
      * indexed by their tag name.
     */
+    const char     *migrate_digest;
     char           *config[NUMBER_OF_CONFIG_ENTRIES];
 
     /* Data elements that are derived from configuration entries - avoids

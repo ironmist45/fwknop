@@ -284,6 +284,29 @@ and
 files\&. This will also force a flush of the current \(lqFWKNOP\(rq iptables chain(s)\&.
 .RE
 .PP
+\fB\-\-migrate\-digest\-cache\fR=\fIabsolute-path\fR
+.RS 4
+With the writer stopped, back up the v1 file and configuration first\&.
+Export all validated v1 records as pinned legacy entries to a new path
+in a private persistent directory\&. The source remains authoritative
+until the administrator explicitly switches DIGEST_FILE and sets
+DIGEST_CACHE_FORMAT to v2\&. Never reuse an earlier export after new writes\&.
+A failed export may leave an unconfirmed destination; inspect it offline\&.
+Treat the profile checksum as confidential key-derived metadata\&.
+A bound file requires the same single CBC and HMAC-SHA256 key pair,
+packet aging, persistence and live Linux pcap capture\&.
+Rotation, test mode and profile changes are refused in v2\&.
+The read-only digest diagnostic checks structure without comparing keys\&.
+.PP
+Expiration defaults to N\&. With ENABLE_DIGEST_EXPIRATION Y, the defaults
+for DIGEST_RETENTION_TIME and DIGEST_CLEANUP_INTERVAL are 86400 and
+3600 seconds\&. The first collection may run after 300 stable seconds\&.
+Uncertain time defers collection; a clock error blocks new admissions\&.
+After compaction the persistent timestamp floor remains binding even
+with expiration disabled\&. Do not downgrade to v1 or restore a stale
+snapshot without a separate recovery plan\&.
+.RE
+.PP
 \fB\-\-rotate\-digest\-cache\fR
 .RS 4
 For the file backend, preserve the validated cache as \(lq<name>\-old\(rq, then start a new one\&. An existing backup prevents rotation\&. This resets replay history and is never repeated on reload\&. The digest cache file is typically found in

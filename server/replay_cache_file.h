@@ -13,10 +13,13 @@ enum dc_status {
  * The view expires on the next operation. After DC_BLOCKED close and reopen
  * the authoritative path before making any further authorization decisions. */
 struct dc_store *dc_open(const char *);
+int64_t dc_size(const struct dc_store *);
 void dc_close(struct dc_store *);
 const struct dc_history *dc_view(struct dc_store *);
 enum dc_status dc_compact(struct dc_store *, const struct dc_policy *,
-        const struct dc_observation *);
+        const struct dc_observation *, bool (*)(void *), void *);
+bool dc_export_new(const char *, const struct dc_history *);
+bool dc_read_snapshot(int, int64_t, struct dc_history *);
 /* Storage only. Caller validates packet time, stamp binding and floor. */
 bool dc_append(struct dc_store *, const struct dc_record *);
 

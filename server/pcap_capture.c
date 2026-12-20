@@ -35,6 +35,7 @@
 
 #include "fwknopd_common.h"
 #include "pcap_capture.h"
+#include "replay_cache.h"
 #include "process_packet.h"
 #include "fw_util.h"
 #include "cmd_cycle.h"
@@ -189,6 +190,9 @@ pcap_capture(fko_srv_options_t *opts)
     */
     while(1)
     {
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
+        replay_maintenance(opts);
+#endif
         /* If we got a SIGCHLD and it was the tcp server, then handle it here.
         */
         if(got_sigchld)

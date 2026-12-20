@@ -202,6 +202,10 @@ replay_warning(fko_srv_options_t *opts, digest_cache_info_t *digest_info)
 
 /* File cache v1. A single event-loop owner survives option reloads. */
 #include "replay_cache_io.h"
+#include "replay_cache_clock.h"
+#include "replay_cache_file.h"
+#include "replay_cache_v2.h"
+#include "sha2.h"
 #define CACHE_LIMIT (64 * 1024 * 1024)
 #define ENTRY_LIMIT 500000
 #define DIGEST_CHARS 43
@@ -209,6 +213,10 @@ static const char header[] =
     "# <digest> <proto> <src_ip> <src_port> <dst_ip> <dst_port> <time>\n";
 
 struct replay_store {
+    struct dc_store *dc;
+    struct dc_clock clock;
+    uint64_t skipped;
+    struct dc_policy policy;
     int dir, lock, count, blocked;
     struct stat file;
     char name[NAME_MAX+1], lockname[NAME_MAX+1];
@@ -235,6 +243,7 @@ release_store(struct replay_store *store)
 {
     if(!store)
         return;
+    dc_close(store->dc);
     clear_nodes(store);
     if(store->lock >= 0)
         close(store->lock);
@@ -485,6 +494,258 @@ rotate_file(struct replay_store *s, int original)
     return !fsync(s->dir);
 }
 
+/* The binding is private cache metadata. Never log the keys or the tag.
+ * Lengths are encoded explicitly so key boundaries are unambiguous. */
+static bool
+profile_tag(const fko_srv_options_t *opts, char tag[65])
+{
+    const acc_stanza_t *a = opts->acc_stanzas;
+    SHA256_CTX ctx;
+    uint8_t result[SHA256_DIGEST_LEN];
+    uint32_t lengths[2];
+    size_t i;
+    static const char domain[] = "fwknop/DC2/CBC/HMAC-SHA256/1";
+    if(!a || a->next || !a->use_rijndael || a->use_gpg || a->gpg_allow_no_pw ||
+            a->enable_cmd_exec || a->encryption_mode != FKO_ENC_MODE_CBC ||
+            a->hmac_type != FKO_HMAC_SHA256 || !a->key || !a->hmac_key ||
+            a->key_len <= 0 || a->hmac_key_len <= 0)
+        return false;
+    lengths[0] = htonl(a->key_len);
+    lengths[1] = htonl(a->hmac_key_len);
+    SHA256_Init(&ctx);
+    SHA256_Update(&ctx, (const uint8_t *)domain, sizeof(domain));
+    SHA256_Update(&ctx, (const uint8_t *)lengths, sizeof(lengths));
+    SHA256_Update(&ctx, (const uint8_t *)a->key, a->key_len);
+    SHA256_Update(&ctx, (const uint8_t *)a->hmac_key, a->hmac_key_len);
+    SHA256_Final(result, &ctx);
+    for(i = 0; i < sizeof(result); i++)
+        snprintf(tag+2*i, 3, "%02x", (unsigned)result[i]);
+    return true;
+}
+
+static bool
+settings(const fko_srv_options_t *opts, struct dc_policy *p)
+{
+    const char *format = opts->config[CONF_DIGEST_CACHE_FORMAT];
+    const char *expire = opts->config[CONF_ENABLE_DIGEST_EXPIRATION];
+    const char *r = opts->config[CONF_DIGEST_RETENTION_TIME];
+    const char *interval = opts->config[CONF_DIGEST_CLEANUP_INTERVAL];
+    memset(p, 0, sizeof(*p));
+    p->file_v2 = format && !strcmp(format, "v2");
+    p->expire = expire && !strcmp(expire, "Y");
+    if((format && !p->file_v2 && strcmp(format, "v1")) ||
+            (expire && !p->expire && strcmp(expire, "N")))
+        return false;
+    if(!p->file_v2)
+        return !p->expire && !r && !interval;
+    p->age = opts->max_spa_packet_age;
+    p->persistent = opts->config[CONF_ENABLE_DIGEST_PERSISTENCE] &&
+        !strcmp(opts->config[CONF_ENABLE_DIGEST_PERSISTENCE], "Y");
+    p->aging = opts->config[CONF_ENABLE_SPA_PACKET_AGING] &&
+        !strcmp(opts->config[CONF_ENABLE_SPA_PACKET_AGING], "Y");
+    p->offline = opts->config[CONF_PCAP_FILE] || opts->afl_fuzzing ||
+        opts->enable_udp_server || opts->enable_nfq_capture ||
+        (opts->config[CONF_ENABLE_UDP_SERVER] &&
+         strcasecmp(opts->config[CONF_ENABLE_UDP_SERVER], "N"));
+#if USE_LIBNETFILTER_QUEUE
+    if(opts->config[CONF_ENABLE_NFQ_CAPTURE] &&
+            strcasecmp(opts->config[CONF_ENABLE_NFQ_CAPTURE], "N"))
+        p->offline = true;
+#endif
+    /* Profile verification follows access parsing, before activation. */
+    p->stable_profile = true;
+    return !opts->test && !opts->rotate_digest_cache && !p->offline && p->aging &&
+        dc_seconds(r ? r : "86400", &p->retention) &&
+        dc_seconds(interval ? interval : "3600", &p->interval) &&
+        dc_options(p, DC_NONE, 0);
+}
+
+int
+replay_settings_ok(const fko_srv_options_t *opts)
+{
+    struct dc_policy p;
+    return settings(opts, &p) && (!opts->digest_cache ||
+            p.file_v2 == (opts->digest_cache->dc != NULL));
+}
+
+/* The source stays open and locked through verification and publication.
+ * v1 has no authenticated timestamp. Never infer one from creation time. */
+static bool
+convert(const fko_srv_options_t *opts, struct replay_store *s, int fd)
+{
+    struct dc_history h = {.floor = DC_NONE};
+    struct digest_cache_list *node;
+    size_t n = s->count;
+    bool ok;
+    if(!profile_tag(opts, h.profile) ||
+            (n && !(h.records = calloc(n, sizeof(*h.records)))))
+        return false;
+    h.count = n;
+    for(node = s->head; node; node = node->next)
+    {
+        digest_cache_info_t *a = &node->cache_info;
+        struct dc_record *r = &h.records[--n];
+        memcpy(r->digest, a->digest, sizeof(r->digest));
+        r->stamp = DC_NONE;
+        r->created = a->created;
+        r->src = a->src_ip;
+        r->dst = a->dst_ip;
+        r->sport = a->src_port;
+        r->dport = a->dst_port;
+        r->proto = a->proto;
+    }
+    ok = !n && current_file(s, fd, s->file.st_size) &&
+        dc_export_new(opts->migrate_digest, &h);
+    dc_release(&h);
+    return ok;
+}
+
+int
+replay_profile_ok(const fko_srv_options_t *opts)
+{
+    struct dc_policy p;
+    char tag[65];
+    return settings(opts, &p) && (!p.file_v2 || profile_tag(opts, tag));
+}
+
+static void
+report_generation(struct replay_store *s, const struct dc_history *h)
+{
+    size_t i, pinned = 0;
+    for(i = 0; i < h->count; i++)
+        if(h->records[i].stamp == DC_NONE)
+            pinned++;
+    log_msg(LOG_INFO, "DC2 generation=%" PRIu64 " L=%zu N=%zu bytes=%" PRId64
+            " expiration=%d skipped=%" PRIu64, h->generation, pinned,
+            h->count-pinned, dc_size(s->dc), (int)s->policy.expire, s->skipped);
+}
+
+static int
+activate(fko_srv_options_t *opts, struct dc_policy p)
+{
+    struct replay_store *s = opts->digest_cache;
+    const char *path = opts->config[CONF_DIGEST_FILE];
+    const struct dc_history *h;
+    struct dc_observation o;
+    char tag[65];
+    if(!path || !profile_tag(opts, tag) || (s && (!s->dc || strcmp(path, s->path))))
+        return -1;
+    if(!s)
+    {
+        s = calloc(1, sizeof(*s));
+        if(!s)
+            return -1;
+        s->dir = s->lock = -1;
+        if(!(s->path = strdup(path)) || !(s->dc = dc_open(path)))
+            goto fail;
+    }
+    h = dc_view(s->dc);
+    if(!h || strcmp(h->profile, tag) || !dc_options(&p, h->floor, time(NULL)))
+        goto fail;
+    memset(&s->clock, 0, sizeof(s->clock));
+    dc_sample(&s->clock, &o, true);
+    s->policy = p;
+    opts->digest_cache = s;
+    report_generation(s, h);
+    return (int)h->count;
+fail:
+    if(!opts->digest_cache)
+        release_store(s);
+    return -1;
+}
+
+static bool
+confirm_clock(void *arg)
+{
+    struct replay_store *s = arg;
+    struct dc_observation o;
+    return dc_sample(&s->clock, &o, false) && s->clock.ready;
+}
+
+void
+replay_maintenance(fko_srv_options_t *opts)
+{
+    struct replay_store *s = opts->digest_cache;
+    struct dc_observation o;
+    enum dc_status result;
+    int64_t last;
+    struct timespec start, end;
+    bool timed;
+    if(!s || !s->dc || s->blocked || !s->policy.expire)
+        return;
+    last = s->clock.checked;
+    if(!dc_due(&s->clock, s->policy.interval, &o))
+    {
+        if(last != s->clock.checked && !s->clock.ready)
+            s->skipped++;
+        return;
+    }
+    timed = !clock_gettime(CLOCK_MONOTONIC, &start);
+    o.fully_loaded = true;
+    result = dc_compact(s->dc, &s->policy, &o, confirm_clock, s);
+    if(timed && !clock_gettime(CLOCK_MONOTONIC, &end) && end.tv_sec >= start.tv_sec)
+        log_msg(LOG_DEBUG, "DC2 maintenance result=%d elapsed=%.6f s", (int)result,
+                difftime(end.tv_sec, start.tv_sec) + (end.tv_nsec-start.tv_nsec)/1e9);
+    if(result == DC_BLOCKED)
+    {
+        s->blocked = 1;
+        log_msg(LOG_ERR, "DC2 publication uncertain or store invalid, admissions blocked");
+    }
+    else if(result == DC_RETRY || result == DC_DELAYED)
+    {
+        s->skipped++;
+        log_msg(LOG_WARNING, "DC2 maintenance deferred before publication");
+    }
+    else if(result == DC_PUBLISHED)
+    {
+        const struct dc_history *h = dc_view(s->dc);
+        if(h)
+            report_generation(s, h);
+        else
+        {
+            s->blocked = 1;
+            log_msg(LOG_ERR, "DC2 lost after publication, admissions blocked");
+        }
+    }
+}
+
+int
+replay_time_ok(const fko_srv_options_t *opts, time_t stamp)
+{
+    struct replay_store *s = opts->digest_cache;
+    const struct dc_history *h;
+    struct dc_observation o;
+    if(!s || !s->dc)
+        return 1;
+    h = dc_view(s->dc);
+    return !s->blocked && h && dc_sample(&s->clock, &o, false) &&
+        dc_admit_time(&s->policy, h->floor, o.wall, stamp, true);
+}
+
+int
+replay_register(fko_srv_options_t *opts, char *digest, time_t stamp)
+{
+    struct replay_store *s = opts->digest_cache;
+    const struct dc_history *h;
+    struct dc_observation o;
+    struct dc_record r = {0};
+    if(!s || !s->dc)
+        return add_replay(opts, digest);
+    h = dc_view(s->dc);
+    if(!h || s->blocked || opts->test || !valid_digest(digest) ||
+            !dc_sample(&s->clock, &o, false) || stamp <= h->floor ||
+            !dc_bind_stamp(&r, stamp, stamp, s->policy.stable_profile))
+        return SPA_MSG_DIGEST_CACHE_ERROR;
+    memcpy(r.digest, digest, sizeof(r.digest));
+    r.created = o.wall;
+    r.src = opts->spa_pkt.packet_src_ip;
+    r.dst = opts->spa_pkt.packet_dst_ip;
+    r.sport = opts->spa_pkt.packet_src_port;
+    r.dport = opts->spa_pkt.packet_dst_port;
+    r.proto = opts->spa_pkt.packet_proto;
+    return dc_append(s->dc, &r) ? SPA_MSG_SUCCESS : SPA_MSG_DIGEST_CACHE_ERROR;
+}
+
 static int
 replay_file_cache_init(fko_srv_options_t *opts)
 {
@@ -496,6 +757,13 @@ replay_file_cache_init(fko_srv_options_t *opts)
     struct stat st;
     FILE *fp;
 
+    struct dc_policy policy;
+    if(!settings(opts, &policy) || (s && (s->dc != NULL) != policy.file_v2) ||
+            (opts->migrate_digest && (policy.file_v2 || diagnostic || s ||
+             opts->rotate_digest_cache)))
+        return -1;
+    if(policy.file_v2 && !diagnostic)
+        return activate(opts, policy);
     if(s)
     {
         /* HUP retains the validated owner and never repeats rotation. */
@@ -522,6 +790,8 @@ replay_file_cache_init(fko_srv_options_t *opts)
         goto done;
     strcpy(s->lockname, s->name);
     strcat(s->lockname, ".lock");
+    if(opts->migrate_digest && fstatat(s->dir, s->name, &st, AT_SYMLINK_NOFOLLOW))
+        goto done;
     s->lock = cache_open(s->dir, s->lockname, O_RDONLY);
     if(s->lock < 0 && errno == ENOENT && !diagnostic)
     {
@@ -542,7 +812,8 @@ again:
     fd = cache_open(s->dir, s->name, (diagnostic ? O_RDONLY : O_RDWR));
     /* A surviving lock marks an established cache. Never silently
      * recreate missing history, including after a failed rotation. */
-    if(fd < 0 && errno == ENOENT && first_start && !opts->rotate_digest_cache)
+    if(fd < 0 && errno == ENOENT && first_start && !opts->rotate_digest_cache &&
+            !opts->migrate_digest)
     {
         fd = cache_open(s->dir, s->name, O_RDWR | O_CREAT | O_EXCL);
         created = 1;
@@ -561,6 +832,16 @@ again:
                 fsync(s->dir) || lseek(fd, 0, SEEK_SET) < 0 ||
                 fstat(fd, &s->file)))
         goto done;
+    if(policy.file_v2)
+    {
+        struct dc_history h = {0};
+        if(dc_read_snapshot(fd, s->file.st_size, &h) && *h.profile &&
+                checked_file(s->dir, s->name, fd, &st) &&
+                st.st_size == s->file.st_size && dc_options(&policy, h.floor, time(NULL)))
+            result = (int)h.count;
+        dc_release(&h);
+        goto done;
+    }
     if(s->file.st_size > CACHE_LIMIT || !(fp = fdopen(fd, "r")))
         goto done;
     ok = read_records(s, fp) &&
@@ -568,6 +849,8 @@ again:
         same_object(&s->file, &st) && s->file.st_size == st.st_size;
     if(ok && !diagnostic)
         ok = current_file(s, fd, st.st_size) && !fsync(fd) && !fsync(s->dir);
+    if(ok && opts->migrate_digest)
+        ok = convert(opts, s, fd);
     if(ok && opts->rotate_digest_cache)
     {
         ok = rotate_file(s, fd);
@@ -587,14 +870,14 @@ again:
     }
     fd = -1;
     result = s->count;
-    if(!opts->exit_parse_digest_cache)
+    if(!opts->exit_parse_digest_cache && !opts->migrate_digest)
     {
         opts->digest_cache = s;
         return result;
     }
 done:
-    if(fd >= 0)
-        close(fd);
+    if(fd >= 0 && close(fd))
+        result = -1;
     release_store(s);
     return result;
 }
@@ -672,6 +955,20 @@ is_replay_file_cache(fko_srv_options_t *opts, char *digest)
 
     if(!s || s->blocked || !valid_digest(digest))
         return SPA_MSG_DIGEST_CACHE_ERROR;
+    if(s->dc)
+    {
+        const struct dc_history *h = dc_view(s->dc);
+        size_t i;
+        if(!h)
+            return SPA_MSG_DIGEST_CACHE_ERROR;
+        for(i = 0; i < h->count; i++)
+            if(!constant_runtime_cmp(h->records[i].digest, digest, DIGEST_CHARS))
+            {
+                log_msg(LOG_WARNING, "DC2 replay detected");
+                return SPA_MSG_REPLAY;
+            }
+        return SPA_MSG_SUCCESS;
+    }
     for(p = s->head; p; p = p->next)
     {
         if(!constant_runtime_cmp(p->cache_info.digest, digest, DIGEST_CHARS))
@@ -692,7 +989,7 @@ add_replay_file_cache(fko_srv_options_t *opts, char *digest)
     char src[INET_ADDRSTRLEN], dst[INET_ADDRSTRLEN], line[256];
     int n, fd, ok;
 
-    if(opts->test || opts->exit_parse_digest_cache || !s || s->blocked ||
+    if(opts->test || opts->exit_parse_digest_cache || !s || s->dc || s->blocked ||
             !valid_digest(digest))
         return SPA_MSG_DIGEST_CACHE_ERROR;
     if(s->count >= ENTRY_LIMIT)

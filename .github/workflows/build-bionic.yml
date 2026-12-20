@@ -125,6 +125,9 @@ jobs:
             test/replay-lifecycle.c \
             test/replay-reload.c \
             test/replay-v2.c \
+            test/replay-runtime.c \
+            server/replay_cache_clock.c \
+            server/replay_cache_clock.h \
             test/replay-compact.c \
             server/replay_cache_file.c \
             server/replay_cache_file.h \
@@ -294,6 +297,7 @@ jobs:
             test "$(cat replay-lifecycle.status)" = PASS
             test "$(cat dc2.status)" = 'PASS (38688 oracle cases)'
             grep -Fx 'PASS B5-04.1 DC2 codec, retention and v1 refusal' dc2.log
+            grep -Fx 'PASS B5-04.3 DC2 migration, profile, clock and idle GC' dc2.log
             grep -Fx 'PASS B5-04.2 atomic DC2 compaction' dc2.log
             grep -Fx 'PASS B5-03.5 packaged CLI and replay lifecycle' replay-lifecycle.log
             grep -Fx '=== CI CHECKS: READY ===' test-summary.txt

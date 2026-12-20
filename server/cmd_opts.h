@@ -48,6 +48,10 @@ static char *config_map[NUMBER_OF_CONFIG_ENTRIES] = {
     "ENABLE_SPA_PACKET_AGING",
     "MAX_SPA_PACKET_AGE",
     "ENABLE_DIGEST_PERSISTENCE",
+    "DIGEST_CACHE_FORMAT",
+    "ENABLE_DIGEST_EXPIRATION",
+    "DIGEST_RETENTION_TIME",
+    "DIGEST_CLEANUP_INTERVAL",
     "RULES_CHECK_THRESHOLD",
     "CMD_EXEC_TIMEOUT",
     "ENABLE_SPA_OVER_HTTP",
@@ -158,6 +162,7 @@ enum {
     IPT_DISABLE_CHECK_SUPPORT,
     PCAP_FILE,
     ENABLE_PCAP_ANY_DIRECTION,
+    MIGRATE_DIGEST_CACHE,
     ROTATE_DIGEST_CACHE,
     SYSLOG_ENABLE,
     DUMP_SERVER_ERR_CODES,
@@ -213,6 +218,7 @@ static struct option cmd_opts[] =
 #if USE_LIBNETFILTER_QUEUE
     {"nfq-capture",             0, NULL, 'n' },
 #endif
+    {"migrate-digest-cache",   1, NULL, MIGRATE_DIGEST_CACHE },
     {"rotate-digest-cache",     0, NULL, ROTATE_DIGEST_CACHE },
     {"override-config",         1, NULL, 'O' },
     {"pcap-file",               1, NULL, PCAP_FILE },

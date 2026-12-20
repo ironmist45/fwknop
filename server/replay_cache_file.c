@@ -42,6 +42,12 @@ dc_view(struct dc_store *s)
     return &s->history;
 }
 
+int64_t
+dc_size(const struct dc_store *s)
+{
+    return s && !s->blocked ? s->bytes : -1;
+}
+
 void
 dc_close(struct dc_store *s)
 {
@@ -57,8 +63,8 @@ dc_close(struct dc_store *s)
     free(s);
 }
 
-static bool
-load(int fd, off_t size, struct dc_history *out)
+bool
+dc_read_snapshot(int fd, int64_t size, struct dc_history *out)
 {
     char *buf;
     size_t used = 0;
@@ -102,7 +108,7 @@ dc_open(const char *path)
         goto fail;
     s->bytes = st.st_size;
     /* Confirm both barriers on restart, including a previous uncertain rename. */
-    if(!load(s->active, s->bytes, &s->history) || fsync(s->active) ||
+    if(!dc_read_snapshot(s->active, s->bytes, &s->history) || fsync(s->active) ||
             fsync(s->dir) || !dc_view(s))
         goto fail;
     return s;
@@ -182,6 +188,7 @@ snapshot(int fd, const struct dc_history *h, const struct dc_plan *plan,
 {
     char line[DC_LINE];
     size_t i, seq = 0;
+    memcpy(header->profile, h->profile, sizeof(header->profile));
     header->generation = h->generation + 1;
     header->floor = plan->floor;
     header->count = h->count - plan->removed;
@@ -202,7 +209,7 @@ verify(const struct dc_history *old, const unsigned char *mask,
         const struct dc_history *header, const struct dc_history *next)
 {
     size_t i, j = 0;
-    if(next->generation != header->generation || next->floor != header->floor ||
+    if(strcmp(header->profile, next->profile) || next->generation != header->generation || next->floor != header->floor ||
             next->count != header->count || next->base_l != header->base_l ||
             next->base_n != header->base_n)
         return false;
@@ -224,7 +231,7 @@ verify(const struct dc_history *old, const unsigned char *mask,
 
 enum dc_status
 dc_compact(struct dc_store *s, const struct dc_policy *p,
-        const struct dc_observation *o)
+        const struct dc_observation *o, bool (*confirm)(void *), void *arg)
 {
     const struct dc_history *h = dc_view(s);
     struct dc_history header = {0}, next = {0};
@@ -272,11 +279,16 @@ dc_compact(struct dc_store *s, const struct dc_policy *p,
         goto done;
     reader = cache_open(s->dir, tmp, O_RDONLY);
     if(!checked_file(s->dir, tmp, reader, &st) || !same_object(&st, &created) ||
-            st.st_size != bytes || !load(reader, bytes, &next) ||
+            st.st_size != bytes || !dc_read_snapshot(reader, bytes, &next) ||
             !verify(h, mask, &header, &next) || !dc_view(s) ||
             !checked_file(s->dir, tmp, reader, &st) ||
             !same_object(&st, &created) || st.st_size != bytes)
         goto done;
+    if(!confirm || !confirm(arg))
+    {
+        result = DC_DELAYED;
+        goto done;
+    }
     if(renameat(s->dir, tmp, s->dir, s->name))
         goto done;
     owned = false;
@@ -307,4 +319,57 @@ done:
     if(result != DC_PUBLISHED && !dc_view(s))
         return DC_BLOCKED;
     return result;
+}
+
+/* Offline conversion only. The caller holds the v1 lock until the new
+ * file is durable. An exclusive link never overwrites a destination. */
+bool
+dc_export_new(const char *path, const struct dc_history *source)
+{
+    char name[NAME_MAX+1], tmp[64];
+    struct stat st, original;
+    struct dc_history header = {0}, check = {0};
+    unsigned char *mask = NULL;
+    const struct dc_plan keep = {DC_NONE, 0};
+    off_t bytes = 0;
+    int dir = cache_dir(path, name), fd = -1;
+    bool owned = false, ok = false;
+    if(dir < 0)
+        return false;
+    snprintf(tmp, sizeof(tmp), ".dc2-import-%ld", (long)getpid());
+    if(!strcmp(tmp, name) || strlen(name) > NAME_MAX-5 ||
+            (source->count && !(mask = calloc(source->count, 1))))
+        goto done;
+    fd = cache_open(dir, tmp, O_RDWR | O_CREAT | O_EXCL);
+    if(!checked_file(dir, tmp, fd, &original))
+        goto done;
+    owned = true;
+    if(!snapshot(fd, source, &keep, mask, &bytes, &header) ||
+            lseek(fd, 0, SEEK_SET) || !dc_read_snapshot(fd, bytes, &check) ||
+            !verify(source, mask, &header, &check) ||
+            !checked_file(dir, tmp, fd, &st) || st.st_size != bytes)
+        goto done;
+    if(close(fd))
+    {
+        fd = -1;
+        goto done;
+    }
+    fd = -1;
+    if(linkat(dir, tmp, dir, name, 0))
+        goto done;
+    if(unlinkat(dir, tmp, 0))
+        goto done;
+    owned = false;
+    fd = cache_open(dir, name, O_RDONLY);
+    ok = checked_file(dir, name, fd, &st) && same_object(&original, &st) &&
+        st.st_size == bytes && !fsync(dir);
+done:
+    if(owned && !fstatat(dir, tmp, &st, AT_SYMLINK_NOFOLLOW) &&
+            same_object(&original, &st))
+        unlinkat(dir, tmp, 0);
+    dc_release(&check);
+    free(mask);
+    if(fd >= 0 && close(fd))
+        ok = false;
+    return !close(dir) && ok;
 }
