@@ -62,3 +62,22 @@ nearest rank in microseconds. Peak RSS includes fixture memory and is
 process-wide. Descriptor deltas are relative to the starting count.
 Compare runs on the same filesystem and host. This does not measure
 live packet loss, firewall expiry latency or power-loss recovery.
+
+## Bionic5 RC2 package qualification
+
+The Debian version is `2.6.11-0+local.bionic5~rc2`. The package policy
+retains the Bionic4 payload layout, native unit and maintainer scripts.
+The build checks the extracted daemon against its matching library.
+A separate disposable Bionic container with networking disabled installs
+the published Build 37 server and runtime library, upgrades both to RC2
+and downgrades both using a complete pre-GC export. Development headers
+are extracted for comparison. A consumer compiled against Bionic4 runs
+at each stage. The old daemon must read both exported entries.
+
+T22 uses synthetic keys and a deterministic storage driver for append
+and compaction. The independent post-GC case must refuse v1 export.
+The test covers offline conversion before activation. It never removes a
+deployment marker or starts services. Live systemd startup, packet capture,
+clock synchronization and firewall behavior require separate acceptance.
+Check `packages/rc2.status`, `runner/transition.log`,
+`runner/transition-inputs.sha256` and `runner/transition.status` together.

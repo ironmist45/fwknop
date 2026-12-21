@@ -88,6 +88,10 @@ jobs:
           test -x ci/build-bionic.sh
 
           bash -n ci/build-bionic.sh
+          bash -n ci/check-bionic-packages.sh
+          bash -n ci/bionic5/transition.sh
+          bash -n ci/bionic5/compile-driver.sh
+          bash -n test/check-replay-package.sh
           bash -n test/check-replay-lifecycle.sh
 
           git log -1 --format=fuller \
@@ -96,6 +100,10 @@ jobs:
           sha256sum \
             ci/Dockerfile.bionic \
             ci/build-bionic.sh \
+            ci/check-bionic-packages.sh \
+            ci/bionic5/{package-policy.txt,bionic4.sha256,transition.sh,compile-driver.sh,abi-probe.c} \
+            test/check-replay-package.sh test/replay-package.c \
+            debian/changelog debian/libfko3.symbols \
             debian/control \
             debian/rules \
             > "$ARTIFACT_ROOT/runner/build-inputs.sha256"
@@ -122,6 +130,13 @@ jobs:
             debian/rules \
             debian/changelog \
             test/check-replay-lifecycle.sh \
+            ci/bionic5/package-policy.txt \
+            ci/bionic5/compile-driver.sh \
+            ci/bionic5/transition.sh \
+            ci/bionic5/abi-probe.c \
+            ci/bionic5/bionic4.sha256 \
+            test/check-replay-package.sh \
+            test/replay-package.c \
             test/replay-lifecycle.c \
             test/replay-reload.c \
             test/replay-v2.c \
@@ -296,6 +311,8 @@ jobs:
             test "$(cat BUILD_EXIT_CODE)" = 0
             test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA"
             test "$(cat SOURCE_SHA256)" = "$SOURCE_SHA256"
+            test "$(cat rc2.status)" = PASS
+            grep -Ex 'B5-05[.]5 RC2 cache CLI +PASS' test-summary.txt
             test "$(cat safeguards.status)" = PASS
             test "$(cat diagnostics.status)" = PASS
             test "$(cat remediation.status)" = PASS
@@ -313,6 +330,42 @@ jobs:
 
             printf '\n[PASS] Package artifacts verified.\n'
           fi
+
+      - name: Qualify RC2 against published Bionic4 packages
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          inputs=$(mktemp -d "$RUNNER_TEMP/fwknop-t22.XXXXXXXX")
+          evidence="$ARTIFACT_ROOT/runner"
+          old=2.6.11-0+local.bionic4
+          candidate=2.6.11-0+local.bionic5~rc2
+          cp ci/bionic5/{bionic4.sha256,transition.sh,abi-probe.c} \
+              test/check-replay-package.sh test/cache-v2/bound.dc2 "$inputs/"
+          gh release download "$old" --repo "$GITHUB_REPOSITORY" --dir "$inputs" \
+              --pattern "libfko3_${old}_amd64.deb" \
+              --pattern "libfko3-dev_${old}_amd64.deb" \
+              --pattern "fwknop-server_${old}_amd64.deb"
+          (cd "$inputs" && sha256sum --strict -c bionic4.sha256)
+          docker cp "$CONTAINER_NAME:/work/t22-driver" "$inputs/driver"
+          chmod 0755 "$inputs/driver"
+          for pkg in libfko3 libfko3-dev fwknop-server; do
+            cp "$ARTIFACT_ROOT/packages/${pkg}_${candidate}_amd64.deb" "$inputs/"
+          done
+          (
+            cd "$inputs"
+            sha256sum ./*_"$candidate"_amd64.deb driver >candidate.sha256
+            cat bionic4.sha256 candidate.sha256
+          ) > "$evidence/transition-inputs.sha256"
+          docker run --rm --platform linux/amd64 --network none --user 0:0 \
+              --cap-drop NET_RAW --security-opt no-new-privileges:true \
+              --env FWKNOP_DISPOSABLE=t22 \
+              --mount "type=bind,source=$inputs,target=/input/t22,readonly" \
+              --entrypoint /bin/bash "$IMAGE_NAME" /input/t22/transition.sh 2>&1 |
+              tee "$evidence/transition.log"
+          grep -Fx 'PASS B5-05.5 RC2 package transition' "$evidence/transition.log"
+          printf 'PASS\n' > "$evidence/transition.status"
 
       - name: Compare with previous successful build
         if: success()
@@ -381,6 +434,8 @@ jobs:
             if [[ -s "$report" ]]; then
               if [[ "$RESULT" == success ]]; then
                 cat "$report"
+                test "$(cat "$ARTIFACT_ROOT/runner/transition.status")" = PASS
+                printf 'B5-05.5 RC2 transition       PASS\n'
               else
                 sed '/^=== RELEASE READINESS:/d; /^=== CI CHECKS:/d' "$report"
                 echo '=== CI CHECKS: NOT READY ==='

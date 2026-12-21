@@ -9,8 +9,8 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.3.3"
-readonly PACKAGE_VERSION="2.6.11-0+local.bionic4"
+readonly SCRIPT_VERSION="1.4.0"
+readonly PACKAGE_VERSION="2.6.11-0+local.bionic5~rc2"
 
 readonly SOURCE="/input/source.tar"
 readonly WORK_ROOT="/work"
@@ -208,6 +208,7 @@ test_summary() {
 packages|Packages and versions
 info|Texinfo freshness
 policy|Package policy and ELF
+rc2|B5-05.5 RC2 cache CLI
 replay-lifecycle|B5-03.5 replay lifecycle
 dc2|B5-04 DC2 format/policy/GC
 safeguards|B5-05.2 runtime safeguards
@@ -334,6 +335,10 @@ build_main() {
     [[ "$actual_version" == "$PACKAGE_VERSION" ]] ||
         fail "Unexpected package version: $actual_version"
 
+    dpkg --compare-versions 2.6.11-0+local.bionic4 lt "$PACKAGE_VERSION"
+    dpkg --compare-versions "$PACKAGE_VERSION" lt 2.6.11-0+local.bionic5
+    printf '[PASS] Bionic4 < Bionic5 RC2 < Bionic5\n'
+
     [[ "$(cat debian/compat)" == 10 ]] ||
         fail "Unexpected debhelper compatibility level"
 
@@ -456,6 +461,15 @@ build_main() {
         printf '\n--- BIONIC BINARY PACKAGE CHECKS ---\n'
         bash ci/check-bionic-packages.sh "$OUT" "$PACKAGE_VERSION" "$OUT"
         record policy PASS
+        record rc2 FAIL
+        bash ci/bionic5/compile-driver.sh /work/t22-driver
+        local mode
+        for mode in rollback floor; do
+            LD_LIBRARY_PATH="$client_lib" bash test/check-replay-package.sh \
+                "$unpacked/usr/sbin/fwknopd" /work/t22-driver \
+                "$PWD/test/cache-v2/bound.dc2" "$mode"
+        done
+        record rc2 PASS
 
         # Use the two extracted package payloads. Never install or start a service.
         printf '\n--- B5-03.5 REPLAY CACHE QUALIFICATION ---\n'

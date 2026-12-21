@@ -1,3 +1,15 @@
+fwknop (2.6.11-0+local.bionic5~rc2) bionic; urgency=medium
+
+  * Bionic5 release candidate 2. Keep v1 as the default file cache and
+    require explicit offline migration to the DC2 format.
+  * Add durable replay history, clock-aware retention and atomic compaction.
+    Preserve legacy records and prevent incomplete rollback exports.
+  * Retain compatible iptables state across reloads. Improve diagnostics
+    and handle SPA timestamps across the 2038 boundary.
+  * Qualify the package transition separately from live service acceptance.
+
+ -- Local Backport Maintainers <274739068+ironmist45@users.noreply.github.com>  Mon, 21 Dec 2026 01:40:00 +0000
+
 fwknop (2.6.11-0+local.bionic4) bionic; urgency=medium
 
   * Ship a native fwknop-server unit for systemd. Retire the SysV script

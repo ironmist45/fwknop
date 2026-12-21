@@ -6,9 +6,11 @@ packages=${1:?package directory}
 version=${2:?expected Debian package version}
 report=${3:?evidence directory}
 ci_dir=$(dirname "$0")
+native=0
 case $version in
     2.6.11-0+local.bionic3) baseline=$ci_dir/bionic3/package-policy.txt ;;
-    2.6.11-0+local.bionic4) baseline=$ci_dir/bionic4/package-policy.txt ;;
+    2.6.11-0+local.bionic4) baseline=$ci_dir/bionic4/package-policy.txt; native=1 ;;
+    2.6.11-0+local.bionic5~rc2) baseline=$ci_dir/bionic5/package-policy.txt; native=1 ;;
     *) echo "No package policy for $version" >&2; exit 1 ;;
 esac
 mkdir -p "$report"
@@ -70,7 +72,14 @@ for pkg in fwknop-client fwknop-server libfko-doc libfko3 libfko3-dev; do
     sha256sum "$deb"
     dpkg-deb --fsys-tarfile "$deb" > "$tmp/data.tar"
     dpkg-deb --ctrl-tarfile "$deb" > "$tmp/control.tar"
-    if [[ $pkg == fwknop-server && $version == 2.6.11-0+local.bionic4 ]]; then
+    if [[ $native == 1 && $pkg != libfko3 && $pkg != libfko-doc ]]; then
+        deps=$(dpkg-deb -f "$deb" Depends)
+        case ", $deps, " in
+            *", libfko3 (= $version), "*) ;;
+            *) fail "$pkg: missing exact libfko3 dependency" ;;
+        esac
+    fi
+    if [[ $pkg == fwknop-server && $native == 1 ]]; then
         unit=fwknop-server.service
         tar -xOf "$tmp/data.tar" "./lib/systemd/system/$unit" > "$tmp/unit"
         cmp "$ci_dir/../debian/$unit" "$tmp/unit" || fail "packaged unit differs"

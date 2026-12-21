@@ -19,6 +19,10 @@ EXTRA_DIST = \
     server/replay_cache_file.c \
     server/replay_cache_file.h \
     server/replay_cache_io.h \
+    test/replay-package.c \
+    test/check-replay-package.sh \
+    ci/bionic5/compile-driver.sh \
+    ci/bionic5/abi-probe.c \
     test/replay-runtime.c \
     test/replay-wire.c \
     test/check-replay-modes.sh \
