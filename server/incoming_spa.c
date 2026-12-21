@@ -870,7 +870,7 @@ add_replay_cache(fko_srv_options_t *opts,
             && strncasecmp(opts->config[CONF_ENABLE_DIGEST_PERSISTENCE], "Y", 1) == 0)
     {
 
-#if USE_FILE_CACHE
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
         *res = replay_register(opts, raw_digest, spadat->timestamp);
 #else
         *res = add_replay(opts, raw_digest);
@@ -1094,7 +1094,7 @@ incoming_spa(fko_srv_options_t *opts)
         */
         if(added_replay_digest && registered_time != spadat.timestamp)
             break;
-#if USE_FILE_CACHE
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
         if(!opts->test && !replay_time_ok(opts, spadat.timestamp))
             break;
 #endif

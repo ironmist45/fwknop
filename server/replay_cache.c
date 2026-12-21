@@ -42,6 +42,7 @@
 #include <fcntl.h>
 #include <time.h>
 
+#ifndef NO_DIGEST_CACHE
 #if HAVE_LIBGDBM
   #include <gdbm.h>
 
@@ -85,9 +86,6 @@
 static void
 rotate_digest_cache_file(fko_srv_options_t *opts)
 {
-#ifdef NO_DIGEST_CACHE
-    log_msg(LOG_WARNING, "Digest cache not supported. Nothing to rotate.");
-#else
     int         res;
     char       *new_file = NULL;
 
@@ -114,7 +112,6 @@ rotate_digest_cache_file(fko_srv_options_t *opts)
         log_msg(LOG_ERR, "Unable to rename digest file: %s to %s: %s",
             opts->config[CONF_DIGEST_DB_FILE], new_file, strerror(errno)
         );
-#endif /* NO_DIGEST_CACHE */
 
     free(new_file);
     return;
@@ -1011,10 +1008,6 @@ done:
 static int
 replay_db_cache_init(fko_srv_options_t *opts)
 {
-#ifdef NO_DIGEST_CACHE
-    return(-1);
-#else
-
 #ifdef HAVE_LIBGDBM
     GDBM_FILE   rpdb;
 #elif HAVE_LIBNDBM
@@ -1064,7 +1057,6 @@ replay_db_cache_init(fko_srv_options_t *opts)
     MY_DBM_CLOSE(rpdb);
 
     return(db_count);
-#endif /* NO_DIGEST_CACHE */
 }
 #endif /* USE_FILE_CACHE */
 
@@ -1171,10 +1163,6 @@ add_replay_file_cache(fko_srv_options_t *opts, char *digest)
 static int
 is_replay_dbm_cache(fko_srv_options_t *opts, char *digest)
 {
-#ifdef NO_DIGEST_CACHE
-    return 0;
-#else
-
 #ifdef HAVE_LIBGDBM
     GDBM_FILE   rpdb;
 #elif HAVE_LIBNDBM
@@ -1235,16 +1223,11 @@ is_replay_dbm_cache(fko_srv_options_t *opts, char *digest)
     MY_DBM_CLOSE(rpdb);
 
     return(res);
-#endif /* NO_DIGEST_CACHE */
 }
 
 static int
 add_replay_dbm_cache(fko_srv_options_t *opts, char *digest)
 {
-#ifdef NO_DIGEST_CACHE
-    return 0;
-#else
-
 #ifdef HAVE_LIBGDBM
     GDBM_FILE   rpdb;
 #elif HAVE_LIBNDBM
@@ -1317,14 +1300,15 @@ add_replay_dbm_cache(fko_srv_options_t *opts, char *digest)
     MY_DBM_CLOSE(rpdb);
 
     return(res);
-#endif /* NO_DIGEST_CACHE */
 }
 #endif /* USE_FILE_CACHE */
+#endif /* !NO_DIGEST_CACHE */
 
 int
 replay_cache_init(fko_srv_options_t *opts)
 {
 #ifdef NO_DIGEST_CACHE
+    (void)opts;
     return(-1);
 #else
 
@@ -1343,6 +1327,8 @@ int
 add_replay(fko_srv_options_t *opts, char *digest)
 {
 #ifdef NO_DIGEST_CACHE
+    (void)opts;
+    (void)digest;
     return(-1);
 #else
 
@@ -1367,6 +1353,8 @@ int
 is_replay(fko_srv_options_t *opts, char *digest)
 {
 #ifdef NO_DIGEST_CACHE
+    (void)opts;
+    (void)digest;
     return(-1);
 #else
 

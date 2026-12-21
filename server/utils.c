@@ -230,7 +230,7 @@ clean_exit(fko_srv_options_t *opts, unsigned int fw_cleanup_flag, unsigned int e
 #endif
     }
 
-#if USE_FILE_CACHE
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
     free_replay_list(opts);
 #endif
 

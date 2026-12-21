@@ -91,7 +91,7 @@ run_tcp_server(fko_srv_options_t *opts)
      * suffers a sudden death that doesn't take us out too.
     */
     close(opts->lock_fd);
-#if USE_FILE_CACHE
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
     free_replay_list(opts);
 #endif
 #endif

@@ -1127,12 +1127,12 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
     char            override_file[MAX_LINE_LEN] = {0};
     char           *ndx, *cmrk;
 
-#if USE_FILE_CACHE
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
     /* main initializes opts on first entry. Preserve the owner on HUP. */
     struct replay_store *store = opts->digest_cache;
 #endif
     memset(opts, 0x00, sizeof(fko_srv_options_t));
-#if USE_FILE_CACHE
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
     opts->digest_cache = store;
 #endif
 
@@ -1533,7 +1533,7 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
      * start fwknopd, we can validate them.
     */
     validate_options(opts);
-#if USE_FILE_CACHE
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
     if(store)
     {
         const char *path = replay_store_path(opts);

@@ -6,6 +6,13 @@ export LC_ALL=C
 daemon=$1
 mode=$2
 [[ "$daemon" == /* && -x "$daemon" ]]
+if (( $# == 3 )); then
+    [[ -s "$3" ]] || { echo '[FAIL] Missing or empty build log' >&2; exit 1; }
+    awk -v mode="$mode" '/warning:/ {n++; print}
+        END {printf "T19 %s warning lines: %d\n", mode, n+0; exit (n>0)}' "$3"
+elif (( $# != 2 )); then
+    exit 2
+fi
 work=$(mktemp -d /tmp/fwknop-modes.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"

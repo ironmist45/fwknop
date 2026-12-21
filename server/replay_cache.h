@@ -60,7 +60,7 @@ struct digest_cache_list {
 int replay_cache_init(fko_srv_options_t *opts);
 int is_replay(fko_srv_options_t *opts, char *digest);
 int add_replay(fko_srv_options_t *opts, char *digest);
-#ifdef USE_FILE_CACHE
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
 int replay_profile_ok(const fko_srv_options_t *);
 int replay_guard(const fko_srv_options_t *, const char *, int);
 int replay_export_v1(const fko_srv_options_t *);
