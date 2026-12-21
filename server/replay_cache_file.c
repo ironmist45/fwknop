@@ -125,14 +125,25 @@ dc_open_checked(const char *path, struct dc_error *error)
     s->lock = cache_open(s->dir, s->lockname, O_RDWR);
     if(s->lock < 0 && errno == ENOENT)
         s->lock = cache_open(s->dir, s->lockname, O_RDWR | O_CREAT | O_EXCL);
-    if(!checked_file(s->dir, s->lockname, s->lock, &st) || st.st_size ||
-            flock(s->lock, LOCK_EX | LOCK_NB))
+    if(!checked_file(s->dir, s->lockname, s->lock, &st) || st.st_size)
+        goto fail;
+    if(flock(s->lock, LOCK_EX | LOCK_NB))
+    {
+        error->kind = errno == EWOULDBLOCK ? "busy" : "lock";
+        goto fail;
+    }
+    error->kind = "open";
+    s->active = cache_open(s->dir, s->name, O_RDWR);
+    if(s->active < 0)
         goto fail;
     error->kind = "identity";
-    s->active = cache_open(s->dir, s->name, O_RDWR);
-    if(!checked_file(s->dir, s->name, s->active, &st) ||
-            flock(s->active, LOCK_EX | LOCK_NB))
+    if(!checked_file(s->dir, s->name, s->active, &st))
         goto fail;
+    if(flock(s->active, LOCK_EX | LOCK_NB))
+    {
+        error->kind = errno == EWOULDBLOCK ? "busy" : "lock";
+        goto fail;
+    }
     s->bytes = st.st_size;
     /* Confirm both barriers on restart, including a previous uncertain rename. */
     if(!dc_read_checked(s->active, s->bytes, &s->history, error))
@@ -170,6 +181,13 @@ emit(int fd, const char *buf, size_t len, off_t *size)
 bool
 dc_append(struct dc_store *s, const struct dc_record *record)
 {
+    struct dc_error error;
+    return dc_append_checked(s, record, &error);
+}
+
+bool
+dc_append_checked(struct dc_store *s, const struct dc_record *record, struct dc_error *error)
+{
     char line[DC_LINE];
     struct dc_record *records, copy;
     struct dc_history *h;
@@ -178,18 +196,27 @@ dc_append(struct dc_store *s, const struct dc_record *record)
     off_t bytes;
     int fd;
     bool ok;
+    *error = (struct dc_error){"identity", 0};
     if(!dc_view(s) || !record)
         return false;
     h = &s->history;
+    error->kind = "limit";
     if(h->count >= DC_MAX_RECORDS)
         return false;
     len = dc_entry(line, h->count+1, record);
-    if(!len || s->bytes > (off_t)(DC_MAX_BYTES - len))
+    if(!len)
+    {
+        error->kind = "encoding";
         return false;
+    }
+    if(s->bytes > (off_t)(DC_MAX_BYTES - len))
+        return false;
+    error->kind = "duplicate";
     for(i = 0; i < h->count; i++)
         if(!strcmp(h->records[i].digest, record->digest))
             return false;
     copy = *record;
+    error->kind = "allocation";
     records = realloc(h->records, (h->count+1)*sizeof(*records));
     if(!records)
         return false;
@@ -197,16 +224,35 @@ dc_append(struct dc_store *s, const struct dc_record *record)
     bytes = s->bytes;
     fd = cache_open(s->dir, s->name, O_WRONLY | O_APPEND);
     ok = checked_file(s->dir, s->name, fd, &a) && !fstat(s->active, &b) &&
-        same_object(&a, &b) && matches(s, fd, bytes) &&
-        emit(fd, line, len, &bytes) && !fsync(fd);
-    if(fd >= 0 && close(fd))
+        same_object(&a, &b) && matches(s, fd, bytes);
+    error->kind = fd < 0 ? "open" : "identity";
+    if(ok)
+    {
+        error->kind = "write";
+        ok = emit(fd, line, len, &bytes);
+    }
+    if(ok)
+    {
+        error->kind = "fsync";
+        ok = !fsync(fd);
+    }
+    if(fd >= 0 && close(fd) && ok)
+    {
+        error->kind = "close";
         ok = false;
-    if(!ok || !matches(s, s->active, bytes))
+    }
+    if(ok)
+    {
+        error->kind = "identity";
+        ok = matches(s, s->active, bytes);
+    }
+    if(!ok)
     {
         s->blocked = true;
         return false;
     }
     s->bytes = bytes;
+    error->kind = NULL;
     records[h->count++] = copy;
     return true;
 }

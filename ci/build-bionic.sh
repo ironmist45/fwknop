@@ -212,6 +212,7 @@ replay-lifecycle|B5-03.5 replay lifecycle
 dc2|B5-04 DC2 format/policy/GC
 safeguards|B5-05.2 runtime safeguards
 diagnostics|B5-05.3 DC2 diagnostics
+remediation|B5-05.4 F01-F04
 sigchld|B4-BE-001 SIGCHLD
 models-c99|Model suite (c99)
 mutants-c99|Synthetic mutants (c99)
@@ -460,6 +461,7 @@ build_main() {
         printf '\n--- B5-03.5 REPLAY CACHE QUALIFICATION ---\n'
         record safeguards FAIL
         record diagnostics FAIL
+        record remediation FAIL
         record replay-lifecycle FAIL
         timeout -k 10s 180s bash test/check-replay-lifecycle.sh --lifecycle \
             "$unpacked/usr/sbin/fwknopd" "$client_lib" 2>&1 |
@@ -504,6 +506,19 @@ build_main() {
         grep -Fxq '[PASS] T21 DC2 import allocation, read and append failure recovery' "$OUT/dc2.log" ||
             fail "Missing diagnostics evidence (8)"
         record diagnostics PASS
+        grep -Fxq '[PASS] F01 retained iptables counters and deadlines, rejected changed chain' "$OUT/replay-lifecycle.log" ||
+            fail "Missing B5-05.4 regression evidence (1)"
+        grep -Fxq '[PASS] F02 rejected CMD_CYCLE during migration and DC2 activation' "$OUT/dc2.log" ||
+            fail "Missing B5-05.4 regression evidence (2)"
+        grep -Fxq '[PASS] F03 deployment binding, writer lock and export floor' "$OUT/dc2.log" ||
+            fail "Missing B5-05.4 regression evidence (3)"
+        grep -Fxq '[PASS] F04 append failure classes and blocked state' "$OUT/dc2.log" ||
+            fail "Missing B5-05.4 regression evidence (4)"
+        grep -Fxq '[PASS] F04 missing and busy diagnostic snapshots' "$OUT/dc2.log" ||
+            fail "Missing B5-05.4 regression evidence (5)"
+        grep -Fxq '[PASS] F04 redacted admission and append state transitions' "$OUT/dc2.log" ||
+            fail "Missing B5-05.4 runtime state transitions"
+        record remediation PASS
 
         record sigchld FAIL
 

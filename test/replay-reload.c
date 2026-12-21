@@ -10,11 +10,28 @@
 #include "replay_cache.h"
 #include <assert.h>
 
+/* No real firewall calls. Exercise the production cold/HUP dispatch. */
+static unsigned starts;
+int __wrap_fw_initialize(const fko_srv_options_t *opts)
+{
+    assert(opts->enable_fw && opts->fw_config);
+    starts++;
+    return 1;
+}
+
+int __wrap_usleep(useconds_t delay)
+{
+    assert(delay == 1000000);
+    return 0;
+}
+
 int
 main(int argc, char **argv)
 {
     fko_srv_options_t opts = {0};
     struct replay_store *owner = NULL;
+    struct backend_reload backend = {0};
+    struct fw_config *original = NULL;
     int n, owner_fd = -1, probe[2], result[2], status, sig;
     sigset_t signals;
     pid_t child, parent = getpid();
@@ -59,6 +76,24 @@ main(int argc, char **argv)
             assert(!sigwait(&signals, &sig) && sig == SIGHUP);
         config_init(&opts, 3, args);
         opts.foreground = 1;
+        assert(prepare_backend(&opts, &backend));
+        opts.enable_fw = 1;
+        assert(start_backend(&opts, &backend) && starts == 1);
+        if(!n)
+        {
+            original = opts.fw_config;
+            original->chain[IPT_INPUT_ACCESS].active_rules = 2;
+            original->chain[IPT_INPUT_ACCESS].next_expire = 12345;
+        }
+        else
+        {
+            opts.enable_fw = 0;
+            assert(!start_backend(&opts, &backend) && starts == 1);
+            opts.enable_fw = 1;
+            assert(opts.fw_config == original);
+            assert(original->chain[IPT_INPUT_ACCESS].active_rules == 2);
+            assert(original->chain[IPT_INPUT_ACCESS].next_expire == 12345);
+        }
         free(opts.config[CONF_FWKNOP_PID_FILE]);
         opts.config[CONF_FWKNOP_PID_FILE] = strdup("owner.pid");
         assert(opts.config[CONF_FWKNOP_PID_FILE]);
@@ -81,8 +116,21 @@ main(int argc, char **argv)
             assert(!fclose(fp));
         }
         assert(opts.digest_cache == owner);
+        if(n < 100)
+        {
+            sig_handler(SIGHUP);
+            assert(handle_signals(&opts) == 0 && !got_sighup && !got_signal);
+        }
+        save_backend(&opts, &backend);
         free_configs(&opts);
     }
+    config_init(&opts, 3, args);
+    free(opts.config[CONF_IPT_INPUT_ACCESS]);
+    opts.config[CONF_IPT_INPUT_ACCESS] = strdup("changed");
+    assert(opts.config[CONF_IPT_INPUT_ACCESS] && !prepare_backend(&opts, &backend));
+    assert(!opts.fw_config && original->chain[IPT_INPUT_ACCESS].active_rules == 2);
+    free_configs(&opts);
+    puts("[PASS] F01 retained iptables counters and deadlines, rejected changed chain");
     assert(waitpid(child, &status, 0) == child && status == 0);
     assert(!close(owner_fd) && !close(probe[1]) && !close(result[0]));
     free_replay_list(&opts);

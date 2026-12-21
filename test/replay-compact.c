@@ -238,7 +238,8 @@ import_append_faults(void)
     assert(s);
     allocations = 0;
     alloc_fail = 1;
-    assert(!dc_append(s, &extra));
+    assert(!dc_append_checked(s, &extra, &error));
+    assert(!strcmp(error.kind, "allocation") && dc_size(s) >= 0);
     alloc_fail = 0;
     same_file(&before);
     check(s, 7, 0);
@@ -255,7 +256,10 @@ import_append_faults(void)
         s = dc_open(path);
         assert(s);
         fault = errors[i];
-        assert(!dc_append(s, &extra));
+        assert(!dc_append_checked(s, &extra, &error));
+        assert(!strcmp(error.kind, errors[i] == FILE_SYNC ? "fsync" :
+                    errors[i] == CLOSE ? "close" : "write"));
+        assert(dc_size(s) < 0);
         fault = NORMAL;
         assert(!dc_view(s) && !dc_append(s, &extra));
         dc_close(s);
@@ -263,6 +267,7 @@ import_append_faults(void)
         check(s, 7, errors[i] == FILE_SYNC || errors[i] == CLOSE);
         dc_close(s);
     }
+    puts("[PASS] F04 append failure classes and blocked state");
     puts("[PASS] T21 DC2 import allocation, read and append failure recovery");
 }
 

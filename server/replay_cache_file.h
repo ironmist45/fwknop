@@ -25,6 +25,7 @@ bool dc_export_legacy(const char *, struct dc_store *);
 bool dc_export_new(const char *, const struct dc_history *);
 bool dc_read_snapshot(int, int64_t, struct dc_history *);
 /* Storage only. Caller validates packet time, stamp binding and floor. */
+bool dc_append_checked(struct dc_store *, const struct dc_record *, struct dc_error *);
 bool dc_append(struct dc_store *, const struct dc_record *);
 
 #endif

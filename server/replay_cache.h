@@ -63,7 +63,7 @@ int add_replay(fko_srv_options_t *opts, char *digest);
 #if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
 int replay_profile_ok(const fko_srv_options_t *);
 int replay_guard(const fko_srv_options_t *, const char *, int);
-int replay_export_v1(const fko_srv_options_t *);
+int replay_export_v1(const fko_srv_options_t *, const char *);
 int replay_settings_ok(const fko_srv_options_t *);
 int replay_register(fko_srv_options_t *, char *, time_t);
 int replay_time_ok(const fko_srv_options_t *, time_t);

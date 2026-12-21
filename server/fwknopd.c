@@ -98,11 +98,88 @@ initialize_firewall_or_exit(fko_srv_options_t *opts)
     }
 }
 
+#if FIREWALL_IPTABLES
+/* fw_config_init clears the static chain counters, retry state and deadlines.
+ * Transfer ownership of the old settings across free_configs, then compare
+ * before attaching the live backend. Never run cold-start cleanup on HUP. */
+static const int backend_keys[] = {
+    CONF_FIREWALL_EXE, CONF_ENABLE_DESTINATION_RULE, CONF_ENABLE_RULE_PREPEND,
+    CONF_ENABLE_NAT_DNS, CONF_ENABLE_IPT_FORWARDING, CONF_ENABLE_IPT_LOCAL_NAT,
+    CONF_ENABLE_IPT_SNAT, CONF_SNAT_TRANSLATE_IP, CONF_ENABLE_IPT_OUTPUT,
+    CONF_FLUSH_IPT_AT_INIT, CONF_FLUSH_IPT_AT_EXIT, CONF_IPT_INPUT_ACCESS,
+    CONF_IPT_OUTPUT_ACCESS, CONF_IPT_FORWARD_ACCESS, CONF_IPT_DNAT_ACCESS,
+    CONF_IPT_SNAT_ACCESS, CONF_IPT_MASQUERADE_ACCESS, CONF_ENABLE_IPT_COMMENT_CHECK,
+#if USE_LIBNETFILTER_QUEUE
+    CONF_ENABLE_NFQ_CAPTURE, CONF_NFQ_INTERFACE, CONF_NFQ_PORT, CONF_NFQ_TABLE,
+    CONF_NFQ_CHAIN, CONF_NFQ_QUEUE_NUMBER,
+#endif
+};
+
+struct backend_reload {
+    struct fw_config *live;
+    char *value[sizeof(backend_keys)/sizeof(backend_keys[0])];
+    unsigned char enabled, disable_check;
+};
+
+static void
+save_backend(fko_srv_options_t *opts, struct backend_reload *old)
+{
+    size_t i;
+    old->live = opts->fw_config;
+    old->enabled = opts->enable_fw;
+    old->disable_check = opts->ipt_disable_check_support;
+    for(i = 0; i < sizeof(backend_keys)/sizeof(backend_keys[0]); i++)
+    {
+        old->value[i] = opts->config[backend_keys[i]];
+        opts->config[backend_keys[i]] = NULL;
+    }
+}
+
+static int
+restore_backend(fko_srv_options_t *opts, struct backend_reload *old)
+{
+    size_t i;
+    int ok = old->live && old->disable_check == opts->ipt_disable_check_support;
+    for(i = 0; i < sizeof(backend_keys)/sizeof(backend_keys[0]); i++)
+    {
+        const char *a = old->value[i], *b = opts->config[backend_keys[i]];
+        if((!a != !b) || (a && b && strcmp(a, b)))
+            ok = 0;
+        free(old->value[i]);
+        old->value[i] = NULL;
+    }
+    if(ok)
+        opts->fw_config = old->live;
+    return ok;
+}
+
+static int
+prepare_backend(fko_srv_options_t *opts, struct backend_reload *old)
+{
+    return old->live ? restore_backend(opts, old) : fw_config_init(opts) == 1;
+}
+
+static int
+start_backend(fko_srv_options_t *opts, const struct backend_reload *old)
+{
+    if(!old->live)
+        initialize_firewall_or_exit(opts);
+    else if(old->enabled != opts->enable_fw || opts->fw_config != old->live)
+        return 0;
+    else
+        log_msg(LOG_INFO, "Retained iptables backend on reload");
+    return 1;
+}
+#endif
+
 int
 main(int argc, char **argv)
 {
     fko_srv_options_t   opts = {0};
     int depth = 0;
+#if FIREWALL_IPTABLES
+    struct backend_reload backend = {0};
+#endif
     int pid_owner = -1; /* Process lifetime, independent of config_init(). */
 
     while(1)
@@ -133,7 +210,7 @@ main(int argc, char **argv)
                     strcmp(opts.config[CONF_ENABLE_DIGEST_PERSISTENCE], "Y") ||
                     parse_access_file(&opts, opts.config[CONF_ACCESS_FILE], &depth) ||
                     !valid_access_stanzas(opts.acc_stanzas) ||
-                    (opts.export_v1 ? !replay_export_v1(&opts) : replay_cache_init(&opts) < 0))
+                    (opts.export_v1 ? !replay_export_v1(&opts, DEF_CONF_DIR "/dc2.required") : replay_cache_init(&opts) < 0))
             {
                 log_msg(LOG_ERR, "DC2 conversion failed, inspect destination before retry");
                 clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
@@ -226,8 +303,17 @@ main(int argc, char **argv)
          * via fw_rules_dump() in --fw-list mode before changing around any rules
          * of an existing fwknopd process.
         */
+#if FIREWALL_IPTABLES
+        if(!prepare_backend(&opts, &backend))
+        {
+            if(backend.live)
+                log_msg(LOG_ERR, "Incompatible iptables reload, controlled restart required");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+#else
         if(fw_config_init(&opts) != 1)
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+#endif
 
         if(opts.fw_list == 1 || opts.fw_list_all == 1)
         {
@@ -345,10 +431,15 @@ main(int argc, char **argv)
         }
 #endif
 
-        /* Prepare the firewall - i.e. flush any old rules and (for iptables)
-         * create fwknop chains.
-        */
+#if FIREWALL_IPTABLES
+        if(!start_backend(&opts, &backend))
+        {
+            log_msg(LOG_ERR, "Firewall mode changed on reload, controlled restart required");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+#else
         initialize_firewall_or_exit(&opts);
+#endif
 
 #if USE_LIBNETFILTER_QUEUE
         /* If we are to acquire SPA data via a libnetfilter_queue, start it up here.
@@ -413,6 +504,10 @@ main(int argc, char **argv)
         */
         if(handle_signals(&opts) == 1)
             break;
+#if FIREWALL_IPTABLES
+        save_backend(&opts, &backend);
+#endif
+        free_configs(&opts);
     }
 
     log_msg(LOG_INFO, "Shutting Down fwknopd.");
@@ -742,7 +837,6 @@ static int handle_signals(fko_srv_options_t *opts)
         if(got_sighup)
         {
             log_msg(LOG_WARNING, "Got SIGHUP. Re-reading configs.");
-            free_configs(opts);
             if(opts->tcp_server_pid > 0)
                 kill(opts->tcp_server_pid, SIGTERM);
             usleep(1000000);

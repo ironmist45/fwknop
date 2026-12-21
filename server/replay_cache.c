@@ -504,7 +504,8 @@ profile_tag(const fko_srv_options_t *opts, char tag[65])
     size_t i;
     static const char domain[] = "fwknop/DC2/CBC/HMAC-SHA256/1";
     if(!a || a->next || !a->use_rijndael || a->use_gpg || a->gpg_allow_no_pw ||
-            a->enable_cmd_exec || a->encryption_mode != FKO_ENC_MODE_CBC ||
+            a->enable_cmd_exec || a->cmd_cycle_open || a->cmd_cycle_close ||
+            a->encryption_mode != FKO_ENC_MODE_CBC ||
             a->hmac_type != FKO_HMAC_SHA256 || !a->key || !a->hmac_key ||
             a->key_len <= 0 || a->hmac_key_len <= 0)
         return false;
@@ -604,22 +605,39 @@ done:
     return !close(dir) && ok;
 }
 
+static int
+export_allowed(const fko_srv_options_t *opts, const char *marker)
+{
+    struct stat st;
+    if(lstat(marker, &st) < 0)
+        return errno == ENOENT;
+    return replay_guard(opts, marker, 0);
+}
+
 int
-replay_export_v1(const fko_srv_options_t *opts)
+replay_export_v1(const fko_srv_options_t *opts, const char *marker)
 {
     struct dc_policy p;
     struct dc_store *store;
     const struct dc_history *h;
     char tag[65];
     int ok;
-    if(!opts->export_v1 || opts->migrate_digest || opts->digest_cache ||
+    if(!marker || !opts->export_v1 || opts->migrate_digest || opts->digest_cache ||
             !settings(opts, &p) || !p.file_v2 || !profile_tag(opts, tag))
         return 0;
+    /* Offline snapshots are allowed before first deployment. A present
+     * marker is mandatory evidence, even for an otherwise valid snapshot. */
+    if(!export_allowed(opts, marker))
+    {
+        log_msg(LOG_ERR, "DC2 stage=export error=deployment line=0");
+        return 0;
+    }
     store = dc_open(opts->config[CONF_DIGEST_FILE]);
     if(!store)
         return 0;
     h = dc_view(store);
     ok = h && h->floor == DC_NONE && !strcmp(tag, h->profile) &&
+        export_allowed(opts, marker) &&
         dc_export_legacy(opts->export_v1, store);
     dc_close(store);
     return ok;
@@ -692,6 +710,15 @@ dc_failure(const char *stage, const struct dc_error *error)
             error->kind ? error->kind : "unknown", error->line);
 }
 
+static double
+elapsed_since(const struct timespec *start, int timed)
+{
+    struct timespec end;
+    if(!timed || clock_gettime(CLOCK_MONOTONIC, &end) || end.tv_sec < start->tv_sec)
+        return -1.0;
+    return difftime(end.tv_sec, start->tv_sec) + (end.tv_nsec-start->tv_nsec)/1e9;
+}
+
 static int
 activate(fko_srv_options_t *opts, struct dc_policy p)
 {
@@ -701,13 +728,18 @@ activate(fko_srv_options_t *opts, struct dc_policy p)
     struct dc_observation o;
     char tag[65];
     struct dc_error error = {"allocation", 0};
+    struct timespec start;
+    int timed = !clock_gettime(CLOCK_MONOTONIC, &start);
     if(!path || !profile_tag(opts, tag) || (s && (!s->dc || strcmp(path, s->path))))
         return -1;
     if(!s)
     {
         s = calloc(1, sizeof(*s));
         if(!s)
+        {
+            dc_failure("activate", &error);
             return -1;
+        }
         s->dir = s->lock = -1;
         if(!(s->path = strdup(path)) || !(s->dc = dc_open_checked(path, &error)))
             goto fail;
@@ -724,6 +756,8 @@ activate(fko_srv_options_t *opts, struct dc_policy p)
     s->policy = p;
     opts->digest_cache = s;
     report_generation(s, h);
+    log_msg(LOG_DEBUG, "DC2 stage=activate result=ready elapsed_s=%.6f",
+            elapsed_since(&start, timed));
     return (int)h->count;
 fail:
     dc_failure("activate", &error);
@@ -812,6 +846,18 @@ replay_maintenance(fko_srv_options_t *opts)
             s->published, s->removed, s->skipped);
 }
 
+static const struct dc_history *
+admission_view(struct replay_store *s)
+{
+    const struct dc_history *h = dc_view(s->dc);
+    if(!h && !s->blocked)
+    {
+        s->blocked = 1;
+        log_msg(LOG_ERR, "DC2 stage=admission error=identity line=0 state=blocked");
+    }
+    return h;
+}
+
 int
 replay_time_ok(const fko_srv_options_t *opts, time_t stamp)
 {
@@ -820,7 +866,7 @@ replay_time_ok(const fko_srv_options_t *opts, time_t stamp)
     struct dc_observation o;
     if(!s || !s->dc)
         return 1;
-    h = dc_view(s->dc);
+    h = admission_view(s);
     return !s->blocked && h && dc_sample(&s->clock, &o, false) &&
         dc_admit_time(&s->policy, h->floor, o.wall, stamp, true);
 }
@@ -832,9 +878,13 @@ replay_register(fko_srv_options_t *opts, char *digest, time_t stamp)
     const struct dc_history *h;
     struct dc_observation o;
     struct dc_record r = {0};
+    struct timespec start;
+    struct dc_error error;
+    int timed;
+    size_t previous;
     if(!s || !s->dc)
         return add_replay(opts, digest);
-    h = dc_view(s->dc);
+    h = admission_view(s);
     if(!h || s->blocked || opts->test || !valid_digest(digest) ||
             !dc_sample(&s->clock, &o, false) || stamp <= h->floor ||
             !dc_bind_stamp(&r, stamp, stamp, s->policy.stable_profile))
@@ -846,7 +896,18 @@ replay_register(fko_srv_options_t *opts, char *digest, time_t stamp)
     r.sport = opts->spa_pkt.packet_src_port;
     r.dport = opts->spa_pkt.packet_dst_port;
     r.proto = opts->spa_pkt.packet_proto;
-    return dc_append(s->dc, &r) ? SPA_MSG_SUCCESS : SPA_MSG_DIGEST_CACHE_ERROR;
+    timed = !clock_gettime(CLOCK_MONOTONIC, &start);
+    previous = h->count;
+    if(!dc_append_checked(s->dc, &r, &error))
+    {
+        s->blocked = dc_size(s->dc) < 0;
+        log_msg(LOG_ERR, "DC2 stage=append error=%s line=0 state=%s elapsed_s=%.6f",
+                error.kind, s->blocked ? "blocked" : "unchanged", elapsed_since(&start, timed));
+        return SPA_MSG_DIGEST_CACHE_ERROR;
+    }
+    log_msg(LOG_DEBUG, "DC2 stage=append result=committed records=%zu bytes=%" PRId64
+            " elapsed_s=%.6f", previous+1, dc_size(s->dc), elapsed_since(&start, timed));
+    return SPA_MSG_SUCCESS;
 }
 
 static int
@@ -861,10 +922,17 @@ replay_file_cache_init(fko_srv_options_t *opts)
     FILE *fp;
 
     struct dc_policy policy;
+    const char *failure = "path";
     if(!settings(opts, &policy) || (s && (s->dc != NULL) != policy.file_v2) ||
             (opts->migrate_digest && (policy.file_v2 || diagnostic || s ||
              opts->rotate_digest_cache)))
         return -1;
+    if(opts->migrate_digest)
+    {
+        char tag[65];
+        if(!profile_tag(opts, tag))
+            return -1;
+    }
     if(policy.file_v2 && !diagnostic)
         return activate(opts, policy);
     if(s)
@@ -882,19 +950,30 @@ replay_file_cache_init(fko_srv_options_t *opts)
         return ok ? s->count : -1;
     }
     if(!path || (diagnostic && opts->rotate_digest_cache))
+    {
+        if(policy.file_v2)
+            log_msg(LOG_ERR, "DC2 stage=validate error=options line=0");
         return -1;
+    }
     s = calloc(1, sizeof(*s));
     if(!s)
+    {
+        if(policy.file_v2)
+            log_msg(LOG_ERR, "DC2 stage=validate error=allocation line=0");
         return -1;
+    }
     s->lock = -1;
     s->dir = cache_dir(path, s->name);
     s->path = strdup(path);
+    if(!s->path)
+        failure = "allocation";
     if(s->dir < 0 || !s->path || strlen(s->name) > NAME_MAX-5)
         goto done;
     strcpy(s->lockname, s->name);
     strcat(s->lockname, ".lock");
     if(opts->migrate_digest && fstatat(s->dir, s->name, &st, AT_SYMLINK_NOFOLLOW))
         goto done;
+    failure = "lock";
     s->lock = cache_open(s->dir, s->lockname, O_RDONLY);
     if(s->lock < 0 && errno == ENOENT && !diagnostic)
     {
@@ -908,8 +987,13 @@ replay_file_cache_init(fko_srv_options_t *opts)
             goto done;
     }
     else if(!checked_file(s->dir, s->lockname, s->lock, &st) ||
-            st.st_size || flock(s->lock, (diagnostic ? LOCK_SH : LOCK_EX) | LOCK_NB))
+            st.st_size)
         goto done;
+    else if(flock(s->lock, (diagnostic ? LOCK_SH : LOCK_EX) | LOCK_NB))
+    {
+        failure = errno == EWOULDBLOCK ? "busy" : "lock";
+        goto done;
+    }
 
 again:
     fd = cache_open(s->dir, s->name, (diagnostic ? O_RDONLY : O_RDWR));
@@ -928,8 +1012,16 @@ again:
         opts->digest_cache = s;
         return 0;
     }
-    if(fd < 0 || flock(fd, (diagnostic ? LOCK_SH : LOCK_EX) | LOCK_NB) ||
-            !checked_file(s->dir, s->name, fd, &s->file))
+    failure = "open";
+    if(fd < 0)
+        goto done;
+    if(flock(fd, (diagnostic ? LOCK_SH : LOCK_EX) | LOCK_NB))
+    {
+        failure = errno == EWOULDBLOCK ? "busy" : "lock";
+        goto done;
+    }
+    failure = "identity";
+    if(!checked_file(s->dir, s->name, fd, &s->file))
         goto done;
     /* When no sidecar existed, keep the data lock and check again.
      * The first DC2 writer must also lock this inode before publication. */
@@ -957,7 +1049,10 @@ again:
                 result = (int)h.count;
         }
         if(result < 0)
+        {
             dc_failure("validate", &error);
+            failure = NULL;
+        }
         dc_release(&h);
         goto done;
     }
@@ -996,7 +1091,12 @@ again:
     }
 done:
     if(fd >= 0 && close(fd))
+    {
+        failure = "close";
         result = -1;
+    }
+    if(policy.file_v2 && result < 0 && failure)
+        log_msg(LOG_ERR, "DC2 stage=validate error=%s line=0", failure);
     release_store(s);
     return result;
 }
@@ -1071,7 +1171,7 @@ is_replay_file_cache(fko_srv_options_t *opts, char *digest)
         return SPA_MSG_DIGEST_CACHE_ERROR;
     if(s->dc)
     {
-        const struct dc_history *h = dc_view(s->dc);
+        const struct dc_history *h = admission_view(s);
         size_t i;
         if(!h)
             return SPA_MSG_DIGEST_CACHE_ERROR;

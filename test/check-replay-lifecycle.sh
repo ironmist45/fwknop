@@ -69,7 +69,8 @@ if [[ $suite != dc2 ]]; then
             server/replay_cache.c common/fko_util.c common/strlcpy.c common/strlcat.c \
             "${dc_sources[@]}" lib/.libs/libfko.a "${wrap[@]}" -o "$work/lifecycle"
         "$work/lifecycle" "$work/fixtures"
-        gcc "${flags[@]}" test/replay-reload.c "${dc_sources[@]}" \
+        gcc "${flags[@]}" test/replay-reload.c server/sig_handler.c "${dc_sources[@]}" \
+            "-Wl,--wrap=fw_initialize,--wrap=usleep" \
             server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
             "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
             "${libs[@]}" -o "$work/reload"
@@ -104,6 +105,7 @@ if [[ $suite != dc2 ]]; then
         expect_failure
         printf '%s\n' '[PASS] daemon CLI, exit codes, redaction and no diagnostic writes'
         ./reload "$work/cache" >reload.log 2>&1 || { tail -30 reload.log; exit 1; }
+        grep -Fx '[PASS] F01 retained iptables counters and deadlines, rejected changed chain' reload.log
         grep -Fx '[PASS] PID lock retained across 100 signal-driven config resets' reload.log
         grep -Fx '[PASS] 100 config reloads with attempted path and policy changes' reload.log
         if [[ -n $libdir ]]; then
@@ -170,6 +172,16 @@ if [[ $suite != lifecycle ]]; then
         cmp rejected converted
         [[ ! -e converted.lock && ! -e converted-old ]]
     }
+    mv converted missing
+    expect_failure
+    grep -F 'DC2 stage=validate error=open line=0' diagnosis >/dev/null
+    [[ ! -e converted && ! -e converted.lock ]]
+    mv missing converted
+    (
+        flock -xn 9
+        check_bad busy 0
+    ) 9<converted
+    printf '%s\n' '[PASS] F04 missing and busy diagnostic snapshots'
     cp bad-address converted
     check_bad record 2
     cp snapshot converted

@@ -298,6 +298,8 @@ jobs:
             test "$(cat SOURCE_SHA256)" = "$SOURCE_SHA256"
             test "$(cat safeguards.status)" = PASS
             test "$(cat diagnostics.status)" = PASS
+            test "$(cat remediation.status)" = PASS
+            grep -Ex 'B5-05[.]4 F01-F04 +PASS' test-summary.txt
             grep -Ex 'B5-05[.]2 runtime safeguards +PASS' test-summary.txt
             grep -Ex 'B5-05[.]3 DC2 diagnostics +PASS' test-summary.txt
             test "$(cat replay-lifecycle.status)" = PASS
