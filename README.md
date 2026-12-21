@@ -1,97 +1,94 @@
-# fwknop 2.6.11 for Ubuntu 18.04 LTS (Bionic)
+# fwknop 2.6.11 · Bionic5 RC2
 
 [English](#english) · [Русский](#русский) · [Upstream documentation](#introduction)
 
 ## English
 
-**[Bionic4 · 19 December 2026][release]** — `2.6.11-0+local.bionic4` for Ubuntu 18.04 amd64.
+**Release Candidate 2 for Ubuntu 18.04 LTS (amd64)**
+Branch `feature/bionic5-digest-cache` · Debian version `2.6.11-0+local.bionic5~rc2`
 
-This fork maintains a Bionic backport of fwknop. Single Packet Authorization (SPA)
-lets the server grant temporary firewall access after it authenticates a packet.
+This branch develops the file-based replay cache in fwknop, a Single Packet
+Authorization (SPA) client and server. The server remembers accepted packets
+so that a repeated packet cannot grant access again.
 
-[Download packages][release] · [SHA256SUMS][sums] · [Build 37][build] · [Source at 4c24e32b3a47][source]
+**For production, use [Bionic4][stable].** Bionic5 RC2 is undergoing runtime
+qualification. Use the [Build 51 artifact][artifact] from [commit 0540b88f3b46][source]
+for isolated tests. Later builds on this branch can carry the same Debian version.
 
-For a server, download `fwknop-server` and `libfko3` together. The release also
-includes `fwknop-client`, `libfko3-dev` and `libfko-doc`. Earlier builds used the
-same version string. To verify all five packages, place them beside the released
-`SHA256SUMS` and run `sha256sum -c SHA256SUMS`.
+### What changes in Bionic5
 
-**Service migration.** Bionic4 ships a native systemd unit and retires the SysV
-script and defaults file. Back up `/etc/init.d/fwknop-server` and
-`/etc/default/fwknop-server` before upgrading. Review any
-`.dpkg-bak` copies before purging the package. Migrate any required `DAEMON_ARGS`
-to a drop-in. `START_DAEMON` has no effect. A local unit in `/etc/systemd/system`
-takes precedence. The administrator controls service startup and boot enablement.
-See the [migration guide](docs/bionic/DEPLOYMENT.md#service-lifecycle).
+- The existing v1 cache remains the default. An upgrade leaves it in place.
+  Switching to DC2 requires explicit offline migration and activation.
+- DC2 separates the SPA timestamp from the time a record was written.
+  Imported v1 records lack an SPA timestamp and remain pinned.
+- Automatic cleanup is opt-in. It requires a compatible access profile and
+  stable, synchronized time. Compaction atomically replaces the cache and
+  preserves a timestamp floor to reject older packets across restarts.
+- A complete v1 export is possible only before the floor advances. An export
+  does not deactivate DC2. Keep the cache, its lock and the deployment marker
+  together. See the [DC2 notes][dc2] and [daemon manual][manual].
 
-**What changed.** The iptables backend identifies expired rules by their full
-specification and rechecks uncertain deletion results. The client handles NAT
-request formatting, HTTP proxy destinations and short TCP writes. The daemon
-logs its build number and source commit at startup.
+### Qualification status
 
-**Test coverage.** [Docker tests][runtime] passed for the two server packages
-from version `2.6.9-2` to Build 37 and back. They covered configuration retention,
-replay rejection across versions and TCP access.
+[Build 51][run] passed package checks on Ubuntu 18.04. The offline T22 test
+upgraded `fwknop-server` and `libfko3` from Bionic4 Build 37, preserved the
+test configuration and local systemd unit, and ran a Bionic4 program against
+the RC2 library. After rollback, Bionic4 read both pre-cleanup records.
+A separate test confirmed that DC2 refused an incomplete export after cleanup.
 
-**Production acceptance.** On 19 December 2026, one Ubuntu 18.04.6 server
-passed a direct upgrade from Bionic3 to Build 37 under systemd 237 with its
-existing local unit. An Arch Linux client renewed access automatically.
-The daemon removed the first rule on schedule and kept the renewed rule.
-See the [acceptance record](TESTING.md#production-acceptance).
-
-[Test results and limits](TESTING.md#english) · [Build guide](docs/bionic/BUILD.md) ·
-[Workflow](.github/workflows/build-bionic.yml) · [VM lab](lab/README.md) ·
-[Rule expiry report](lab/M07-expiry-report.md) · [Debian changelog](debian/changelog)
+**Pending** — live service startup, SPA traffic, replay rejection across
+restarts and cleanup under the guest clock. The [Bionic4 acceptance record][b4]
+applies to the stable release only.
 
 ## Русский
 
-**[Bionic4 · 19 декабря 2026 года][release]** — `2.6.11-0+local.bionic4` для Ubuntu 18.04 amd64.
+**Release Candidate 2 для Ubuntu 18.04 LTS (amd64)**
+Ветка `feature/bionic5-digest-cache` · Версия пакетов `2.6.11-0+local.bionic5~rc2`
 
-В этом форке поддерживается версия fwknop для Ubuntu Bionic. Механизм Single Packet
-Authorization (SPA) позволяет серверу временно открыть доступ через межсетевой
-экран после проверки подлинности одного пакета.
+В этой ветке мы дорабатываем файловый кеш защиты от повторной отправки
+SPA-пакетов в fwknop. Сервер сохраняет контрольные суммы принятых пакетов,
+чтобы повторная отправка того же пакета не давала доступ ещё раз.
 
-[Скачать пакеты][release] · [SHA256SUMS][sums] · [Build 37][build] · [Исходный код 4c24e32b3a47][source]
+**Для рабочих серверов используйте [Bionic4][stable].** Эксплуатационные
+испытания Bionic5 RC2 продолжаются. Для изолированной проверки используйте
+[артефакт Build 51][artifact] из [коммита 0540b88f3b46][source]. У последующих
+сборок в этой ветке может быть та же версия Debian-пакетов.
 
-Для сервера скачайте `fwknop-server` и `libfko3` из одного выпуска. В релиз также
-входят `fwknop-client`, `libfko3-dev` и `libfko-doc`. У нескольких сборок совпадает
-номер версии. Для проверки всех пяти пакетов поместите рядом с ними файл
-`SHA256SUMS` из релиза и выполните `sha256sum -c SHA256SUMS`.
+### Что изменилось в Bionic5
 
-**Переход на systemd.** Bionic4 поставляется с юнитом systemd. Перед обновлением
-сохраните копии `/etc/init.d/fwknop-server` и `/etc/default/fwknop-server`.
-При обновлении пакет удаляет эти файлы. До полной очистки пакета проверьте
-копии изменённых файлов с суффиксом `.dpkg-bak`. Перенесите нужные параметры `DAEMON_ARGS`
-в drop-in. Параметр `START_DAEMON` больше не действует. Локальный юнит
-в `/etc/systemd/system` имеет приоритет. Запуском службы и автозагрузкой
-управляет администратор. См. [порядок перехода](docs/bionic/DEPLOYMENT.md#service-lifecycle).
+- По умолчанию используется формат v1. При обновлении существующий кеш
+  сохраняется. Для перехода на DC2 нужно отдельно выполнить миграцию
+  при остановленном демоне и включить новый формат.
+- DC2 хранит временную метку SPA отдельно от времени записи в кеш.
+  У записей из v1 нет временной метки SPA, поэтому они остаются в кеше.
+- Автоматическую очистку нужно включить отдельно. Для неё требуются
+  совместимый профиль доступа и стабильное синхронизированное время.
+  При уплотнении демон атомарно заменяет файл и сохраняет нижнюю границу
+  допустимых временных меток. Она действует и после перезапуска.
+- Полный экспорт в v1 возможен лишь до первого повышения этой границы.
+  Сам экспорт не отключает DC2. Сохраняйте вместе кеш, файл блокировки
+  и маркер активации. См. [описание DC2][dc2] и [руководство демона][manual].
 
-**Что изменилось.** Демон находит просроченные правила iptables по полной
-спецификации и повторяет проверку, если результат удаления неясен. В клиенте
-исправлены форматирование NAT-запросов, обработка адресов HTTP-прокси
-и неполной записи в TCP-соединение. При запуске демон записывает в журнал
-номер сборки и идентификатор коммита.
+### Результаты испытаний
 
-**Испытания.** В [Docker][runtime] успешно проверены обновление двух серверных
-пакетов с версии `2.6.9-2` до Build 37 и обратный переход. Проверили сохранение
-конфигурации, защиту от повторной отправки SPA-пакетов при смене версий и доступ
-по TCP.
+[Build 51][run] прошёл проверку пакетов на Ubuntu 18.04. В испытании T22
+без запуска служб проверили обновление `fwknop-server` и `libfko3` с Bionic4
+Build 37, сохранность тестовой конфигурации и локального юнита systemd.
+Программа, собранная с Bionic4, отработала с библиотекой RC2. После отката
+Bionic4 прочитал обе записи из экспорта, сделанного до очистки. В отдельном
+сценарии после очистки DC2 отклонил неполный экспорт.
 
-**Эксплуатационная приёмка.** 19 декабря 2026 года на одном сервере с
-Ubuntu 18.04.6 успешно проверили прямое обновление с Bionic3 до Build 37.
-Сохранили локальный юнит systemd 237. Клиент Arch Linux автоматически
-продлил доступ. Демон вовремя удалил первое правило и сохранил второе.
-См. [результаты приёмки](TESTING.md#эксплуатационная-приёмка).
+**Предстоит проверить** запуск служб, приём SPA-пакетов, защиту от повторной
+отправки после перезапуска и очистку с системными часами гостевой ОС.
+[Результаты приёмки Bionic4][b4] относятся только к стабильному выпуску.
 
-[Результаты и ограничения](TESTING.md#русский) · [Сборка](docs/bionic/BUILD.md) ·
-[Сценарий CI](.github/workflows/build-bionic.yml) · [Испытания в VM](lab/README.md) ·
-[Отчёт об удалении правил](lab/M07-expiry-report.md) · [История пакетов](debian/changelog)
-
-[release]: https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4
-[sums]: https://github.com/ironmist45/fwknop/releases/download/2.6.11-0%2Blocal.bionic4/SHA256SUMS
-[build]: https://github.com/ironmist45/fwknop/actions/runs/49393009068
-[runtime]: https://github.com/ironmist45/fwknop/actions/runs/50205543050
-[source]: https://github.com/ironmist45/fwknop/commit/4c24e32b3a470e8cf25713fa4232ccd9609c16f5
+[stable]: https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4
+[run]: https://github.com/ironmist45/fwknop/actions/runs/50740081366
+[artifact]: https://github.com/ironmist45/fwknop/actions/runs/50740081366/artifacts/17412416917
+[source]: https://github.com/ironmist45/fwknop/commit/0540b88f3b467eae762324be40ce2fc3763ed13c
+[dc2]: docs/bionic/DC2.md
+[manual]: server/fwknopd.8.in
+[b4]: TESTING.md#production-acceptance
 
 ---
 
