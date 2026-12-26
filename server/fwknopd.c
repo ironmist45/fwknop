@@ -989,7 +989,7 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
                 return 0;
             }
 
-            log_msg(LOG_ERR,
+            log_msg(LOG_INFO,
                 "Successfully created %s directory: %s", fp_desc, tmp_path
             );
         }
