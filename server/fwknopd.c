@@ -184,7 +184,7 @@ main(int argc, char **argv)
 
     while(1)
     {
-        /* Handle command line
+        /* Initialize configuration and process command-line options.
         */
         config_init(&opts, argc, argv);
 
@@ -251,7 +251,7 @@ main(int argc, char **argv)
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
         }
 
-        /* Process any options that do their thing and exit.
+        /* Handle command options that terminate without starting capture.
         */
 
         /* Kill the currently running fwknopd process?
@@ -282,8 +282,7 @@ main(int argc, char **argv)
         set_locale(&opts);
 #endif
 
-        /* Make sure we have a valid run dir and path leading to digest file
-         * in case it configured to be somewhere other than the run dir.
+        /* Check the configured runtime directory, except in AFL fuzzing mode.
         */
         if(!opts.afl_fuzzing
                 && ! check_dir_path((const char *)opts.config[CONF_FWKNOP_RUN_DIR], "Run", 0))
@@ -297,11 +296,9 @@ main(int argc, char **argv)
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
         }
 
-        /* Initialize the firewall rules handler based on the fwknopd.conf
-         * file, but (for iptables firewalls) don't flush any rules or create
-         * any chains yet. This allows us to dump the current firewall rules
-         * via fw_rules_dump() in --fw-list mode before changing around any rules
-         * of an existing fwknopd process.
+        /* Prepare the firewall configuration before listing or flushing rules.
+         * For iptables, retain the existing backend on a compatible reload
+         * rather than reinitializing its runtime state.
         */
 #if FIREWALL_IPTABLES
         if(!prepare_backend(&opts, &backend))
@@ -367,8 +364,7 @@ main(int argc, char **argv)
 #endif
 #endif
 
-        /* Show config (including access.conf vars) and exit dump config was
-         * wanted.
+        /* Dump the configuration and access stanzas, then exit.
         */
         if(opts.dump_config == 1)
         {
@@ -377,7 +373,7 @@ main(int argc, char **argv)
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_SUCCESS);
         }
 
-        /* Now is the right time to bail if we're just parsing the configs
+        /* Exit after configuration parsing when requested.
         */
         if(opts.exit_after_parse_config)
         {
@@ -385,8 +381,8 @@ main(int argc, char **argv)
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_SUCCESS);
         }
 
-        /* Acquire pid, become a daemon or run in the foreground, write pid
-         * to pid file.
+        /* Acquire the PID file lock on initial startup or retain the existing
+         * lock across configuration reloads, except in AFL fuzzing mode.
         */
         pid_owner = retain_pid(&opts, pid_owner);
 
@@ -396,9 +392,9 @@ main(int argc, char **argv)
             dump_access_list(&opts);
         }
 
-        /* Initialize the digest cache for replay attack detection (either
-         * with dbm support or with the default simple cache file strategy)
-         * if so configured.
+        /* Initialize replay protection using the configured digest cache.
+         * For file-backed caches, check the required DC2 deployment before
+         * initialization and confirm it afterwards outside test mode.
         */
 #if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
         if(!opts.test && !replay_guard(&opts, DEF_CONF_DIR "/dc2.required", false))
@@ -417,7 +413,7 @@ main(int argc, char **argv)
 #endif
 
 #if AFL_FUZZING
-        /* SPA data from STDIN. */
+        /* Decode AFL input from the configured packet file or standard input. */
         if(opts.afl_fuzzing)
         {
             if(opts.config[CONF_AFL_PKT_FILE] != 0x0)
@@ -467,13 +463,7 @@ main(int argc, char **argv)
             }
         }
 
-        /* If the TCP server option was set, fire it up here. Note that in
-         * this mode, fwknopd still acquires SPA packets via libpcap. If you
-         * want to use UDP only without the libpcap dependency, then fwknop
-         * needs to be compiled with --enable-udp-server. Note that the UDP
-         * server can be run even when fwknopd links against libpcap as well,
-         * but there is no reason to link against it if SPA packets are
-         * always going to be acquired via a UDP socket.
+        /* Start the optional TCP server before the conditional libpcap capture block.
         */
         if(strncasecmp(opts.config[CONF_ENABLE_TCP_SERVER], "Y", 1) == 0)
         {
@@ -485,7 +475,7 @@ main(int argc, char **argv)
         }
 
 #if USE_LIBPCAP
-        /* Intiate pcap capture mode...
+        /* Start packet capture through libpcap.
         */
         if(!opts.enable_udp_server
             && strncasecmp(opts.config[CONF_ENABLE_UDP_SERVER], "N", 1) == 0)
@@ -499,8 +489,9 @@ main(int argc, char **argv)
         }
 #endif
 
-        /* Deal with any signals that we've received and break out
-         * of the loop for any terminating signals
+        /* Exit the main loop when capture termination requires shutdown.
+         * Otherwise, preserve the iptables backend where applicable and
+         * release configuration data before reloading.
         */
         if(handle_signals(&opts) == 1)
             break;
@@ -521,10 +512,8 @@ main(int argc, char **argv)
 
         kill(opts.tcp_server_pid, SIGTERM);
 
-        /* --DSS XXX: This seems to be necessary if the tcp server
-         *            was restarted by this program. We need to
-         *            investigate and fix this. For now, this works
-         *            (it is kludgy, but does no harm afaik).
+        /* Send SIGKILL immediately after SIGTERM; neither signal result
+         * is checked here.
         */
         kill(opts.tcp_server_pid, SIGKILL);
     }
@@ -866,7 +855,7 @@ static int handle_signals(fko_srv_options_t *opts)
             "Packet count limit (%d) reached. Exiting...",
             opts->packet_ctr_limit);
     }
-    else    /* got_signal was not set (should be if we are here) */
+    else    /* Capture ended without a signal or a reached packet limit. */
     {
         log_msg(LOG_WARNING,
             "Capture ended without signal. Exiting...");
@@ -906,8 +895,7 @@ static int stop_fwknopd(fko_srv_options_t * const opts)
                 sleep(1);
             }
 
-            /* if we make it here at all, then we were unsuccessful with the
-             * above attempt to kill the process with SIGTERM
+            /* Escalate to SIGKILL after the shutdown polling loop completes.
             */
             res    = kill(old_pid, SIGKILL);
             is_err = kill(old_pid, 0);
@@ -942,7 +930,8 @@ static int stop_fwknopd(fko_srv_options_t * const opts)
     return EXIT_FAILURE;
 }
 
-/* Ensure the specified directory exists. If not, create it or die.
+/* Check an absolute directory path or the directory portion of a file path.
+ * Attempt to create missing directories. Return 1 on success or 0 on failure.
 */
 static int
 check_dir_path(const char * const filepath, const char * const fp_desc, const unsigned char use_basename)
@@ -952,10 +941,7 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
     char            tmp_path[MAX_PATH_LEN];
     const char      *ndx;
 
-    /*
-     * FIXME:  We shouldn't use a hard-coded dir-separator here.
-    */
-    /* But first make sure we are using an absolute path.
+    /* Reject paths that do not begin with PATH_SEP.
     */
     if(*filepath != PATH_SEP)
     {
@@ -965,21 +951,21 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
         return 0;
     }
 
-    /* If this is a file path that we want to use only the basename, strip
-     * the trailing filename here.
+    /* When use_basename is set, copy the path prefix before the final
+     * directory separator instead of copying the complete path.
     */
     if(use_basename && ((ndx = strrchr(filepath, PATH_SEP)) != NULL))
         strlcpy(tmp_path, filepath, (ndx-filepath)+1);
     else
         strlcpy(tmp_path, filepath, sizeof(tmp_path));
 
-    /* At this point, we should make the path is more than just the
-     * PATH_SEP. If it is not, silently return.
+    /* Accept a copied path shorter than two characters without
+     * performing a filesystem check.
     */
     if(strlen(tmp_path) < 2)
         return 1;
 
-    /* Make sure we have a valid directory.
+    /* Inspect the directory path and attempt creation if stat() reports ENOENT.
     */
     res = stat(tmp_path, &st);
     if(res != 0)
@@ -1017,7 +1003,7 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
     }
     else
     {
-        /* It is a file, but is it a directory?
+        /* Reject existing filesystem objects that are not directories.
         */
         if(! S_ISDIR(st.st_mode))
         {
@@ -1030,6 +1016,10 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
     return 1;
 }
 
+/* Attempt to create missing intermediate directories and the final
+ * directory. Newly created directories are requested with mode S_IRWXU.
+ * Return 0 on success or a nonzero value on failure.
+*/
 static int
 make_dir_path(const char * const run_dir)
 {
@@ -1050,10 +1040,8 @@ make_dir_path(const char * const run_dir)
         {
             *ndx = '\0';
 
-            /* Stat this part of the path to see if it is a valid directory.
-             * If it does not exist, attempt to create it. If it does, and
-             * it is a directory, go on. Otherwise, any other error cause it
-             * to bail.
+            /* Inspect each intermediate path component and attempt to create it
+             * if stat() reports ENOENT.
             */
             if(stat(tmp_path, &st) != 0)
             {
@@ -1101,7 +1089,7 @@ daemonize_process(fko_srv_options_t * const opts)
 {
     pid_t pid, old_pid;
 
-    /* Reset the our umask
+    /* Clear the process file creation mask.
     */
     umask(0);
 
@@ -1121,7 +1109,8 @@ daemonize_process(fko_srv_options_t * const opts)
     */
     setsid();
 
-    /* Create the PID file (or be blocked by an existing one).
+    /* Acquire the PID file lock and write the current PID.
+     * Abort startup if the lock is held or acquisition fails.
     */
     old_pid = write_pid_file(opts);
     if(old_pid > 0)
@@ -1145,7 +1134,7 @@ daemonize_process(fko_srv_options_t * const opts)
         clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
     }
 
-    /* Close un-needed file handles
+    /* Close the standard input, output and error descriptors.
     */
     close(STDIN_FILENO);
     close(STDOUT_FILENO);
@@ -1189,9 +1178,9 @@ write_pid_file(fko_srv_options_t *opts)
         return -1;
     }
 
-    /* Attempt to lock the PID file. If we get an EWOULDBLOCK
-     * error, another instance already has the lock. So we grab
-     * the pid from the existing lock file, complain and bail.
+    /* Attempt to acquire a nonblocking PID file lock.
+     * If errno is EAGAIN after close(), try to read and return the existing PID.
+     * Return -1 on other failures or if no PID can be obtained.
     */
     lck_res = lockf(op_fd, F_TLOCK, 0);
     if(lck_res == -1)
@@ -1216,7 +1205,8 @@ write_pid_file(fko_srv_options_t *opts)
         return -1;
     }
 
-    /* Write our PID to the file
+    /* Truncate the locked PID file, write and synchronize the current PID,
+     * then retain the open descriptor to preserve the lock.
     */
     my_pid = getpid();
     snprintf(buf, PID_BUFLEN, "%i\n", my_pid);
@@ -1241,6 +1231,10 @@ write_pid_file(fko_srv_options_t *opts)
     return 0;
 }
 
+/* Read and parse the PID stored in the configured PID file.
+ * Return 0 if no valid PID can be obtained.
+ * This function does not independently verify process liveness.
+*/
 static pid_t
 get_running_pid(const fko_srv_options_t *opts)
 {
