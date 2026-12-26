@@ -10,7 +10,7 @@ native=0
 case $version in
     2.6.11-0+local.bionic3) baseline=$ci_dir/bionic3/package-policy.txt ;;
     2.6.11-0+local.bionic4) baseline=$ci_dir/bionic4/package-policy.txt; native=1 ;;
-    2.6.11-0+local.bionic5~rc2) baseline=$ci_dir/bionic5/package-policy.txt; native=1 ;;
+    2.6.11-0+local.bionic5~rc2|2.6.11-0+local.bionic5) baseline=$ci_dir/bionic5/package-policy.txt; native=1 ;;
     *) echo "No package policy for $version" >&2; exit 1 ;;
 esac
 mkdir -p "$report"

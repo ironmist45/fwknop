@@ -14,9 +14,10 @@ cd /input/t22
 sha256sum -c --strict bionic4.sha256
 sha256sum -c --strict candidate.sha256
 old=2.6.11-0+local.bionic4
-new=2.6.11-0+local.bionic5~rc2
+new=2.6.11-0+local.bionic5
 dpkg --compare-versions "$old" lt "$new"
-dpkg --compare-versions "$new" lt 2.6.11-0+local.bionic5
+dpkg --compare-versions 2.6.11-0+local.bionic5~rc2 lt "$new"
+dpkg --compare-versions "$new" eq 2.6.11-0+local.bionic5
 lib=/usr/lib/x86_64-linux-gnu/libfko.so.3.0.0
 daemon=/usr/sbin/fwknopd
 unit=/etc/systemd/system/fwknop-server.service
@@ -103,7 +104,7 @@ check_preserved
 "$daemon" --exit-parse-digest-cache >parse.log 2>&1
 grep -F 'Digest cache parsed, exiting.' parse.log
 check_preserved
-echo '[PASS] Bionic4 to RC2 preserved v1, configuration and local unit'
+echo '[PASS] Bionic4 to Bionic5 preserved v1, configuration and local unit'
 abi "$new"
 diff -u "exports-$old" "exports-$new"
 cmp "control-$old/symbols" "control-$new/symbols"
@@ -126,4 +127,4 @@ check_preserved
 check_legacy 2
 ./probe
 echo '[PASS] Bionic4 reloaded both exported records after package rollback'
-echo 'PASS B5-05.5 RC2 package transition'
+echo 'PASS T22 Bionic5 package transition'

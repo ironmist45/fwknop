@@ -1,8 +1,34 @@
-# Bionic 4 · Functional tests / Функциональные испытания
+# Bionic5 / Bionic4 · Functional tests / Функциональные испытания
 
 [English](#english) · [Русский](#русский) · [Data / Данные](#evidence) · [README](README.md)
 
 ## English
+
+### Bionic5 product code freeze · 21 December 2026
+
+B5-05.12 closed the review of C01–C14 and T01–T24 for the qualified
+[Build 51](docs/bionic/PROVENANCE.md) profile. Results apply to RC2 on
+amd64. The final Debian files require a separate build and verification.
+
+- Build and Docker tests covered 38,688 retention cases, ABI compatibility,
+  v1 rollback before pruning, DC2 activation and replay rejection.
+- The offline Ubuntu 18.04.6 VM (kernel 4.15.0-263, systemd 237) retained
+  both imported entries. The first idle collection advanced the floor
+  after 301.55 s with 241 s retention. Restart and cold boot preserved it.
+- Two grants 1,200 s apart overlapped for 600 s. When the cache became
+  unavailable, new grants stopped and existing rules still expired.
+  Recovery used a controlled restart. A killed daemon can leave a live rule
+  behind until startup cleanup runs.
+- T13 simulated loss of unflushed virtual disk writes. The daemon refused
+  a damaged tail. In T22, detecting an older valid snapshot required an external
+  checkpoint. This test does not certify physical storage hardware.
+- The Arch capture trial received 9,600 of 9,600 packets. Synthetic
+  compaction p99 was 13.727 ms at 118 records and 489.464 ms at 100,000.
+  These measurements do not predict latency on a busy server.
+
+Autopkgtest was not run. Production acceptance below covers Bionic4 only.
+
+### Bionic4 archive
 
 **[Bionic4 release][release] · 19 December 2026.** [Build 37][build] at
 [`4c24e32b3a47`][source] supplied all five published packages. Their SHA-256
@@ -162,6 +188,34 @@ of the earlier VM client and library were not independently verified.
 Multi-user tests remain deferred. See the [lab guide](lab/README.md).
 
 ## Русский
+
+### Bionic5 · фиксация продуктового кода 21 декабря 2026 года
+
+На этапе B5-05.12 завершили сверку C01–C14 и T01–T24 для проверенного
+профиля [Build 51](docs/bionic/PROVENANCE.md) на amd64. Результаты относятся
+к RC2. Финальные Debian-пакеты предстоит собрать и проверить отдельно.
+
+- При сборке и в Docker проверили 38 688 вариантов хранения записей,
+  совместимость ABI, откат до очистки, активацию DC2 и отказ при повторе SPA.
+- В изолированной VM Ubuntu 18.04.6 (ядро 4.15.0-263, systemd 237) сохранились
+  обе записи v1. При сроке хранения 241 с первая фоновая очистка через
+  301,55 с повысила нижнюю границу меток. Она сохранилась после перезапуска
+  демона и холодного старта VM.
+- При продлении через 1 200 с оба правила действовали одновременно 600 с.
+  При потере кеша демон перестал выдавать доступ и продолжал удалять
+  истёкшие правила. Работу восстановили контролируемым перезапуском.
+  При аварийном завершении демона правило может остаться до очистки при старте.
+- В T13 смоделировали потерю несброшенных записей виртуального диска.
+  Демон отклонил оборванную запись. В T22 для обнаружения старого
+  корректного снимка понадобилась внешняя контрольная точка. Физический
+  накопитель на устойчивость к отключению питания не испытывали.
+- На Arch захвачено 9 600 из 9 600 пакетов. В синтетическом тесте p99
+  уплотнения составил 13,727 мс при 118 записях и 489,464 мс при 100 000.
+  На нагруженном сервере задержки могут отличаться.
+
+Autopkgtest не запускали. Эксплуатационная приёмка ниже относится к Bionic4.
+
+### Архив Bionic4
 
 **[Релиз Bionic4][release] · 19 декабря 2026 года.** Все пять пакетов выпуска
 получены из [Build 37][build], коммит [`4c24e32b3a47`][source]. Перед публикацией

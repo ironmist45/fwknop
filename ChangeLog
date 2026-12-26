@@ -1,6 +1,13 @@
 fwknop for Ubuntu 18.04 LTS (backport/bionic)
 =============================================
 
+Bionic5 - 2.6.11-0+local.bionic5 (2026-12-21)
+
+    - Freeze the Build 51 product code. Add bound DC2 history, timed
+      compaction and offline migration. Preserve the v1 upgrade path.
+    - Зафиксирован код Build 51. Добавлены привязка DC2 к профилю,
+      уплотнение по времени и миграция с сохранением исходного v1.
+
 After Bionic4 - repository maintenance
     - Removed historical clients, legacy Perl sources, archived AFL results
       and old OpenBSD ports. Updated the source distribution metadata.

@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - backport/bionic
-      - audit/bionic4-warning-remediation
-      - feature/bionic5-digest-cache
   workflow_dispatch:
 
 permissions:
@@ -25,9 +23,7 @@ jobs:
     name: Bionic amd64 binary packages
     if: >-
       github.repository == 'ironmist45/fwknop' &&
-      (github.ref == 'refs/heads/backport/bionic' ||
-       github.ref == 'refs/heads/audit/bionic4-warning-remediation' ||
-       github.ref == 'refs/heads/feature/bionic5-digest-cache')
+      github.ref == 'refs/heads/backport/bionic'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -83,6 +79,19 @@ jobs:
           git merge-base --is-ancestor \
             0a2a1ae03deedcd3f700bc9398d6006f4c69c6d3 \
             HEAD
+
+          # B5-06. Require the qualified source and reject any unreviewed path.
+          frozen=0540b88f3b467eae762324be40ce2fc3763ed13c
+          git merge-base --is-ancestor "$frozen" HEAD
+          git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
+            ':(exclude)README.md' ':(exclude)TESTING.md' ':(exclude)NEWS' \
+            ':(exclude)ChangeLog' ':(exclude)INSTALL' ':(exclude)docs/bionic/BUILD.md' \
+            ':(exclude)docs/bionic/DC2.md' ':(exclude)docs/bionic/PROVENANCE.md' \
+            ':(exclude)docs/bionic/DEPLOYMENT.md' ':(exclude)docs/bionic/ROLLBACK.md' \
+            ':(exclude)debian/changelog' ':(exclude)ci/build-bionic.sh' \
+            ':(exclude)ci/check-bionic-packages.sh' ':(exclude)ci/bionic5/transition.sh' \
+            ':(exclude).github/workflows/build-bionic.yml'
+          printf '%s\n' "$GITHUB_REF" "$GITHUB_SHA" "$frozen" > "$ARTIFACT_ROOT/runner/bionic5-source.txt"
 
           test -x debian/rules
           test -x ci/build-bionic.sh
@@ -311,8 +320,8 @@ jobs:
             test "$(cat BUILD_EXIT_CODE)" = 0
             test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA"
             test "$(cat SOURCE_SHA256)" = "$SOURCE_SHA256"
-            test "$(cat rc2.status)" = PASS
-            grep -Ex 'B5-05[.]5 RC2 cache CLI +PASS' test-summary.txt
+            test "$(cat cache-cli.status)" = PASS
+            grep -Ex 'Bionic5 cache CLI +PASS' test-summary.txt
             test "$(cat safeguards.status)" = PASS
             test "$(cat diagnostics.status)" = PASS
             test "$(cat remediation.status)" = PASS
@@ -331,7 +340,7 @@ jobs:
             printf '\n[PASS] Package artifacts verified.\n'
           fi
 
-      - name: Qualify RC2 against published Bionic4 packages
+      - name: Qualify Bionic5 against published Bionic4 packages
         timeout-minutes: 6
         env:
           GH_TOKEN: ${{ github.token }}
@@ -340,7 +349,7 @@ jobs:
           inputs=$(mktemp -d "$RUNNER_TEMP/fwknop-t22.XXXXXXXX")
           evidence="$ARTIFACT_ROOT/runner"
           old=2.6.11-0+local.bionic4
-          candidate=2.6.11-0+local.bionic5~rc2
+          candidate=2.6.11-0+local.bionic5
           cp ci/bionic5/{bionic4.sha256,transition.sh,abi-probe.c} \
               test/check-replay-package.sh test/cache-v2/bound.dc2 "$inputs/"
           gh release download "$old" --repo "$GITHUB_REPOSITORY" --dir "$inputs" \
@@ -364,7 +373,7 @@ jobs:
               --mount "type=bind,source=$inputs,target=/input/t22,readonly" \
               --entrypoint /bin/bash "$IMAGE_NAME" /input/t22/transition.sh 2>&1 |
               tee "$evidence/transition.log"
-          grep -Fx 'PASS B5-05.5 RC2 package transition' "$evidence/transition.log"
+          grep -Fx 'PASS T22 Bionic5 package transition' "$evidence/transition.log"
           printf 'PASS\n' > "$evidence/transition.status"
 
       - name: Compare with previous successful build
@@ -433,9 +442,8 @@ jobs:
             printf '\nWorkflow before summary: %s\n' "$RESULT"
             if [[ -s "$report" ]]; then
               if [[ "$RESULT" == success ]]; then
-                cat "$report"
                 test "$(cat "$ARTIFACT_ROOT/runner/transition.status")" = PASS
-                printf 'B5-05.5 RC2 transition       PASS\n'
+                sed '/^=== CI CHECKS:/i T22 Bionic5 transition       PASS' "$report"
               else
                 sed '/^=== RELEASE READINESS:/d; /^=== CI CHECKS:/d' "$report"
                 echo '=== CI CHECKS: NOT READY ==='

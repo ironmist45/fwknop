@@ -1,4 +1,36 @@
-# DC2 file cache — B5-05.3
+# Bionic5 · DC2 file cache / Файловый кеш DC2
+
+## Retention / Хранение записей
+
+**English.** Start with [deployment](DEPLOYMENT.md) and read the
+[recovery limits](ROLLBACK.md) before enabling cleanup. Let A be the
+maximum SPA age in seconds. Retention R must be at least 2A + 1 and the
+cleanup interval cannot exceed R. With A = 120, the minimum R is 241 s.
+The defaults are 86,400 s and 3,600 s respectively.
+
+Cleanup keeps every imported L entry. A native N entry must be at least
+R seconds old and its SPA stamp more than A seconds in the past. The floor
+advances to cover removed stamps. Stamps at or below it stay blocked after
+restart, even if cleanup is disabled. Monitor both limits (500,000 records
+and 64 MiB). A failed append prevents a new grant.
+
+**Русский.** До включения очистки изучите [порядок перехода](DEPLOYMENT.md)
+и [ограничения отката](ROLLBACK.md). При максимальном возрасте SPA в A секунд
+срок хранения R должен быть не меньше 2A + 1. Интервал очистки не может
+превышать R. При A = 120 минимальный срок хранения составляет 241 с.
+По умолчанию срок хранения равен 86 400 с, интервал очистки — 3 600 с.
+
+Все записи L из v1 сохраняются. Для удаления записи N должно пройти хотя бы
+R секунд с момента записи и строго больше A секунд с момента, указанного
+в SPA. Нижняя граница учитывает метки удалённых записей. Демон отклоняет
+метки на границе и ниже неё даже после перезапуска или отключения очистки.
+Следите за обоими ограничениями — 500 000 записей и 64 МиБ. При ошибке
+добавления записи демон не выдаёт новый доступ.
+
+Очистка требует 300 секунд стабильных часов. При maxerror выше 2,5 с она
+откладывается. Ошибка состояния часов блокирует выдачу доступа. Контрольные
+суммы строк не выявляют подмену целым старым снимком или потерю нескольких
+полных записей в конце файла. Идентификатор профиля конфиденциален.
 
 ## C10 canonical format
 

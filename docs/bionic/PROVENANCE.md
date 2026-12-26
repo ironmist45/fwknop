@@ -1,5 +1,26 @@
 # Source provenance
 
+## Bionic5 · Product code freeze · 2026-12-21
+
+| RC2 reference / Эталон RC2 | Value / Значение |
+|---|---|
+| Debian | `2.6.11-0+local.bionic5~rc2` |
+| [Build 51](https://github.com/ironmist45/fwknop/actions/runs/50740081366) | Run 50740081366 · attempt 1 · artifact 17412416917 |
+| Commit | `0540b88f3b467eae762324be40ce2fc3763ed13c` |
+| Git tree | `9d794f30df87ae4a4c11ff6e4e785a9e7799208f` |
+| source.tar SHA-256 | `9b18e9aba0beda3f8bf57d1725832356a191b99222865269f27b83d660039e67` |
+| ZIP SHA-256 | `59309508fd8e57946cb68ab6c4a280f3cfaa17fe6e5562af0d839f453ec13aa6` |
+
+**English.** These identifiers cover RC2 only. For Bionic5 record the
+`backport/bionic` commit, run and attempt, archive digest, source hash
+and all five package hashes separately. Verify the package manifests,
+.changes and .buildinfo before publication. Build identifiers change.
+
+**Русский.** Таблица относится только к RC2. Для Bionic5 отдельно зафиксируйте
+коммит `backport/bionic`, запуск и попытку CI, хеши архива, исходников и пяти
+пакетов. До публикации сверьте манифесты, .changes и .buildinfo. Номер
+сборки и идентификатор коммита в бинарных файлах изменятся.
+
 ## Bionic4
 
 [Published on 19 December 2026](https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4) · [SHA256SUMS](https://github.com/ironmist45/fwknop/releases/download/2.6.11-0%2Blocal.bionic4/SHA256SUMS)

@@ -1,6 +1,16 @@
 fwknop for Ubuntu 18.04 LTS (Bionic) - amd64
 ============================================
 
+Bionic5 - 2.6.11-0+local.bionic5 (2026-12-21)
+
+Upgrade fwknop-server and libfko3 together. Keep v1 until you review
+docs/bionic/DEPLOYMENT.md and docs/bionic/ROLLBACK.md. Do not use the
+historical Bionic4 instructions below to roll back an active DC2 store.
+
+Обновляйте fwknop-server и libfko3 вместе. До перехода с v1 изучите
+docs/bionic/DEPLOYMENT.md и docs/bionic/ROLLBACK.md. Инструкции Bionic4
+ниже неприменимы для отката с активного DC2.
+
 Bionic4 packages / Пакеты Bionic4
 ---------------------------------
 https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4

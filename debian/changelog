@@ -1,3 +1,12 @@
+fwknop (2.6.11-0+local.bionic5) bionic; urgency=medium
+
+  * Promote the qualified RC2 product code without changing the daemon,
+    client, library, default cache format or systemd unit.
+  * Document offline DC2 activation, retention and rollback limits.
+  * Verify final package versions, ABI and the Bionic4 transition in CI.
+
+ -- Local Backport Maintainers <274739068+ironmist45@users.noreply.github.com>  Mon, 21 Dec 2026 17:30:00 +0000
+
 fwknop (2.6.11-0+local.bionic5~rc2) bionic; urgency=medium
 
   * Bionic5 release candidate 2. Keep v1 as the default file cache and

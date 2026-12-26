@@ -1,5 +1,35 @@
 # Rollback policy
 
+## Bionic5 · Recovery / Восстановление
+
+**English.** Stop the writer, prevent restarts and keep new access closed.
+With DC2 active, never fall back to the original v1 file. Before the floor
+advances (`F=NONE`), use `fwknopd --export-digest-cache-v1 PATH` with the
+active profile and a fresh absolute path in a private directory. Verify
+every record with the target reader. Any new write invalidates the export.
+Export leaves the deployment marker intact and does not switch formats.
+
+After pruning, direct downgrade is prohibited. Restore the latest verified
+complete DC2 history with its matching profile, marker and configuration.
+Check freshness against a trusted external checkpoint. If completeness
+cannot be established, keep access closed and plan a coordinated change
+of keys. Never delete the marker to force startup.
+
+**Русский.** Остановите демон, исключите перезапуск и закройте выдачу
+нового доступа. После активации DC2 нельзя возвращать исходный v1.
+Пока `F=NONE`, выполните `fwknopd --export-digest-cache-v1 PATH` с текущим
+профилем в новый файл по абсолютному пути в закрытом каталоге. Проверьте
+все записи целевой версией. Любая новая запись делает экспорт устаревшим.
+Экспорт сохраняет маркер активации и не переключает формат.
+
+После удаления записей прямой откат запрещён. Восстановите последнюю
+проверенную полную историю DC2 вместе с профилем, маркером и настройками.
+Сверьте актуальность с доверенной внешней контрольной точкой. Если полноту
+истории подтвердить нельзя, оставьте доступ закрытым и согласуйте смену
+ключей. Не удаляйте маркер ради запуска.
+
+## Bionic4 archive / Архив Bionic4
+
 ## Status
 
 [Build 37 in Docker](../../TESTING.md#english) passed a controlled rollback to

@@ -1,5 +1,23 @@
 # Building fwknop for Ubuntu 18.04 LTS
 
+## Bionic5 · Final CI / Финальная сборка
+
+**English.** The final workflow runs on `backport/bionic` in this fork.
+It checks ancestry and the diff against Build 51, builds five packages
+at `2.6.11-0+local.bionic5` and repeats T22 against published Build 37.
+Check `packages/cache-cli.status`, `runner/transition.status` and
+`runner/transition.log`. A successful job still requires independent
+[artifact verification](PROVENANCE.md). CI does not publish releases.
+
+**Русский.** Финальная сборка запускается в `backport/bionic` этого форка.
+CI проверяет происхождение и отличия от Build 51, собирает пять пакетов
+версии `2.6.11-0+local.bionic5` и повторяет T22 с опубликованной Build 37.
+Сверьте `packages/cache-cli.status`, `runner/transition.status` и
+`runner/transition.log`. После успешной сборки нужна независимая
+[проверка артефактов](PROVENANCE.md). CI не публикует релизы.
+
+## Bionic4 archive / Архив Bionic4
+
 ## Status
 
 The fork published [`2.6.11-0+local.bionic4`](https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4) on 19 December 2026.

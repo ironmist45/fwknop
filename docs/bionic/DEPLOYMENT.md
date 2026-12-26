@@ -1,5 +1,52 @@
 # Deployment policy
 
+## Bionic5 · Offline migration / Переход при остановленном демоне
+
+**English**
+
+1. Keep the firewall gate closed to new unauthorised traffic. Stop the
+   writer and prevent restarts. Save both old packages, unit overrides,
+   keys, configuration, history and lock files privately. Upgrade the
+   matching server and library together. Verify v1 first.
+2. For optional DC2, use live Linux pcap, one CBC/HMAC-SHA256 stanza,
+   persistent digests and packet aging. Exclude command execution,
+   command cycles, GPG, offline capture, UDP server and NFQUEUE modes.
+3. Stop the writer again and refresh the backup. With v1 still selected,
+   use `fwknopd --migrate-digest-cache /var/lib/fwknop/digest.cache.dc2`
+   only for a fresh destination in a protected persistent directory.
+   Keep the writer stopped. Verify the imported count. Select that path
+   in `DIGEST_FILE`, set `DIGEST_CACHE_FORMAT v2` and leave
+   `ENABLE_DIGEST_EXPIRATION N`. Check the selected history offline with
+   `fwknopd --exit-parse-digest-cache`. Startup checks the key binding.
+4. Verify the selected systemd unit, SPA, replay rejection and expiry.
+   Protect `/etc/fwknop/dc2.required` with the active cache and keys.
+   Confirm [recovery](ROLLBACK.md) and clock stability before opting into
+   [cleanup](DC2.md). Never send private history or bindings to CI.
+
+**Русский**
+
+1. Сохраните блокировку новых неавторизованных подключений. Остановите
+   демон и исключите автозапуск. В закрытом каталоге сохраните оба прежних
+   пакета, локальные настройки systemd, ключи, конфигурацию, кеш и файлы
+   блокировки. Обновите сервер и библиотеку вместе. Сначала проверьте v1.
+2. Для DC2 нужен захват через Linux pcap в реальном времени, одна секция
+   CBC/HMAC-SHA256, постоянный кеш и проверка возраста SPA. Исключите
+   выполнение команд, CMD_CYCLE, GPG, чтение pcap из файла, режимы
+   UDP-сервера и NFQUEUE.
+3. Снова остановите демон и обновите резервную копию. При активной настройке
+   v1 выполните `fwknopd --migrate-digest-cache /var/lib/fwknop/digest.cache.dc2`.
+   Путь должен быть новым, а каталог — постоянным и защищённым. До запуска
+   сверьте число записей, укажите новый путь в `DIGEST_FILE`, задайте
+   `DIGEST_CACHE_FORMAT v2` и оставьте `ENABLE_DIGEST_EXPIRATION N`.
+   Проверьте структуру командой `fwknopd --exit-parse-digest-cache`.
+   Привязку к ключам демон проверит при запуске.
+4. Проверьте выбор юнита systemd, выдачу доступа, отказ при повторе SPA
+   и удаление правила. Защищайте `/etc/fwknop/dc2.required` вместе с кешем
+   и ключами. До включения [очистки](DC2.md) проверьте синхронизацию часов
+   и [план восстановления](ROLLBACK.md). Не передавайте кеш и привязку в CI.
+
+## Bionic4 archive / Архив Bionic4
+
 ## Status
 
 Bionic4 Build 37 was published on 19 December 2026. The [Docker run](../../TESTING.md#english)

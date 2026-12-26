@@ -1,19 +1,18 @@
-# fwknop 2.6.11 · Bionic5 RC2
+# fwknop 2.6.11 · Bionic5
 
 [English](#english) · [Русский](#русский) · [Upstream documentation](#introduction)
 
 ## English
 
-**Release Candidate 2 for Ubuntu 18.04 LTS (amd64)**
-Branch `feature/bionic5-digest-cache` · Debian version `2.6.11-0+local.bionic5~rc2`
+**Ubuntu 18.04 LTS · amd64 · `backport/bionic` · `2.6.11-0+local.bionic5`**
 
-This branch develops the file-based replay cache in fwknop, a Single Packet
-Authorization (SPA) client and server. The server remembers accepted packets
-so that a repeated packet cannot grant access again.
+This fork packages fwknop for Bionic. A valid Single Packet Authorization
+(SPA) request can temporarily open a firewall port. The server records
+accepted packets to prevent reuse.
 
-**For production, use [Bionic4][stable].** Bionic5 RC2 is undergoing runtime
-qualification. Use the [Build 51 artifact][artifact] from [commit 0540b88f3b46][source]
-for isolated tests. Later builds on this branch can carry the same Debian version.
+**Product code frozen on 21 December 2026.** Bionic5 awaits the final
+branch build and package verification. The published version remains
+[Bionic4, Build 37][stable].
 
 ### What changes in Bionic5
 
@@ -30,29 +29,26 @@ for isolated tests. Later builds on this branch can carry the same Debian versio
 
 ### Qualification status
 
-[Build 51][run] passed package checks on Ubuntu 18.04. The offline T22 test
-upgraded `fwknop-server` and `libfko3` from Bionic4 Build 37, preserved the
-test configuration and local systemd unit, and ran a Bionic4 program against
-the RC2 library. After rollback, Bionic4 read both pre-cleanup records.
-A separate test confirmed that DC2 refused an incomplete export after cleanup.
+[Build 51][run] (Release Candidate 2, [0540b88f3b46][source]) passed
+the Bionic4 upgrade and pre-cleanup rollback tests. The offline Bionic VM
+also exercised systemd 237, SPA renewal, timed cleanup and recovery.
+The [qualification record](TESTING.md) distinguishes these results from
+final package checks and production acceptance.
 
-**Pending** — live service startup, SPA traffic, replay rejection across
-restarts and cleanup under the guest clock. The [Bionic4 acceptance record][b4]
-applies to the stable release only.
+[Build](docs/bionic/BUILD.md) · [Provenance](docs/bionic/PROVENANCE.md) ·
+[Deployment](docs/bionic/DEPLOYMENT.md) · [Rollback](docs/bionic/ROLLBACK.md)
 
 ## Русский
 
-**Release Candidate 2 для Ubuntu 18.04 LTS (amd64)**
-Ветка `feature/bionic5-digest-cache` · Версия пакетов `2.6.11-0+local.bionic5~rc2`
+**Ubuntu 18.04 LTS · amd64 · `backport/bionic` · `2.6.11-0+local.bionic5`**
 
-В этой ветке мы дорабатываем файловый кеш защиты от повторной отправки
-SPA-пакетов в fwknop. Сервер сохраняет контрольные суммы принятых пакетов,
-чтобы повторная отправка того же пакета не давала доступ ещё раз.
+В этом форке мы поддерживаем fwknop для Ubuntu Bionic. По запросу
+Single Packet Authorization (SPA) сервер временно открывает порт и
+запоминает принятый пакет, чтобы его нельзя было использовать повторно.
 
-**Для рабочих серверов используйте [Bionic4][stable].** Эксплуатационные
-испытания Bionic5 RC2 продолжаются. Для изолированной проверки используйте
-[артефакт Build 51][artifact] из [коммита 0540b88f3b46][source]. У последующих
-сборок в этой ветке может быть та же версия Debian-пакетов.
+**Продуктовый код зафиксирован 21 декабря 2026 года.** Впереди финальная
+сборка Bionic5 в основной ветке и проверка пакетов. Последний опубликованный
+релиз — [Bionic4, Build 37][stable].
 
 ### Что изменилось в Bionic5
 
@@ -71,24 +67,20 @@ SPA-пакетов в fwknop. Сервер сохраняет контрольн
 
 ### Результаты испытаний
 
-[Build 51][run] прошёл проверку пакетов на Ubuntu 18.04. В испытании T22
-без запуска служб проверили обновление `fwknop-server` и `libfko3` с Bionic4
-Build 37, сохранность тестовой конфигурации и локального юнита systemd.
-Программа, собранная с Bionic4, отработала с библиотекой RC2. После отката
-Bionic4 прочитал обе записи из экспорта, сделанного до очистки. В отдельном
-сценарии после очистки DC2 отклонил неполный экспорт.
+На [Build 51][run] (Release Candidate 2, [0540b88f3b46][source]) проверили
+обновление с Bionic4 и откат до первой очистки. В изолированной VM с
+systemd 237 проверили продление SPA, очистку по времени и восстановление.
+В [отчёте](TESTING.md) указаны границы испытаний RC2. Финальные пакеты
+и работу на реальном сервере проверяем отдельно.
 
-**Предстоит проверить** запуск служб, приём SPA-пакетов, защиту от повторной
-отправки после перезапуска и очистку с системными часами гостевой ОС.
-[Результаты приёмки Bionic4][b4] относятся только к стабильному выпуску.
+[Сборка](docs/bionic/BUILD.md) · [Происхождение пакетов](docs/bionic/PROVENANCE.md) ·
+[Установка](docs/bionic/DEPLOYMENT.md) · [Откат](docs/bionic/ROLLBACK.md)
 
 [stable]: https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4
 [run]: https://github.com/ironmist45/fwknop/actions/runs/50740081366
-[artifact]: https://github.com/ironmist45/fwknop/actions/runs/50740081366/artifacts/17412416917
 [source]: https://github.com/ironmist45/fwknop/commit/0540b88f3b467eae762324be40ce2fc3763ed13c
 [dc2]: docs/bionic/DC2.md
 [manual]: server/fwknopd.8.in
-[b4]: TESTING.md#production-acceptance
 
 ---
 
