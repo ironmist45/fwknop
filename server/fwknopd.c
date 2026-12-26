@@ -941,6 +941,24 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
     char            tmp_path[MAX_PATH_LEN];
     const char      *ndx;
 
+    /* Validate input pointers before dereferencing or formatting them.
+    */
+    if(filepath == NULL)
+    {
+        log_msg(LOG_ERR,
+            "Internal error: filepath is NULL in check_dir_path()."
+        );
+        return 0;
+    }
+
+    if(fp_desc == NULL)
+    {
+        log_msg(LOG_ERR,
+            "Internal error: fp_desc is NULL in check_dir_path()."
+        );
+        return 0;
+    }
+
     /* Reject paths that do not begin with PATH_SEP.
     */
     if(*filepath != PATH_SEP)
