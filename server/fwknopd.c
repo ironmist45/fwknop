@@ -951,13 +951,38 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
         return 0;
     }
 
-    /* When use_basename is set, copy the path prefix before the final
-     * directory separator instead of copying the complete path.
+    /* Extract the directory prefix or copy the complete path.
+     * Reject paths that cannot fit in the internal buffer.
     */
     if(use_basename && ((ndx = strrchr(filepath, PATH_SEP)) != NULL))
-        strlcpy(tmp_path, filepath, (ndx-filepath)+1);
+    {
+        size_t prefix_len = (size_t)(ndx - filepath);
+
+        if(prefix_len >= sizeof(tmp_path))
+        {
+            log_msg(LOG_ERR,
+                "%s directory path exceeds internal buffer capacity.",
+                fp_desc
+            );
+            return 0;
+        }
+
+        memcpy(tmp_path, filepath, prefix_len);
+        tmp_path[prefix_len] = '\0';
+    }
     else
-        strlcpy(tmp_path, filepath, sizeof(tmp_path));
+    {
+        size_t path_len = strlcpy(tmp_path, filepath, sizeof(tmp_path));
+
+        if(path_len >= sizeof(tmp_path))
+        {
+            log_msg(LOG_ERR,
+                "%s directory path too long: length %zu, buffer size %zu.",
+                fp_desc, path_len, sizeof(tmp_path)
+            );
+            return 0;
+        }
+    }
 
     /* Accept a copied path shorter than two characters without
      * performing a filesystem check.
