@@ -83,7 +83,18 @@ jobs:
           # B5-06. Require the qualified source and reject any unreviewed path.
           frozen=0540b88f3b467eae762324be40ce2fc3763ed13c
           git merge-base --is-ancestor "$frozen" HEAD
+          # B5-COMMENT-01: permit only the reviewed comment revision.
+          test "$(git ls-tree "$frozen" -- server/fwknopd.c | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- server/fwknopd.c | cut -d" " -f1)" = 100644
+          git show "$frozen:server/fwknopd.c" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
+          git show HEAD:server/fwknopd.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              d74708e771f0a8721ce7549e4608845aa26a6071b26364037346c8ae82e720ae)
+          printf "%s\n" "PASS B5-COMMENT-01 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
+            ':(exclude)server/fwknopd.c' \
             ':(exclude)README.md' ':(exclude)TESTING.md' ':(exclude)NEWS' \
             ':(exclude)ChangeLog' ':(exclude)INSTALL' ':(exclude)docs/bionic/BUILD.md' \
             ':(exclude)docs/bionic/DC2.md' ':(exclude)docs/bionic/PROVENANCE.md' \
