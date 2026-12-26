@@ -1232,29 +1232,36 @@ write_pid_file(fko_srv_options_t *opts)
     }
 
     /* Attempt to acquire a nonblocking PID file lock.
-     * If errno is EAGAIN after close(), try to read and return the existing PID.
-     * Return -1 on other failures or if no PID can be obtained.
+     * Preserve the original lock error across descriptor cleanup.
     */
     lck_res = lockf(op_fd, F_TLOCK, 0);
     if(lck_res == -1)
     {
+        const int saved_errno = errno;
+
         close(op_fd);
 
-        if(errno != EAGAIN)
+        /* Distinguish lock contention from other lock errors.
+        */
+        if(saved_errno != EAGAIN && saved_errno != EACCES)
         {
-            perror("Unexpected error from lockf: ");
+            errno = saved_errno;
+            perror("Unexpected error from lockf");
             return -1;
         }
 
-        /* Look for an existing lock holder. If we get a pid return it.
+        /* Attempt to obtain the PID of the existing instance.
         */
         old_pid = get_running_pid(opts);
-        if(old_pid)
+        if(old_pid > 0)
             return old_pid;
 
-        /* Otherwise, consider it an error.
+        /* The PID reader does not guarantee errno on failure.
         */
-        perror("Unable read existing PID file: ");
+        fprintf(stderr,
+            "PID file is locked, but no valid PID could be obtained.\n"
+        );
+
         return -1;
     }
 

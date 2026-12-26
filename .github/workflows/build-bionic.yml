@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              d5abbcac8f9ab6509918c1d0cff7feff1596b80b8dcbbb84e1a50f468aa64a73)
+              e960f1f314fdaf7f96b08cb7a1d5fc0aa3aeb36d361471fbfc666995af2b567a)
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-05 / OBS-07-08 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/fwknopd.c' \
