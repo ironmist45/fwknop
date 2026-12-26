@@ -936,7 +936,7 @@ static int stop_fwknopd(fko_srv_options_t * const opts)
 static int
 check_dir_path(const char * const filepath, const char * const fp_desc, const unsigned char use_basename)
 {
-    struct stat     st;
+    struct stat     st = {0};
     int             res = 0;
     char            tmp_path[MAX_PATH_LEN];
     const char      *ndx;
@@ -1027,13 +1027,13 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
             {
                 log_msg(LOG_ERR,
                     "Unable to create %s directory: %s (error: %i)",
-                    fp_desc, tmp_path, errno
+                    fp_desc, tmp_path, res
                 );
                 return 0;
             }
 
             log_msg(LOG_INFO,
-                "Successfully created %s directory: %s", fp_desc, tmp_path
+                "%s directory is available: %s", fp_desc, tmp_path
             );
         }
         else
@@ -1059,69 +1059,79 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
     return 1;
 }
 
-/* Attempt to create missing intermediate directories and the final
- * directory. Newly created directories are requested with mode S_IRWXU.
- * Return 0 on success or a nonzero value on failure.
+/* Ensure that the specified path refers to a directory.
+ * Create the directory if it does not exist.
+ * Return 0 on success or an errno value on failure.
+*/
+static int
+ensure_dir_component(const char * const path)
+{
+    struct stat     st = {0};
+
+    if(stat(path, &st) == 0)
+        return S_ISDIR(st.st_mode) ? 0 : ENOTDIR;
+
+    if(errno != ENOENT)
+        return errno;
+
+    if(mkdir(path, S_IRWXU) != 0)
+    {
+        const int saved_errno = errno;
+
+        if(saved_errno != EEXIST)
+            return saved_errno;
+    }
+
+    /* Verify the directory after creation or concurrent creation.
+    */
+    if(stat(path, &st) != 0)
+        return errno;
+
+    return S_ISDIR(st.st_mode) ? 0 : ENOTDIR;
+}
+
+/* Ensure that all intermediate directories and the final directory exist.
+ * Newly created directories are requested with mode S_IRWXU.
+ * Return 0 on success or an errno value on failure.
 */
 static int
 make_dir_path(const char * const run_dir)
 {
-    struct stat     st;
-    int             res = 0;
+    int             res;
     char            tmp_path[MAX_PATH_LEN];
     char            *ndx;
 
-    strlcpy(tmp_path, run_dir, sizeof(tmp_path));
+    if(run_dir == NULL || *run_dir != PATH_SEP)
+        return EINVAL;
 
-    /* Strip any trailing dir sep char.
+    if(strlcpy(tmp_path, run_dir, sizeof(tmp_path)) >= sizeof(tmp_path))
+        return ENAMETOOLONG;
+
+    /* Strip the trailing directory separator, except for the root path.
     */
-    chop_char(tmp_path, PATH_SEP);
+    if(tmp_path[1] != '\0')
+        chop_char(tmp_path, PATH_SEP);
 
+    /* Validate or create each intermediate directory.
+    */
     for(ndx = tmp_path+1; *ndx; ndx++)
     {
-        if(*ndx == '/')
+        if(*ndx == PATH_SEP)
         {
             *ndx = '\0';
 
-            /* Inspect each intermediate path component and attempt to create it
-             * if stat() reports ENOENT.
-            */
-            if(stat(tmp_path, &st) != 0)
-            {
-                if(errno == ENOENT)
-                {
-                    res = mkdir(tmp_path, S_IRWXU);
-                    if(res != 0)
-                        return res;
+            res = ensure_dir_component(tmp_path);
 
-                    /* run stat() against the component since we just
-                     * created it
-                    */
-                    if(stat(tmp_path, &st) != 0)
-                    {
-                        log_msg(LOG_ERR,
-                            "Could not create component: %s of %s", tmp_path, run_dir
-                        );
-                        return(ENOTDIR);
-                    }
-                }
-            }
+            *ndx = PATH_SEP;
 
-            if(! S_ISDIR(st.st_mode))
-            {
-                log_msg(LOG_ERR,
-                    "Component: %s of %s is NOT a directory", tmp_path, run_dir
-                );
-                return(ENOTDIR);
-            }
-
-            *ndx = '/';
+            if(res != 0)
+                return res;
         }
     }
 
-    res = mkdir(tmp_path, S_IRWXU);
-
-    return(res);
+    /* Apply the same contract to the final directory.
+    */
+    return ensure_dir_component(tmp_path);
 }
 
 /* Become a daemon: fork(), start a new session, chdir "/",
