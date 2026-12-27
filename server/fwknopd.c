@@ -1196,12 +1196,99 @@ daemonize_process(fko_srv_options_t * const opts)
     return;
 }
 
+/* Validate the opened PID file without resolving its path again.
+*/
+static int
+validate_pid_fd(int fd)
+{
+    struct stat pid_stat;
+
+    if(fstat(fd, &pid_stat) == -1)
+    {
+        perror("Unable to stat PID descriptor");
+        return 0;
+    }
+
+    if(!S_ISREG(pid_stat.st_mode) || pid_stat.st_uid != geteuid() ||
+            pid_stat.st_nlink != 1 || (pid_stat.st_mode & 07777) != 0600)
+    {
+        log_msg(LOG_ERR, "PID descriptor rejected");
+        return 0;
+    }
+
+    return 1;
+}
+
+/* Accept positive ASCII decimal PIDs with at most one trailing LF.
+ * The record need not be NUL-terminated.
+*/
+static int
+parse_pid_record(const char *buf, size_t len)
+{
+    size_t i;
+    int pid = 0, digit;
+
+    if(buf == NULL || len == 0 || len > PID_RECORD_MAX)
+        return 0;
+
+    if(buf[len-1] == '\n')
+        len--;
+
+    if(len == 0 || len > PID_RECORD_MAX-1 ||
+            buf[0] < '1' || buf[0] > '9')
+        return 0;
+
+    for(i=0; i<len; i++)
+    {
+        if(buf[i] < '0' || buf[i] > '9')
+            return 0;
+
+        digit = buf[i] - '0';
+        if(pid > (PID_MAX_VALUE - digit) / 10)
+            return 0;
+
+        pid = pid * 10 + digit;
+    }
+
+    return pid;
+}
+
+/* Read at most one byte beyond the maximum record length.
+ * Only parse a record after confirming EOF.
+*/
+static int
+read_pid_value(int fd)
+{
+    char buf[PID_BUFLEN];
+    size_t used = 0;
+    ssize_t n;
+
+    while(used <= PID_RECORD_MAX)
+    {
+        n = read(fd, buf + used, PID_RECORD_MAX + 1 - used);
+        if(n < 0)
+        {
+            if(errno == EINTR)
+                continue;
+
+            perror("Unable to read PID file");
+            return 0;
+        }
+
+        if(n == 0)
+            return parse_pid_record(buf, used);
+
+        used += (size_t)n;
+    }
+
+    return 0;
+}
+
 static int
 write_pid_file(fko_srv_options_t *opts)
 {
     pid_t   old_pid, my_pid;
-    int     op_fd, lck_res;
-    struct stat pid_stat;
+    int     op_fd, lck_res, record_len;
     ssize_t num_bytes;
     char    buf[PID_BUFLEN] = {0};
 
@@ -1212,7 +1299,8 @@ write_pid_file(fko_srv_options_t *opts)
     /* Open the PID file
     */
     op_fd = open(
-        opts->config[CONF_FWKNOP_PID_FILE], O_WRONLY|O_CREAT|O_NOFOLLOW|O_NONBLOCK,
+        opts->config[CONF_FWKNOP_PID_FILE],
+        O_WRONLY|O_CREAT|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC,
         S_IRUSR|S_IWUSR
     );
 
@@ -1222,12 +1310,9 @@ write_pid_file(fko_srv_options_t *opts)
         return -1;
     }
 
-    if(fstat(op_fd, &pid_stat) || !S_ISREG(pid_stat.st_mode) ||
-            pid_stat.st_uid != geteuid() || pid_stat.st_nlink != 1 ||
-            fcntl(op_fd, F_SETFD, FD_CLOEXEC) == -1)
+    if(!validate_pid_fd(op_fd))
     {
         close(op_fd);
-        log_msg(LOG_ERR, "PID descriptor rejected");
         return -1;
     }
 
@@ -1269,7 +1354,21 @@ write_pid_file(fko_srv_options_t *opts)
      * then retain the open descriptor to preserve the lock.
     */
     my_pid = getpid();
-    snprintf(buf, PID_BUFLEN, "%i\n", my_pid);
+    if(my_pid <= 0 || my_pid > PID_MAX_VALUE)
+    {
+        log_msg(LOG_ERR, "Current PID out of range");
+        close(op_fd);
+        return -1;
+    }
+
+    record_len = snprintf(buf, sizeof(buf), "%ld\n", (long)my_pid);
+    if(record_len <= 0 || (size_t)record_len >= sizeof(buf) ||
+            record_len > PID_RECORD_MAX)
+    {
+        log_msg(LOG_ERR, "Unable to format PID record");
+        close(op_fd);
+        return -1;
+    }
 
     log_msg(LOG_DEBUG, "[+] Writing my PID (%i) to the lock file: %s",
         my_pid, opts->config[CONF_FWKNOP_PID_FILE]);
@@ -1279,9 +1378,9 @@ write_pid_file(fko_srv_options_t *opts)
         close(op_fd);
         return -1;
     }
-    num_bytes = write(op_fd, buf, strlen(buf));
+    num_bytes = write(op_fd, buf, (size_t)record_len);
 
-    if(num_bytes < 0 || (size_t)num_bytes != strlen(buf) || fsync(op_fd))
+    if(num_bytes < 0 || num_bytes != record_len || fsync(op_fd))
     {
         close(op_fd);
         return -1;
@@ -1298,44 +1397,33 @@ write_pid_file(fko_srv_options_t *opts)
 static pid_t
 get_running_pid(const fko_srv_options_t *opts)
 {
-    int     op_fd, is_err, bytes_read = 0;
-    char    buf[PID_BUFLEN] = {0};
-    pid_t   rpid            = 0;
+    int op_fd;
+    pid_t rpid;
 
-
-    op_fd = open(opts->config[CONF_FWKNOP_PID_FILE], O_RDONLY);
+    op_fd = open(opts->config[CONF_FWKNOP_PID_FILE],
+        O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
 
     if(op_fd == -1)
     {
         if((opts->foreground != 0) && (opts->verbose != 0))
             perror("Error trying to open PID file: ");
-        return(rpid);
+        return 0;
     }
 
-    if(verify_file_perms_ownership(opts->config[CONF_FWKNOP_PID_FILE], op_fd) != 1)
+    if(!validate_pid_fd(op_fd))
     {
-        fprintf(stderr, "verify_file_perms_ownership() error\n");
         close(op_fd);
-        return(rpid);
+        return 0;
     }
 
-    bytes_read = read(op_fd, buf, PID_BUFLEN);
-    if (bytes_read > 0)
+    rpid = (pid_t)read_pid_value(op_fd);
+    if(close(op_fd) == -1)
     {
-        buf[PID_BUFLEN-1] = '\0';
-        /* max pid value is configurable on Linux
-        */
-        rpid = (pid_t) strtol_wrapper(buf, 0, (2 << 22),
-                NO_EXIT_UPON_ERR, &is_err);
-        if(is_err != FKO_SUCCESS)
-            rpid = 0;
+        perror("Unable to close PID file");
+        return 0;
     }
-    else if (bytes_read < 0)
-        perror("Error trying to read() PID file: ");
 
-    close(op_fd);
-
-    return(rpid);
+    return rpid;
 }
 
 #if HAVE_LIBFIU

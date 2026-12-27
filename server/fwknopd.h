@@ -80,6 +80,8 @@
    *
    * \brief Buffer length for PID
    */
-#define PID_BUFLEN 8
+#define PID_BUFLEN     16
+#define PID_MAX_VALUE  4194303
+#define PID_RECORD_MAX 8
 
 #endif  /* FWKNOPD_H */
