@@ -656,6 +656,8 @@ enum fwknopd_cli_mode {
 
 /* fwknopd server configuration parameters and values
 */
+struct readiness;
+
 typedef struct fko_srv_options
 {
     enum fwknopd_cli_mode cli_mode;
@@ -702,6 +704,7 @@ typedef struct fko_srv_options
     int             tcp_stop_result;
     int             tcp_stop_detail;
     int             lock_fd;
+    struct readiness *readiness; /* Process-owned initial startup state. */
 
     /* Values used in --key-gen mode only
     */

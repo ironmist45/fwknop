@@ -29,6 +29,7 @@
  *****************************************************************************
 */
 #include "fwknopd_common.h"
+#include "readiness.h"
 #include "nfq_capture.h"
 #include "process_packet.h"
 #include "sig_handler.h"
@@ -157,6 +158,20 @@ nfq_capture(fko_srv_options_t *opts)
         log_msg(LOG_ERR, "nfq_capture: fcntl F_SETFL error setting O_NONBLOCK: %s",
             strerror(errno));
         goto out;
+    }
+
+    /* Publish initial readiness only after backend initialization succeeds. */
+    if(readiness_pending(opts->readiness))
+    {
+        int confirmed;
+        confirmed = readiness_capture(opts->readiness, RDY_NFQ, sig_do_stop());
+        if(confirmed < 0)
+        {
+            log_msg(LOG_ERR, "Startup readiness failed: %s", strerror(errno));
+            goto out;
+        }
+        if(confirmed > 0)
+            log_msg(LOG_INFO, "Initial service readiness confirmed.");
     }
 
     log_msg(LOG_INFO, "Starting fwknopd main event loop.");

@@ -27,6 +27,7 @@
  */
 
 #include "fwknopd_common.h"
+#include "readiness.h"
 #include "utils.h"
 #include "log_msg.h"
 #include "replay_cache.h"
@@ -214,7 +215,9 @@ is_digits(const char * const str)
 void
 clean_exit(fko_srv_options_t *opts, unsigned int fw_cleanup_flag, unsigned int exit_status)
 {
-    const struct tcp_stop_status stopped = tcp_child_stop(opts);
+    struct tcp_stop_status stopped;
+    readiness_end(opts->readiness);
+    stopped = tcp_child_stop(opts);
     if(stopped.result != STOP_NOT_TRACKED && stopped.result != STOP_CONFIRMED)
     {
         log_msg(LOG_ERR, "TCP child stop unresolved (result=%i, detail=%i).",

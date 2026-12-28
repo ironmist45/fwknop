@@ -27,6 +27,7 @@
  *****************************************************************************
 */
 #include "fwknopd.h"
+#include "readiness.h"
 #include "access.h"
 #include "config_init.h"
 #include "log_msg.h"
@@ -263,9 +264,9 @@ run_selected_capture(fko_srv_options_t *opts, enum capture_backend selected,
         default:
             break;
     }
-    if(result != 0)
+    if(result != 0 || readiness_pending(opts->readiness))
     {
-        log_msg(LOG_ERR, "Capture backend failed");
+        log_msg(LOG_ERR, "Capture backend failed or startup was not confirmed");
         return -1;
     }
     return handle_signals(opts);
@@ -279,6 +280,7 @@ main(int argc, char **argv)
 #if FIREWALL_IPTABLES
     struct backend_reload backend = {0};
 #endif
+    struct readiness startup = READINESS_INIT;
     int pid_owner = -1; /* Process lifetime, independent of config_init(). */
     const struct capture_operations capture_ops = {
 #if USE_LIBPCAP
@@ -298,6 +300,7 @@ main(int argc, char **argv)
         /* Initialize configuration and process command-line options.
         */
         config_init(&opts, argc, argv);
+        opts.readiness = &startup;
 
 #if HAVE_LIBFIU
         /* Set any fault injection points early
@@ -512,10 +515,34 @@ main(int argc, char **argv)
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
         }
 
+        /* Initial readiness belongs to the live service, not terminal modes
+         * or subsequent passes through the reload loop.
+        */
+        {
+            int live = !opts.test && !opts.afl_fuzzing &&
+                !(selected == CAPTURE_PCAP && opts.config[CONF_PCAP_FILE] &&
+                  opts.config[CONF_PCAP_FILE][0] != '\0');
+            const int tcp = selected == CAPTURE_PCAP &&
+                opts.config[CONF_ENABLE_TCP_SERVER] &&
+                strncasecmp(opts.config[CONF_ENABLE_TCP_SERVER], "Y", 1) == 0;
+            const enum rdy_capture capture = selected == CAPTURE_PCAP ? RDY_PCAP :
+                selected == CAPTURE_NFQ ? RDY_NFQ : selected == CAPTURE_UDP ? RDY_UDP : 0;
+#if CODE_COVERAGE
+            live = 0;
+#endif
+            if(readiness_begin(&startup, capture, tcp, opts.foreground, live,
+                        getenv("NOTIFY_SOCKET")) < 0)
+            {
+                log_msg(LOG_ERR, "Cannot initialize startup readiness: %s", strerror(errno));
+                clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+            }
+        }
+
         /* Acquire the PID file lock on initial startup or retain the existing
          * lock across configuration reloads, except in AFL fuzzing mode.
         */
         pid_owner = retain_pid(&opts, pid_owner);
+        readiness_mark(&startup, RDY_PID);
 
         if(opts.verbose > 1 && opts.foreground)
         {
@@ -543,6 +570,8 @@ main(int argc, char **argv)
         }
 #endif
 
+        readiness_mark(&startup, RDY_REPLAY);
+
 #if AFL_FUZZING
         /* Decode AFL input from the configured packet file or standard input. */
         if(opts.afl_fuzzing)
@@ -567,6 +596,8 @@ main(int argc, char **argv)
 #else
         initialize_firewall_or_exit(&opts);
 #endif
+
+        readiness_mark(&startup, RDY_FIREWALL);
 
         /* Start exactly one backend, then use the shared lifecycle decision. */
         {
@@ -1184,6 +1215,14 @@ static void
 daemonize_process(fko_srv_options_t * const opts)
 {
     pid_t pid, old_pid;
+    int channel[2] = {-1, -1};
+    const int confirm = readiness_pending(opts->readiness);
+
+    if(confirm && readiness_channel(channel) < 0)
+    {
+        log_msg(LOG_ERR, "Cannot create startup confirmation channel: %s", strerror(errno));
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
 
     /* Clear the process file creation mask.
     */
@@ -1191,19 +1230,41 @@ daemonize_process(fko_srv_options_t * const opts)
 
     if ((pid = fork()) < 0)
     {
-        perror("Unable to fork: ");
+        const int saved = errno;
+        readiness_close(&channel[0]);
+        readiness_close(&channel[1]);
+        errno = saved;
+        perror("Unable to fork");
         clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
     }
     else if (pid != 0) /* parent */
     {
-        clean_exit(opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+        int ok = 1;
+        if(confirm)
+        {
+            ok = readiness_close(&channel[1]) == 0 &&
+                readiness_wait(&channel[0], opts->readiness->deadline, sig_do_stop) == 0;
+            if(!ok)
+                log_msg(LOG_ERR, "Daemon startup was not confirmed.");
+            readiness_close(&channel[0]);
+        }
+        opts->readiness = NULL;
+        clean_exit(opts, NO_FW_CLEANUP, ok ? EXIT_SUCCESS : EXIT_FAILURE);
     }
 
-    /* Child process from here on out */
+    /* The daemon child alone owns the startup state and confirmation writer. */
+    if(confirm && (readiness_close(&channel[0]) < 0 ||
+                readiness_legacy_child(opts->readiness, &channel[1]) < 0))
+    {
+        readiness_close(&channel[1]);
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
 
-    /* Start a new session
-    */
-    setsid();
+    if(setsid() < 0)
+    {
+        log_msg(LOG_ERR, "Cannot create daemon session: %s", strerror(errno));
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
 
     if(prepare_daemon_stdio() < 0)
     {

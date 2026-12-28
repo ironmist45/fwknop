@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              e6b2ff393ce1a49ac6c52861011967eb007b97b079815860f9d9911bd28cca4a)
+              ca987d3f498bb817987c3a5a028369f7688fb3ecddfd9211d3f54f822ac0e56c)
           test "$(git ls-tree "$frozen" -- server/fwknopd.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.h" |
@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              79d7f2e57b4d17c119997b0c380c17e75a66a940393e3b1729c21081aedad188)
+              4b89e2c62f3540113bd04da82c191cfd8f9048d0ff5dc50bff7907c032e66c57)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,7 +115,7 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              b798a2697fbc31ba3d4a2555d32df355d9b6a4503fd0a226009a8ad348b73633)
+              94a9273ce736547da4fc0b52a4fba98fa2f5b28da18f88b07d8c1cc698cfb550)
           test "$(git ls-tree "$frozen" -- server/extcmd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/extcmd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/extcmd.c" |
@@ -131,7 +131,7 @@ jobs:
               b368b694eb5edbec395d9b689341577404251f38dcac90fa7e6885581f843880)
           git show HEAD:server/nfq_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              fb6da30e054927716c5cb12bb898531d88a4bbc2642eb6c718469692707071f0)
+              71a9384da221525e8b822bf674bad7d5e32e29275d66a816e7033c779947f0ef)
           test "$(git ls-tree "$frozen" -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/pcap_capture.c" |
@@ -139,7 +139,7 @@ jobs:
               d238b5f707dfb03a466078c6ad50a78b675575c4b2850b47ff4d7f78c22ee2e9)
           git show HEAD:server/pcap_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              e9022b7ec16eff103c5b138b2ca0490512a72e7094c48d6ae02b6677125bcff3)
+              094163427d3ee5b97464955727ac14f2e69b70939532639925ddfb91273f9b24)
           test "$(git ls-tree "$frozen" -- server/sig_handler.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/sig_handler.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/sig_handler.c" |
@@ -163,7 +163,7 @@ jobs:
               a01bd3ecea57a2182662dd9eaedd46994019ed17481c8e4938fd4ef47b19bb80)
           git show HEAD:server/tcp_server.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              5ab15a26c716714ac3183b3e086bdba2ada9145386979b8814b17ad2d3acfafd)
+              6084ac68680b8c079f4575305ca10b19ad62c0de2ce1eb6a3f94e2e642087c15)
           test "$(git ls-tree "$frozen" -- server/tcp_server.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/tcp_server.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/tcp_server.h" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              b03483f95923687493ef48a0bd7c279cf57d4d910a8e587f4132af7e2212d0c3)
+              cfba8ade9385a2a5660e668e40d074277b243861e8fbb5de70be47d65dfcecc6)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -190,7 +190,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
           git show HEAD:server/fwknopd_common.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              592195d27a43e1cf0bb53465d2da897344ce824d1c5791d16b165015f016176f)
+              ddead0e47aa44beffb39dd42da4485b5a9a288565367f0f43e2da3c8d5cef453)
           test "$(git ls-tree "$frozen" -- server/utils.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/utils.c" |
             sha256sum --strict -c <(printf '%s  -\n' \
@@ -198,7 +198,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/utils.c | cut -d" " -f1)" = 100644
           git show HEAD:server/utils.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              65be8d8f8342831c762f6365b5cb4b8f00723fe2215fa348e9c6d59ca0b1908a)
+              7438af3a40e14199832e08f95acb381abd7e6c1b0b35d144f0dd130964d6d435)
           test -z "$(git ls-tree "$frozen" -- test/tcp-child-stop.c)"
           test "$(git ls-tree HEAD -- test/tcp-child-stop.c | cut -d" " -f1)" = 100644
           git show HEAD:test/tcp-child-stop.c |
@@ -232,7 +232,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/tcp-child-isolation.c | cut -d" " -f1)" = 100644
           git show HEAD:test/tcp-child-isolation.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              28a7b561324af1f3ae636c3092dc17c3e978666b6e7a23d5ba3a92a0ca891d3d)
+              88ca2353cd81f6a16c61b16746b379eeaad9205e2fa31d46a893953ac7633b63)
           printf "%s\n" "PASS B5-OBS-18 approved TCP isolation contract"
           # OBS-19: pin the reviewed reload request contract harness.
           test -z "$(git ls-tree "$frozen" -- test/restart-contract.c)"
@@ -249,15 +249,69 @@ jobs:
               9ca981ed99657316a16b34ac4dfacea3932ec7fe0e69ff9e563a78a0c9ecd024)
           git show HEAD:server/udp_server.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8365d0bbd1fcd13bb4ab5dbc5e8f1f2ff0ee96558238975a374732515b1ae391)
+              fee19c6477c287043980b8f1af860ddd40bad5356505b22abc81d05c75bb9c4b)
           test -z "$(git ls-tree "$frozen" -- test/capture-backend-contract.c)"
           test "$(git ls-tree HEAD -- test/capture-backend-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/capture-backend-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              4bb7484684ca2abfaff88f490e75c5ac70d8cd9dc4e0234261a726877d0f198a)
+              aa83652c510f913969812419eb966529922fa42626d65d583d0422064cfc911b)
           printf "%s\n" "PASS B5-OBS-20 approved capture backend contract"
+          # OBS-21: exact reviewed readiness build, package, and regression inputs.
+          test "$(git ls-tree "$frozen" -- ci/check-bionic-packages.sh | cut -d" " -f1)" = 100644
+          git show "$frozen:ci/check-bionic-packages.sh" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              06cd1c38dd4066289aa49ae41e08284bf55f03a04148cafe7ddc8663f1404faf)
+          test "$(git ls-tree HEAD -- ci/check-bionic-packages.sh | cut -d" " -f1)" = 100644
+          git show HEAD:ci/check-bionic-packages.sh |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              700048bcdb5b64ed1d0d13e6159f69007ee2b2f15bebe0f5e683d6151d695ec3)
+          test "$(git ls-tree "$frozen" -- debian/fwknop-server.service | cut -d" " -f1)" = 100644
+          git show "$frozen:debian/fwknop-server.service" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              904757e62f20bf9075144ca738c06bd9ee37faa533929fab210acc02ff9d243d)
+          test "$(git ls-tree HEAD -- debian/fwknop-server.service | cut -d" " -f1)" = 100644
+          git show HEAD:debian/fwknop-server.service |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              afb9b00c7145800c6b0a97a1797a55a36fc65fef18ca660d24646267d3899a45)
+          test "$(git ls-tree "$frozen" -- docs/bionic/DEPLOYMENT.md | cut -d" " -f1)" = 100644
+          git show "$frozen:docs/bionic/DEPLOYMENT.md" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              bee11a05facd600ffbb2d192e9eb41d2dfcb2834a91435acbccebf3c457d694a)
+          test "$(git ls-tree HEAD -- docs/bionic/DEPLOYMENT.md | cut -d" " -f1)" = 100644
+          git show HEAD:docs/bionic/DEPLOYMENT.md |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              76a5bc2303adc67be7f2c45c269dbc9a0825635a8cdb3f15c9ec0ddbf8ecda5b)
+          test "$(git ls-tree "$frozen" -- server/Makefile.am | cut -d" " -f1)" = 100644
+          git show "$frozen:server/Makefile.am" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              2672ce55f01463ef3d4618f5c66674835816419d0b7f669c67b8c9cbd1e655bc)
+          test "$(git ls-tree HEAD -- server/Makefile.am | cut -d" " -f1)" = 100644
+          git show HEAD:server/Makefile.am |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              8defbbdc12533947e72e1a5dfc606f2fe85255435b080a13494662423ad75cfa)
+          test -z "$(git ls-tree "$frozen" -- server/readiness.c)"
+          test "$(git ls-tree HEAD -- server/readiness.c | cut -d" " -f1)" = 100644
+          git show HEAD:server/readiness.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              513de3f881f78adc5e03d37c26537155d8ac1306cf8f7e6c67a08cf15cb11019)
+          test -z "$(git ls-tree "$frozen" -- server/readiness.h)"
+          test "$(git ls-tree HEAD -- server/readiness.h | cut -d" " -f1)" = 100644
+          git show HEAD:server/readiness.h |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              faed1d4aa5577227f22f8713271c253f7919d16db5e5bed44801bb4c072b12e9)
+          test -z "$(git ls-tree "$frozen" -- test/readiness-contract.c)"
+          test "$(git ls-tree HEAD -- test/readiness-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/readiness-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              a5824b51de311a54f5b4e9db64f3d1bc7f2be06b25a8279ee82ea8b9d40fa6b4)
+          printf "%s\n" "PASS B5-OBS-21 approved readiness source identity"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
+            ':(exclude)test/readiness-contract.c' \
+            ':(exclude)server/readiness.h' \
+            ':(exclude)server/readiness.c' \
+            ':(exclude)server/Makefile.am' \
+            ':(exclude)debian/fwknop-server.service' \
             ':(exclude)server/fwknopd.c' ':(exclude)server/fwknopd.h' \
             ':(exclude)server/extcmd.c' \
             ':(exclude)server/nfq_capture.c' \
@@ -309,6 +363,8 @@ jobs:
             test/tcp-child-isolation.c \
             test/restart-contract.c \
             test/capture-backend-contract.c \
+            test/readiness-contract.c server/readiness.c server/readiness.h \
+            server/Makefile.am debian/fwknop-server.service \
             debian/changelog debian/libfko3.symbols \
             debian/control \
             debian/rules \
@@ -351,6 +407,8 @@ jobs:
             test/tcp-child-isolation.c \
             test/restart-contract.c \
             test/capture-backend-contract.c \
+            test/readiness-contract.c server/readiness.c server/readiness.h \
+            server/Makefile.am debian/fwknop-server.service \
             test/replay-v2.c \
             test/replay-wire.c \
             test/cache-v2/bound.dc2 \

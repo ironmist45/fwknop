@@ -34,6 +34,7 @@
 #endif
 
 #include "fwknopd_common.h"
+#include "readiness.h"
 #include "pcap_capture.h"
 #include "replay_cache.h"
 #include "process_packet.h"
@@ -193,6 +194,26 @@ pcap_capture(fko_srv_options_t *opts)
     capture_fds[0] = pcap_fileno(pcap);
     capture_fds[1] = pcap_get_selectable_fd(pcap);
     capture_fds[2] = capture_file ? fileno(capture_file) : -1;
+
+    /* Publish initial readiness only after backend initialization succeeds. */
+    if(readiness_pending(opts->readiness))
+    {
+        int confirmed;
+        if(readiness_requires_tcp(opts->readiness) &&
+                tcp_child_observe(opts).result != CHLD_PENDING)
+        {
+            log_msg(LOG_ERR, "Initial TCP listener no longer available.");
+            goto out;
+        }
+        confirmed = readiness_capture(opts->readiness, RDY_PCAP, sig_do_stop());
+        if(confirmed < 0)
+        {
+            log_msg(LOG_ERR, "Startup readiness failed: %s", strerror(errno));
+            goto out;
+        }
+        if(confirmed > 0)
+            log_msg(LOG_INFO, "Initial service readiness confirmed.");
+    }
 
     log_msg(LOG_INFO, "Starting fwknopd main event loop.");
 

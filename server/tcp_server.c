@@ -29,6 +29,7 @@
  *****************************************************************************
 */
 #include "fwknopd_common.h"
+#include "readiness.h"
 #include "tcp_server.h"
 #include "log_msg.h"
 #include "utils.h"
@@ -345,6 +346,9 @@ tcp_worker_detach(fko_srv_options_t *opts, const int *capture_fds,
     size_t i, j;
     int fd, replacement;
 
+    if(readiness_detach(opts->readiness) < 0)
+        return -1;
+    opts->readiness = NULL;
     opts->lock_fd = -1;
     opts->tcp_server_pid = 0;
     opts->tcp_server_owner = 0;
@@ -398,7 +402,7 @@ tcp_worker_done(pid_t parent)
 
 /* The worker owns only its listening and connected sockets. */
 static int
-tcp_worker(fko_srv_options_t *opts, pid_t parent)
+tcp_worker(fko_srv_options_t *opts, pid_t parent, int *ready_fd, uint64_t deadline)
 {
     int                 s_sock, c_sock, sfd_flags, selval;
     socklen_t           clen;
@@ -493,6 +497,23 @@ tcp_worker(fko_srv_options_t *opts, pid_t parent)
             strerror(errno));
         close(s_sock);
         return -1;
+    }
+
+    /* Confirm only initial listener setup to the owning daemon process. */
+    if(*ready_fd >= 0)
+    {
+#if !CODE_COVERAGE
+        if(tcp_worker_done(parent))
+        {
+            close(s_sock);
+            return -1;
+        }
+#endif
+        if(readiness_ack(ready_fd, deadline) < 0)
+        {
+            close(s_sock);
+            return -1;
+        }
     }
 
     /* Now loop and accept and drop connections after the first packet or a
@@ -594,13 +615,17 @@ tcp_spawn(fko_srv_options_t *opts, const int *capture_fds,
 #if CODE_COVERAGE
     (void)capture_fds;
     (void)capture_count;
-    return tcp_worker(opts, 0);
+    int ready_fd = -1;
+    return tcp_worker(opts, 0, &ready_fd, 0);
 #else
     const int signals[] = {SIGTERM, SIGINT, SIGHUP, SIGUSR1, SIGUSR2, SIGCHLD};
     sigset_t block, previous;
     pid_t pid, parent = getpid();
     size_t i;
     int fork_error, result;
+    int channel[2] = {-1, -1};
+    const int confirm = capture_count == 0 && readiness_requires_tcp(opts->readiness);
+    const uint64_t deadline = confirm ? opts->readiness->deadline : 0;
 
     if(capture_count != 0)
     {
@@ -625,12 +650,21 @@ tcp_spawn(fko_srv_options_t *opts, const int *capture_fds,
     for(i = 0; i < sizeof(signals) / sizeof(signals[0]); i++)
         if(sigaddset(&block, signals[i]) < 0)
             return -1;
-    if(sigprocmask(SIG_BLOCK, &block, &previous) < 0)
+    if(confirm && readiness_channel(channel) < 0)
         return -1;
+    if(sigprocmask(SIG_BLOCK, &block, &previous) < 0)
+    {
+        const int saved = errno;
+        readiness_close(&channel[0]);
+        readiness_close(&channel[1]);
+        errno = saved;
+        return -1;
+    }
     pid = fork();
     fork_error = errno;
     if(pid != 0)
     {
+        const int writer_closed = readiness_close(&channel[1]);
         opts->tcp_server_pid = pid;
         if(pid > 0)
         {
@@ -643,15 +677,35 @@ tcp_spawn(fko_srv_options_t *opts, const int *capture_fds,
         {
             log_msg(LOG_ERR, "Cannot restore parent signal mask: %s", strerror(errno));
             /* Preserve a successful registration for parent-side supervision. */
+            readiness_close(&channel[0]);
             return -1;
+        }
+        if(pid < 0 || writer_closed < 0)
+        {
+            readiness_close(&channel[0]);
+            if(pid < 0)
+                errno = fork_error;
+            return -1;
+        }
+        if(confirm)
+        {
+            if(readiness_wait(&channel[0], deadline, sig_do_stop) < 0 ||
+                    tcp_child_observe(opts).result != CHLD_PENDING)
+            {
+                log_msg(LOG_ERR, "Initial TCP listener was not confirmed.");
+                return -1;
+            }
+            readiness_mark(opts->readiness, RDY_TCP);
         }
         errno = fork_error;
         return pid;
     }
-    if(tcp_worker_detach(opts, capture_fds, capture_count) < 0 ||
+    if(readiness_close(&channel[0]) < 0 ||
+        tcp_worker_detach(opts, capture_fds, capture_count) < 0 ||
         tcp_worker_signals(&previous) < 0)
         _exit(EXIT_FAILURE);
-    result = tcp_worker(opts, parent);
+    result = tcp_worker(opts, parent, &channel[1], deadline);
+    readiness_close(&channel[1]);
     _exit(result < 0 ? EXIT_FAILURE : EXIT_SUCCESS);
 #endif
 }

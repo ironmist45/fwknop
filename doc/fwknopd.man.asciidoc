@@ -58,6 +58,14 @@ do not create the daemon runtime directory.
     Run *fwknopd* in the foreground instead of becoming a daemon. When run
     in the foreground, message that would go to the log would instead be
     sent to stderr. This mode is usually used when testing and/or debugging.
++
+    Initial live service readiness is confirmed only after initialization
+    of the selected capture backend and any required initial TCP listener,
+    PID ownership, replay and firewall setup. Under a notification-capable
+    foreground service manager, the main process submits READY=1 once.
+    Standalone foreground execution does not require NOTIFY_SOCKET.
+    Legacy daemon startup waits up to the remaining 30-second startup
+    budget for confirmation. This is not a reload or ongoing health check.
 
 *--fw-list*::
     List only firewall rules that any running *fwknopd* daemon has created

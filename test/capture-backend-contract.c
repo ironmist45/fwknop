@@ -40,6 +40,14 @@ int main(void)
     phase=3; close_calls=0;
     assert(run_udp_server(&o)==-1 && close_calls==1);
     puts("PASS CAP-T16 (UDP cleanup single attempt)");
+    {
+        struct readiness startup = READINESS_INIT;
+        o.readiness = &startup;
+        assert(readiness_begin(&startup, RDY_UDP, 0, 1, 0, NULL) == 0);
+        close_failure = 0; phase = 0; close_calls = 0;
+        assert(run_udp_server(&o) == 0 && close_calls == 1 &&
+            startup.state == RDY_DISABLED);
+    }
     return 0;
 }
 #else
@@ -140,6 +148,14 @@ int main(void)
     reset(); assert(dispatch(CAPTURE_NONE)==-1); counts(0,0,0,0); pass(8);
     reset(); assert(dispatch(CAPTURE_PCAP)==1); counts(1,0,0,0); pass(9);
     reset(); assert(dispatch(CAPTURE_UDP)==1); counts(0,0,1,0); pass(10);
+    {
+        struct readiness startup = READINESS_INIT;
+        reset(); opts.readiness = &startup;
+        assert(readiness_begin(&startup, RDY_UDP, 0, 1, 1, NULL) == 0);
+        assert(dispatch(CAPTURE_UDP)==-1 && startup.state==RDY_STARTING);
+        counts(0,0,1,0);
+        readiness_end(&startup);
+    }
     reset(); assert(dispatch(CAPTURE_NFQ)==1); counts(0,1,0,0); pass(11);
     for(i=0; i<3; ++i)
     {

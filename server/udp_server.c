@@ -28,6 +28,7 @@
  *****************************************************************************
 */
 #include "fwknopd_common.h"
+#include "readiness.h"
 #include "sig_handler.h"
 #include "incoming_spa.h"
 #include "log_msg.h"
@@ -107,6 +108,21 @@ run_udp_server(fko_srv_options_t *opts)
             strerror(errno));
         rv = -1;
         goto out;
+    }
+
+    /* Publish initial readiness only after backend initialization succeeds. */
+    if(readiness_pending(opts->readiness))
+    {
+        int confirmed;
+        confirmed = readiness_capture(opts->readiness, RDY_UDP, sig_do_stop());
+        if(confirmed < 0)
+        {
+            log_msg(LOG_ERR, "Startup readiness failed: %s", strerror(errno));
+            rv = -1;
+            goto out;
+        }
+        if(confirmed > 0)
+            log_msg(LOG_INFO, "Initial service readiness confirmed.");
     }
 
     FD_ZERO(&sfd_set);

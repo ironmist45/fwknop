@@ -83,6 +83,10 @@ for pkg in fwknop-client fwknop-server libfko-doc libfko3 libfko3-dev; do
         unit=fwknop-server.service
         tar -xOf "$tmp/data.tar" "./lib/systemd/system/$unit" > "$tmp/unit"
         cmp "$ci_dir/../debian/$unit" "$tmp/unit" || fail "packaged unit differs"
+        for entry in 'Type=notify' 'NotifyAccess=main' \
+            'ExecStart=/usr/sbin/fwknopd --foreground' 'TimeoutStartSec=30s'; do
+            grep -Fxq "$entry" "$tmp/unit" || fail "missing readiness unit contract: $entry"
+        done
         deps=$(dpkg-deb -f "$deb" Depends)
         [[ $deps != *lsb-base* ]] || fail "obsolete lsb-base dependency"
         echo '[PASS] Native fwknop-server unit and dependency check'

@@ -208,5 +208,15 @@ int main(void)
     reset(); child_restart(nfq,1); assert(count_closed(32)==1 && close_count==3); pass(27);
     reset(); child(std_capture,1); assert(count_closed(0)==1 && opens==1 && stopped_code==EXIT_SUCCESS);
     reset(); fork_result=child_pid; assert(tcp_spawn(&options,pcap,4)==child_pid && close_count==0 && logging_detaches==0 && options.lock_fd==20 && options.digest_cache!=NULL); pass(28);
+    {
+        struct readiness startup = READINESS_INIT;
+        reset();
+        startup.state = RDY_READY;
+        startup.legacy_fd = 41;
+        options.readiness = &startup;
+        child(NULL,0);
+        assert(options.readiness == NULL && startup.legacy_fd == -1 &&
+            startup.state == RDY_DISABLED && count_closed(41) == 1);
+    }
     return 0;
 }

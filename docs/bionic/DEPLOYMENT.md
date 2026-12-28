@@ -139,7 +139,17 @@ operations are required during the deployment procedure.
 The final procedure must include verification that the protected
 service remains inaccessible to unauthorized new connections.
 
-Service status alone is not sufficient to establish readiness.
+The packaged unit uses Type=notify, NotifyAccess=main and a 30-second
+startup timeout. Retain foreground execution and verify the effective unit
+and overrides before starting. Initial READY=1 is submitted by the main
+process after PID ownership, replay and firewall initialization, and
+selected live capture setup (including the initial TCP listener when
+configured for PCAP). No readiness is sent for terminal, test, fuzzing
+or offline capture modes. Standalone foreground operation does not
+require NOTIFY_SOCKET; legacy daemon startup waits for confirmation.
+The notification is not a continuous health guarantee, a reload
+confirmation, or proof of successful authorized SPA. Native acceptance
+still requires the runtime checks below.
 
 ## Post-upgrade acceptance
 

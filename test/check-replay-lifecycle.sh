@@ -64,47 +64,50 @@ if [[ $suite != dc2 ]]; then
             read -r -a libs <<<"$gpgflags"
         fi
         gcc "${flags[@]}" -Wall -Wextra -Werror -fsyntax-only \
-            server/{fwknopd,replay_cache,config_init,incoming_spa,tcp_server,access}.c lib/fko_message.c
+            server/{fwknopd,replay_cache,config_init,incoming_spa,tcp_server,access,readiness}.c lib/fko_message.c
         gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-lifecycle.c \
             server/replay_cache.c common/fko_util.c common/strlcpy.c common/strlcat.c \
             "${dc_sources[@]}" lib/.libs/libfko.a "${wrap[@]}" -o "$work/lifecycle"
         "$work/lifecycle" "$work/fixtures"
-        gcc "${flags[@]}" test/replay-reload.c server/sig_handler.c server/tcp_server.c "${dc_sources[@]}" \
+        gcc "${flags[@]}" test/replay-reload.c server/sig_handler.c server/tcp_server.c server/readiness.c "${dc_sources[@]}" \
             "-Wl,--wrap=fw_initialize,--wrap=usleep" \
             server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
             "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
             "${libs[@]}" -o "$work/reload"
         for opt in -O0 -O2; do
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
-                test/tcp-child-stop.c server/{tcp_server,sig_handler,utils}.c \
+                test/tcp-child-stop.c server/{tcp_server,sig_handler,utils,readiness}.c \
                 "-Wl,--wrap=waitpid,--wrap=kill,--wrap=clock_gettime,--wrap=nanosleep,--wrap=exit,--wrap=fork,--wrap=socket,--wrap=usleep" \
                 "${libs[@]}" -o "$work/tcp-child-stop"
             "$work/tcp-child-stop"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
-                test/tcp-child-isolation.c server/sig_handler.c \
+                test/tcp-child-isolation.c server/sig_handler.c server/readiness.c \
                 "-Wl,--wrap=fork,--wrap=getpid,--wrap=getppid,--wrap=sigprocmask,--wrap=sigaction,--wrap=close,--wrap=open,--wrap=fcntl,--wrap=socket,--wrap=setsockopt,--wrap=bind,--wrap=listen,--wrap=select,--wrap=accept,--wrap=shutdown,--wrap=usleep,--wrap=waitpid,--wrap=_exit,--wrap=closelog" \
                 "${libs[@]}" -o "$work/tcp-child-isolation"
             "$work/tcp-child-isolation"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
-                test/pid-fd-contract.c -o "$work/pid-fd-contract"
+                test/pid-fd-contract.c server/readiness.c -o "$work/pid-fd-contract"
             "$work/pid-fd-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/cli-mode-contract.c -o "$work/cli-mode-contract"
             "$work/cli-mode-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DRST_TEST_CLI \
-                test/restart-contract.c -o "$work/restart-cli"
+                test/restart-contract.c server/readiness.c -o "$work/restart-cli"
             "$work/restart-cli"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
-                test/restart-contract.c -o "$work/restart-report"
+                test/restart-contract.c server/readiness.c -o "$work/restart-report"
             "$work/restart-report"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
-                test/capture-backend-contract.c -o "$work/capture-contract"
+                test/capture-backend-contract.c server/readiness.c -o "$work/capture-contract"
             "$work/capture-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DCAP_TEST_UDP \
-                test/capture-backend-contract.c common/strlcpy.c \
+                test/capture-backend-contract.c common/strlcpy.c server/readiness.c \
                 "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=select,--wrap=recvfrom" \
                 -o "$work/capture-udp-contract"
             "$work/capture-udp-contract"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/readiness-contract.c server/readiness.c -o "$work/readiness-contract"
+            "$work/readiness-contract"
         done
         gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-wire.c \
             server/replay_cache_policy.c "-Wl,--wrap=time" "-Wl,--start-group" \
