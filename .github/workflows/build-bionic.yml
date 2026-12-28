@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              2809f5ca6e8ac508062840739130fd86ee170e283679ddce8b4563474aec605c)
+              74962768077625071c0b56f05384a185ebe3a051746665ce8b7192a488ea29c5)
           test "$(git ls-tree "$frozen" -- server/fwknopd.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.h" |
@@ -163,7 +163,7 @@ jobs:
               a01bd3ecea57a2182662dd9eaedd46994019ed17481c8e4938fd4ef47b19bb80)
           git show HEAD:server/tcp_server.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              a7acaa18665745d8fc7cd3fb8a400c62c292c6470e3cfc34ddbf86feec87c8ea)
+              0b9e97826f1b5de3438915931a1bf4aa82b9f1714aa54bcbd62781b51007c801)
           test "$(git ls-tree "$frozen" -- server/tcp_server.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/tcp_server.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/tcp_server.h" |
@@ -171,7 +171,7 @@ jobs:
               43eb82f877303e2d088a187b6227da62344e6cb5b66ce96d385ed2f6b5a59d5b)
           git show HEAD:server/tcp_server.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              5523cedc9b7d1d17347fae29bacbabc4266f3d522e4f3d6dc9337ec085837927)
+              afb125f7c35e747ace73200c6173bbbae533881b48995f2cdeb987d11f26eae1)
           # B5-OBS-14-CI-01: pin the reviewed reload link input.
           test "$(git ls-tree "$frozen" -- test/check-replay-lifecycle.sh | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- test/check-replay-lifecycle.sh | cut -d" " -f1)" = 100644
@@ -180,8 +180,31 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              0816d26ce057d3609d3c996509ad5e69b9699d3e2bad3b4523e86b3df8cbfa0e)
+              b10062c05b319d63baa055216cf4a5da10b26c3295ea8e90d333524ad7002b5a)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
+          # OBS-15: pin the reviewed stop contract and regression.
+          test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
+          git show "$frozen:server/fwknopd_common.h" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              9da270425fcb90ccad6d71163ddf10d6f4d18f6ad362aeaea61ad9063004a2c2)
+          test "$(git ls-tree HEAD -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
+          git show HEAD:server/fwknopd_common.h |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              a178e8c082cf8c84565aaa473a12d1178ecb7aeb746e65635ab3e733876efb00)
+          test "$(git ls-tree "$frozen" -- server/utils.c | cut -d" " -f1)" = 100644
+          git show "$frozen:server/utils.c" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              43b41e7be41778461db9e147d8f6a5de587a746b685d6f8a1befb9bb18afa674)
+          test "$(git ls-tree HEAD -- server/utils.c | cut -d" " -f1)" = 100644
+          git show HEAD:server/utils.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              65be8d8f8342831c762f6365b5cb4b8f00723fe2215fa348e9c6d59ca0b1908a)
+          test -z "$(git ls-tree "$frozen" -- test/tcp-child-stop.c)"
+          test "$(git ls-tree HEAD -- test/tcp-child-stop.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/tcp-child-stop.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              063097d7ed055d14dc782b37f0211272efbeaf4cf15eefd29dd8c2234627b560)
+          printf "%s\n" "PASS B5-OBS-15 approved stop contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/fwknopd.c' ':(exclude)server/fwknopd.h' \
@@ -192,6 +215,8 @@ jobs:
             ':(exclude)server/sig_handler.h' \
             ':(exclude)server/tcp_server.c' \
             ':(exclude)server/tcp_server.h' \
+            ':(exclude)server/fwknopd_common.h' ':(exclude)server/utils.c' \
+            ':(exclude)test/tcp-child-stop.c' \
             ':(exclude)doc/fwknopd.man.asciidoc' ':(exclude)server/fwknopd.8.in' \
             ':(exclude)README.md' ':(exclude)TESTING.md' ':(exclude)NEWS' \
             ':(exclude)ChangeLog' ':(exclude)INSTALL' ':(exclude)docs/bionic/BUILD.md' \
@@ -223,6 +248,7 @@ jobs:
             ci/bionic5/{package-policy.txt,bionic4.sha256,transition.sh,compile-driver.sh,abi-probe.c} \
             test/check-replay-package.sh test/replay-package.c \
             test/check-replay-lifecycle.sh test/replay-reload.c \
+            test/tcp-child-stop.c \
             debian/changelog debian/libfko3.symbols \
             debian/control \
             debian/rules \
@@ -259,6 +285,7 @@ jobs:
             test/replay-package.c \
             test/replay-lifecycle.c \
             test/replay-reload.c \
+            test/tcp-child-stop.c \
             test/replay-v2.c \
             test/replay-wire.c \
             test/cache-v2/bound.dc2 \

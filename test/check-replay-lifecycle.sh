@@ -74,6 +74,13 @@ if [[ $suite != dc2 ]]; then
             server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
             "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
             "${libs[@]}" -o "$work/reload"
+        for opt in -O0 -O2; do
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/tcp-child-stop.c server/{tcp_server,sig_handler,utils}.c \
+                "-Wl,--wrap=waitpid,--wrap=kill,--wrap=clock_gettime,--wrap=nanosleep,--wrap=exit,--wrap=fork,--wrap=socket,--wrap=usleep" \
+                "${libs[@]}" -o "$work/tcp-child-stop"
+            "$work/tcp-child-stop"
+        done
         gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-wire.c \
             server/replay_cache_policy.c "-Wl,--wrap=time" "-Wl,--start-group" \
             lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \

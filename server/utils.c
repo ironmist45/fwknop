@@ -33,6 +33,7 @@
 #include "config_init.h"
 #include "fw_util.h"
 #include "cmd_cycle.h"
+#include "tcp_server.h"
 
 /* Basic directory/binary checks (stat() and whether the path is actually
  * a directory or an executable).
@@ -213,6 +214,15 @@ is_digits(const char * const str)
 void
 clean_exit(fko_srv_options_t *opts, unsigned int fw_cleanup_flag, unsigned int exit_status)
 {
+    const struct tcp_stop_status stopped = tcp_child_stop(opts);
+    if(stopped.result != STOP_NOT_TRACKED && stopped.result != STOP_CONFIRMED)
+    {
+        log_msg(LOG_ERR, "TCP child stop unresolved (result=%i, detail=%i).",
+                (int)stopped.result, stopped.detail);
+        if(exit_status == EXIT_SUCCESS)
+            exit_status = EXIT_FAILURE;
+    }
+
 #if HAVE_LIBFIU
     if(opts->config[CONF_FAULT_INJECTION_TAG] != NULL)
     {

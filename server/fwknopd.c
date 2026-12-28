@@ -515,21 +515,6 @@ main(int argc, char **argv)
 
     log_msg(LOG_INFO, "Shutting Down fwknopd.");
 
-    /* Kill the TCP server (if we have one running).
-    */
-    if(opts.tcp_server_pid > 0)
-    {
-        log_msg(LOG_INFO, "Killing the TCP server (pid=%i)",
-            opts.tcp_server_pid);
-
-        kill(opts.tcp_server_pid, SIGTERM);
-
-        /* Send SIGKILL immediately after SIGTERM; neither signal result
-         * is checked here.
-        */
-        kill(opts.tcp_server_pid, SIGKILL);
-    }
-
     clean_exit(&opts, FW_CLEANUP, EXIT_SUCCESS);
 
     return(EXIT_SUCCESS);  /* This never gets called */
@@ -805,27 +790,13 @@ static int handle_signals(fko_srv_options_t *opts)
 
         if(got_sighup)
         {
-            struct tcp_child_status observed = tcp_child_observe(opts);
+            const struct tcp_stop_status stopped = tcp_child_stop(opts);
 
             log_msg(LOG_WARNING, "Got SIGHUP. Re-reading configs.");
-            if(observed.result == CHLD_ERROR || observed.result == CHLD_UNAVAILABLE)
+            if(stopped.result != STOP_NOT_TRACKED && stopped.result != STOP_CONFIRMED)
             {
-                log_msg(LOG_ERR, "Cannot establish TCP child ownership before reload.");
-                return -1;
-            }
-            if(opts->tcp_server_pid > 0)
-                kill(opts->tcp_server_pid, SIGTERM);
-            usleep(1000000);
-
-            /* Do not discard ownership when config_init() resets opts.
-             * Leave the existing stop policy unchanged; an unresolved
-             * child requires controlled failure instead of a new instance.
-            */
-            observed = tcp_child_observe(opts);
-            if(observed.result == CHLD_PENDING || observed.result == CHLD_ERROR ||
-                    observed.result == CHLD_UNAVAILABLE)
-            {
-                log_msg(LOG_ERR, "TCP child unresolved after reload stop; reload aborted.");
+                log_msg(LOG_ERR, "TCP child stop unresolved; reload aborted (result=%i, detail=%i).",
+                        (int)stopped.result, stopped.detail);
                 return -1;
             }
             if(got_sigint || got_sigterm)

@@ -677,6 +677,10 @@ typedef struct fko_srv_options
 
     int             data_link_offset;
     int             tcp_server_pid;
+    pid_t           tcp_server_owner;
+    int             tcp_child_unavailable;
+    int             tcp_stop_result;
+    int             tcp_stop_detail;
     int             lock_fd;
 
     /* Values used in --key-gen mode only

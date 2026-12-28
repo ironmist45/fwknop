@@ -54,6 +54,22 @@ struct tcp_child_status {
 struct tcp_child_status tcp_child_observe(fko_srv_options_t *opts);
 void tcp_child_service(fko_srv_options_t *opts, int *last_error);
 
+enum tcp_stop_result {
+    STOP_NOT_ATTEMPTED,
+    STOP_NOT_TRACKED,
+    STOP_CONFIRMED,
+    STOP_UNAVAILABLE,
+    STOP_ERROR,
+    STOP_TIMEOUT
+};
+
+struct tcp_stop_status {
+    enum tcp_stop_result result;
+    int detail;
+};
+
+struct tcp_stop_status tcp_child_stop(fko_srv_options_t *opts);
+
 
 #endif /* TCP_SERVER_H */
 

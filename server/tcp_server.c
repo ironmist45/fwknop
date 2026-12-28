@@ -33,6 +33,8 @@
 #include "log_msg.h"
 #include "utils.h"
 #include <errno.h>
+#include <stdint.h>
+#include <time.h>
 #include "replay_cache.h"
 #include "sig_handler.h"
 
@@ -101,6 +103,7 @@ tcp_child_observe(fko_srv_options_t *opts)
         */
         observation.result = CHLD_UNAVAILABLE;
         observation.detail = ECHILD;
+        opts->tcp_child_unavailable = 1;
         opts->tcp_server_pid = 0;
     }
     else
@@ -110,6 +113,139 @@ tcp_child_observe(fko_srv_options_t *opts)
     }
     errno = original_errno;
     return observation;
+}
+
+/* A stop result is cached for the current registration. A failed reload
+ * must not start another sequence of stop requests from clean_exit().
+ */
+static struct tcp_stop_status
+tcp_stop_finish(fko_srv_options_t *opts, enum tcp_stop_result result, int detail)
+{
+    const struct tcp_stop_status stopped = {result, detail};
+    opts->tcp_stop_result = result;
+    opts->tcp_stop_detail = detail;
+    return stopped;
+}
+
+static int
+tcp_stop_now(uint64_t *ns)
+{
+    struct timespec ts;
+    if(clock_gettime(CLOCK_MONOTONIC, &ts) < 0)
+        return -1;
+    if(ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000L ||
+            (uint64_t)ts.tv_sec > (UINT64_MAX - (uint64_t)ts.tv_nsec) / UINT64_C(1000000000))
+    {
+        errno = EOVERFLOW;
+        return -1;
+    }
+    *ns = (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
+    return 0;
+}
+
+static struct tcp_stop_status
+tcp_stop_observed(fko_srv_options_t *opts, struct tcp_child_status observed)
+{
+    if(observed.result == CHLD_EXITED || observed.result == CHLD_SIGNALED)
+        return tcp_stop_finish(opts, STOP_CONFIRMED, observed.detail);
+    if(observed.result == CHLD_UNAVAILABLE || observed.result == CHLD_NOT_TRACKED)
+        return tcp_stop_finish(opts, STOP_UNAVAILABLE, ECHILD);
+    return tcp_stop_finish(opts, STOP_ERROR, observed.detail);
+}
+
+/* Only the registering parent may control its still-waitable child. The
+ * observer remains the sole consumer of the child's wait status.
+ */
+struct tcp_stop_status
+tcp_child_stop(fko_srv_options_t *opts)
+{
+    const uint64_t budget = UINT64_C(1000000000);
+    const uint64_t interval = UINT64_C(20000000);
+    struct tcp_child_status observed;
+    struct tcp_stop_status stopped;
+    uint64_t start, now, previous, remaining;
+    pid_t child;
+    int phase, saved_errno;
+    const int original_errno = errno;
+
+    if(opts->tcp_stop_result != STOP_NOT_ATTEMPTED)
+    {
+        stopped = (struct tcp_stop_status){opts->tcp_stop_result, opts->tcp_stop_detail};
+        return stopped;
+    }
+    if(opts->tcp_child_unavailable)
+        return tcp_stop_finish(opts, STOP_UNAVAILABLE, ECHILD);
+    if(opts->tcp_server_pid <= 0)
+        return tcp_stop_finish(opts, STOP_NOT_TRACKED, 0);
+    if(opts->tcp_server_owner != getpid())
+        return tcp_stop_finish(opts, STOP_UNAVAILABLE, ECHILD);
+
+    child = opts->tcp_server_pid;
+    for(phase = 0; phase < 2; phase++)
+    {
+        observed = tcp_child_observe(opts);
+        if(observed.result != CHLD_PENDING)
+        {
+            stopped = tcp_stop_observed(opts, observed);
+            goto done;
+        }
+        if(opts->tcp_server_owner != getpid() || opts->tcp_server_pid != child)
+        {
+            stopped = tcp_stop_finish(opts, STOP_UNAVAILABLE, ECHILD);
+            goto done;
+        }
+        if(tcp_stop_now(&start) < 0)
+        {
+            stopped = tcp_stop_finish(opts, STOP_ERROR, errno);
+            goto done;
+        }
+        if(kill(child, phase == 0 ? SIGTERM : SIGKILL) < 0)
+        {
+            saved_errno = errno;
+            observed = tcp_child_observe(opts);
+            if(observed.result == CHLD_PENDING)
+                stopped = tcp_stop_finish(opts, STOP_ERROR, saved_errno);
+            else
+                stopped = tcp_stop_observed(opts, observed);
+            goto done;
+        }
+        previous = start;
+        for(;;)
+        {
+            struct timespec delay;
+            observed = tcp_child_observe(opts);
+            if(observed.result != CHLD_PENDING)
+            {
+                stopped = tcp_stop_observed(opts, observed);
+                goto done;
+            }
+            if(tcp_stop_now(&now) < 0)
+            {
+                stopped = tcp_stop_finish(opts, STOP_ERROR, errno);
+                goto done;
+            }
+            if(now < previous)
+            {
+                stopped = tcp_stop_finish(opts, STOP_ERROR, EIO);
+                goto done;
+            }
+            previous = now;
+            if(now - start >= budget)
+                break;
+            remaining = budget - (now - start);
+            delay.tv_sec = 0;
+            delay.tv_nsec = (long)(remaining < interval ? remaining : interval);
+            if(nanosleep(&delay, NULL) < 0 && errno != EINTR)
+            {
+                stopped = tcp_stop_finish(opts, STOP_ERROR, errno);
+                goto done;
+            }
+        }
+    }
+    stopped = tcp_stop_finish(opts, STOP_TIMEOUT, ETIMEDOUT);
+done:
+    errno = original_errno;
+    return stopped;
 }
 
 /* Common periodic service for capture backends. Preserve the existing
@@ -188,6 +324,13 @@ run_tcp_server(fko_srv_options_t *opts)
     if (pid != 0)
     {
         opts->tcp_server_pid = pid;
+        if(pid > 0)
+        {
+            opts->tcp_server_owner = getpid();
+            opts->tcp_child_unavailable = 0;
+            opts->tcp_stop_result = STOP_NOT_ATTEMPTED;
+            opts->tcp_stop_detail = 0;
+        }
         return(pid);
     }
 
