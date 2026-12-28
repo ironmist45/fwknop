@@ -1070,23 +1070,14 @@ validate_options(fko_srv_options_t *opts)
     */
     validate_int_var_ranges(opts);
 
-    /* Some options just trigger some output of information, or trigger an
-     * external function, but do not actually start fwknopd.  If any of those
-     * are set, we can return here an skip the validation routines as all
-     * other options will be ignored anyway.
-     *
-     * These are also mutually exclusive (for now).
+    /* PID control/query and configuration dump retain their historical
+     * independence from the firewall executable requirement.
     */
-    if((opts->dump_config + opts->kill + opts->restart + opts->status) == 1)
+    if(opts->cli_mode == CLI_MODE_DUMP_CONFIG ||
+            opts->cli_mode == CLI_MODE_PID_STOP ||
+            opts->cli_mode == CLI_MODE_PID_RESTART ||
+            opts->cli_mode == CLI_MODE_PID_STATUS)
         return;
-
-    if((opts->dump_config + opts->kill + opts->restart + opts->status) > 1)
-    {
-        log_msg(LOG_ERR,
-            "The -D, -K, -R, and -S options are mutually exclusive.  Pick only one."
-        );
-        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
-    }
 
     if(opts->config[CONF_FIREWALL_EXE] == NULL)
     {
@@ -1116,6 +1107,95 @@ set_preconfig_entries(fko_srv_options_t *opts)
 
 }
 
+/* Classify the complete command line before any operation is dispatched.
+ * No configuration files, keys, PID files or backend resources are touched.
+ * A configuration dump includes validation, so those two requests normalize
+ * to one diagnostic operation. The two list flags select one list operation.
+*/
+static const char *
+resolve_cli_mode(int argc, char **argv, enum fwknopd_cli_mode *selected)
+{
+    enum fwknopd_cli_mode mode = CLI_MODE_UNSET, next;
+    const char *error = NULL;
+    int arg, old_opterr = opterr;
+    int key_modifier = 0, config_modifier = 0;
+    int test_mode = 0, rotate = 0, afl = 0, conversions = 0;
+
+    *selected = CLI_MODE_UNSET;
+    opterr = 0;
+    optind = 0;
+    while((arg = getopt_long(argc, argv, GETOPTS_OPTION_STRING, cmd_opts, NULL)) != -1)
+    {
+        next = CLI_MODE_UNSET;
+        switch(arg)
+        {
+            case '?': case ':':
+                error = "Invalid command-line option or missing argument";
+                goto done;
+            case 'h': next = CLI_MODE_HELP; break;
+            case 'V': next = CLI_MODE_VERSION; break;
+            case 'k': case KEY_GEN_FILE: next = CLI_MODE_KEY_GEN; break;
+            case KEY_LEN: case HMAC_KEY_LEN: case HMAC_DIGEST_TYPE:
+                key_modifier = 1; break;
+            case DUMP_SERVER_ERR_CODES: next = CLI_MODE_ERROR_CODES; break;
+            case 'D': next = CLI_MODE_DUMP_CONFIG; break;
+            case EXIT_AFTER_PARSE_CONFIG: next = CLI_MODE_VALIDATE_CONFIG; break;
+            case EXIT_VALIDATE_DIGEST_CACHE: next = CLI_MODE_VALIDATE_CACHE; break;
+            case 'K': next = CLI_MODE_PID_STOP; break;
+            case 'R': next = CLI_MODE_PID_RESTART; break;
+            case 'S': next = CLI_MODE_PID_STATUS; break;
+            case FW_LIST: case FW_LIST_ALL: next = CLI_MODE_FW_LIST; break;
+            case FW_FLUSH: next = CLI_MODE_FW_FLUSH; break;
+            case MIGRATE_DIGEST_CACHE: next = CLI_MODE_CACHE_MIGRATE; conversions++; break;
+            case EXPORT_V1_CACHE: next = CLI_MODE_CACHE_EXPORT; conversions++; break;
+            case 't': test_mode = 1; config_modifier = 1; break;
+            case ROTATE_DIGEST_CACHE: rotate = 1; config_modifier = 1; break;
+            case 'A': case AFL_PKT_FILE: afl = 1; config_modifier = 1; break;
+            default: config_modifier = 1; break;
+        }
+        if(next == CLI_MODE_UNSET || next == mode)
+            continue;
+        if(mode == CLI_MODE_UNSET)
+            mode = next;
+        else if((mode == CLI_MODE_DUMP_CONFIG && next == CLI_MODE_VALIDATE_CONFIG) ||
+                (mode == CLI_MODE_VALIDATE_CONFIG && next == CLI_MODE_DUMP_CONFIG))
+            mode = CLI_MODE_DUMP_CONFIG;
+        else
+        {
+            error = "Conflicting command-line modes";
+            goto done;
+        }
+    }
+    if(optind != argc)
+        error = "Unexpected positional command-line argument";
+    else if(conversions > 1)
+        error = "Specify exactly one digest conversion destination";
+    else if(key_modifier && mode != CLI_MODE_KEY_GEN)
+        error = "Key options require key generation mode";
+    else if(config_modifier && (mode == CLI_MODE_HELP || mode == CLI_MODE_VERSION ||
+                mode == CLI_MODE_KEY_GEN))
+        error = "Configuration options are incompatible with this standalone mode";
+    else if(mode == CLI_MODE_VALIDATE_CACHE && (rotate || afl))
+        error = "Digest validation unavailable, busy or failed";
+    else if(test_mode && rotate)
+        error = "Digest rotation is incompatible with test mode";
+    else if(afl && rotate)
+        error = "Digest rotation is incompatible with AFL mode";
+    else if((rotate || afl) && mode != CLI_MODE_UNSET)
+        error = "Startup modifier requires daemon run mode";
+    else if(test_mode && mode != CLI_MODE_UNSET &&
+            mode != CLI_MODE_VALIDATE_CONFIG && mode != CLI_MODE_DUMP_CONFIG &&
+            mode != CLI_MODE_VALIDATE_CACHE)
+        error = "Test mode is incompatible with this operation";
+
+done:
+    opterr = old_opterr;
+    optind = 0;
+    if(!error)
+        *selected = mode == CLI_MODE_UNSET ? CLI_MODE_RUN : mode;
+    return error;
+}
+
 /* Initialize program configuration via config file and/or command-line
  * switches.
 */
@@ -1123,6 +1203,7 @@ void
 config_init(fko_srv_options_t *opts, int argc, char **argv)
 {
     int             cmd_arg, index, is_err;
+    const char      *cli_error;
 
     char            override_file[MAX_LINE_LEN] = {0};
     char           *ndx, *cmrk;
@@ -1150,87 +1231,88 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
     */
     enable_acc_stanzas_init();
 
-    /* First, scan the command-line args to see if we are in key-generation
-     * mode. This is independent of config parsing and other operations, so
-     * it is done as the very first thing. Also handle printing of the fwknop
-     * version string since we don't need to parse a config for this.
-    */
-    while ((cmd_arg = getopt_long(argc, argv,
-            GETOPTS_OPTION_STRING, cmd_opts, &index)) != -1) {
-
-        switch(cmd_arg) {
-            case 'V':
-                fprintf(stdout, "fwknopd server %s, compiled for firewall bin: %s\n",
-                        MY_VERSION, FIREWALL_EXE);
-                clean_exit(opts, NO_FW_CLEANUP, EXIT_SUCCESS);
-            case 'k':
-                opts->key_gen = 1;
-                break;
-            case KEY_GEN_FILE:
-                opts->key_gen = 1;
-                if(!config_value_copy(opts->key_gen_file, sizeof(opts->key_gen_file), optarg))
-                {
-                    log_msg(LOG_ERR, "[*] Key generation path exceeds capacity");
-                    clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
-                }
-                break;
-            case KEY_LEN:  /* used in --key-gen mode only */
-                opts->key_len = strtol_wrapper(optarg, 1,
-                        MAX_KEY_LEN, NO_EXIT_UPON_ERR, &is_err);
-                if(is_err != FKO_SUCCESS)
-                {
-                    log_msg(LOG_ERR,
-                            "Invalid key length '%s', must be in [%d-%d]",
-                            optarg, 1, MAX_KEY_LEN);
-                    clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
-                }
-                break;
-            case HMAC_DIGEST_TYPE:  /* used in --key-gen mode only */
-                if((opts->hmac_type = hmac_digest_strtoint(optarg)) < 0)
-                {
-                    log_msg(LOG_ERR,
-                        "* Invalid hmac digest type: %s, use {md5,sha1,sha256,sha384,sha512}",
-                        optarg);
-                    clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
-                }
-                break;
-            case HMAC_KEY_LEN:  /* used in --key-gen mode only */
-                opts->hmac_key_len = strtol_wrapper(optarg, 1,
-                        MAX_KEY_LEN, NO_EXIT_UPON_ERR, &is_err);
-                if(is_err != FKO_SUCCESS)
-                {
-                    log_msg(LOG_ERR,
-                            "Invalid hmac key length '%s', must be in [%d-%d]",
-                            optarg, 1, MAX_KEY_LEN);
-                    clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
-                }
-                break;
-        }
+    cli_error = resolve_cli_mode(argc, argv, &opts->cli_mode);
+    if(cli_error)
+    {
+        log_msg(LOG_ERR, "%s", cli_error);
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
     }
 
-    if(opts->key_gen)
+    /* Standalone operations run only after complete CLI classification. */
+    if(opts->cli_mode == CLI_MODE_VERSION)
+    {
+        fprintf(stdout, "fwknopd server %s, compiled for firewall bin: %s\n",
+                MY_VERSION, FIREWALL_EXE);
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+    }
+    if(opts->cli_mode == CLI_MODE_HELP)
+    {
+        usage();
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+    }
+
+    /* Preserve key parameter validation and generation without reading config. */
+    if(opts->cli_mode == CLI_MODE_KEY_GEN)
+    {
+        while ((cmd_arg = getopt_long(argc, argv,
+                GETOPTS_OPTION_STRING, cmd_opts, &index)) != -1) {
+            switch(cmd_arg) {
+                case 'k':
+                    opts->key_gen = 1;
+                    break;
+                case KEY_GEN_FILE:
+                    opts->key_gen = 1;
+                    if(!config_value_copy(opts->key_gen_file, sizeof(opts->key_gen_file), optarg))
+                    {
+                        log_msg(LOG_ERR, "[*] Key generation path exceeds capacity");
+                        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+                    }
+                    break;
+                case KEY_LEN:  /* used in --key-gen mode only */
+                    opts->key_len = strtol_wrapper(optarg, 1,
+                            MAX_KEY_LEN, NO_EXIT_UPON_ERR, &is_err);
+                    if(is_err != FKO_SUCCESS)
+                    {
+                        log_msg(LOG_ERR,
+                                "Invalid key length '%s', must be in [%d-%d]",
+                                optarg, 1, MAX_KEY_LEN);
+                        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+                    }
+                    break;
+                case HMAC_DIGEST_TYPE:  /* used in --key-gen mode only */
+                    if((opts->hmac_type = hmac_digest_strtoint(optarg)) < 0)
+                    {
+                        log_msg(LOG_ERR,
+                            "* Invalid hmac digest type: %s, use {md5,sha1,sha256,sha384,sha512}",
+                            optarg);
+                        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+                    }
+                    break;
+                case HMAC_KEY_LEN:  /* used in --key-gen mode only */
+                    opts->hmac_key_len = strtol_wrapper(optarg, 1,
+                            MAX_KEY_LEN, NO_EXIT_UPON_ERR, &is_err);
+                    if(is_err != FKO_SUCCESS)
+                    {
+                        log_msg(LOG_ERR,
+                                "Invalid hmac key length '%s', must be in [%d-%d]",
+                                optarg, 1, MAX_KEY_LEN);
+                        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+                    }
+                    break;
+            }
+        }
         generate_keys(opts); /* this function exits */
+    }
 
     /* Reset the options index so we can run through them again.
     */
     optind = 0;
 
-    /* Now, scan the command-line args for -h/--help or an alternate
-     * configuration file. If we find an alternate config file, use it,
-     * otherwise use the default. We also grab any override config files
-     * as well. In addition, we handle key generation here since this is
-     * independent of configuration parsing.
-    */
+    /* Collect configuration paths after the selected mode is validated. */
     while ((cmd_arg = getopt_long(argc, argv,
             GETOPTS_OPTION_STRING, cmd_opts, &index)) != -1) {
 
-        /* If help is wanted, give it and exit.
-        */
         switch(cmd_arg) {
-            case 'h':
-                usage();
-                clean_exit(opts, NO_FW_CLEANUP, EXIT_SUCCESS);
-
             /* Look for configuration file arg.
             */
             case 'c':
@@ -1381,8 +1463,7 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
                 opts->dump_config = 1;
                 break;
             case DUMP_SERVER_ERR_CODES:
-                dump_server_errors();
-                clean_exit(opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+                break; /* Dispatched after the full option pass. */
             case EXIT_AFTER_PARSE_CONFIG:
                 opts->exit_after_parse_config = 1;
                 opts->foreground = 1;
@@ -1531,9 +1612,13 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
         }
     }
 
-    /* Now that we have all of our options set, and we are actually going to
-     * start fwknopd, we can validate them.
-    */
+    if(opts->cli_mode == CLI_MODE_ERROR_CODES)
+    {
+        dump_server_errors();
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+    }
+
+    /* Validate the effective configuration for the selected operation. */
     validate_options(opts);
 #if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
     if(store)
@@ -1581,7 +1666,9 @@ usage(void)
     fprintf(stdout, "\n%s server version %s\n%s - http://www.cipherdyne.org/fwknop/\n\n",
             MY_NAME, MY_VERSION, MY_DESC);
     fprintf(stdout,
-      "Usage: fwknopd [options]\n\n"
+      "Usage: fwknopd [options]\n"
+      "Select one operation; conflicting modes or invalid arguments are rejected.\n"
+      "Configuration dump includes configuration validation.\n\n"
       " -a, --access-file       - Specify an alternate access.conf file.\n"
       "     --access-folder     - Specify an access.conf folder. All .conf\n"
       "                           files in this folder will be processed.\n"
@@ -1613,8 +1700,7 @@ usage(void)
       "                         - Rotate the digest cache file by renaming the file\n"
       "                           to the same path with the -old suffix.\n"
       " -r, --run-dir           - Set path to local state run directory.\n"
-      "                         - Rotate the digest cache file by renaming it to\n"
-      "                           '<name>-old', and starting a new one.\n"
+
       " -S, --status            - Display the status of any running fwknopd process.\n"
       " -t, --test              - Test mode, process SPA packets but do not make any\n"
       "                           firewall modifications.\n"
@@ -1626,6 +1712,11 @@ usage(void)
       " -A, --afl-fuzzing       - Run in American Fuzzy Lop (AFL) fuzzing mode so\n"
       "                           that plaintext SPA packets are accepted via stdin.\n"
       " -h, --help              - Print this usage message and exit.\n"
+      "     --key-gen           - Generate keys and exit.\n"
+      "     --key-gen-file PATH - Generate keys to the specified file and exit.\n"
+      "     --key-len N         - Key length in key generation mode.\n"
+      "     --hmac-key-len N    - HMAC key length in key generation mode.\n"
+      "     --hmac-digest-type TYPE - HMAC digest in key generation mode.\n"
       " --dump-serv-err-codes   - List all server error codes (only needed by the\n"
       "                           test suite).\n"
       " --exit-parse-config     - Parse config files and exit.\n"

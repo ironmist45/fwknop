@@ -41,6 +41,14 @@ online (see: 'http://www.cipherdyne.org/fwknop/docs/fwknop-tutorial.html').
 
 COMMAND-LINE OPTIONS
 --------------------
+Select one primary operation. Conflicting modes and invalid arguments are
+rejected before dispatch. Configuration dump includes configuration validation;
+the firewall listing options select the scope of one listing operation.
+Help, version and key generation do not load configuration files and do not
+accept configuration modifiers. Rotation is a startup modifier; test mode is
+also accepted for configuration or digest diagnostics. Configuration diagnostics
+do not create the daemon runtime directory.
+
 *-i, --interface*='<interface>'::
     Manually specify interface on which to sniff, e.g. ``-i eth0''. This
     option is not usually needed because the ``PCAP_INTF'' keyword in the

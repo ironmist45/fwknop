@@ -58,7 +58,8 @@
 /* Prototypes
 */
 static int check_dir_path(const char * const path,
-        const char * const path_name, const unsigned char use_basename);
+        const char * const path_name, const unsigned char use_basename,
+        const unsigned char create_missing);
 static int make_dir_path(const char * const path);
 static void daemonize_process(fko_srv_options_t * const opts);
 static int stop_fwknopd(fko_srv_options_t * const opts);
@@ -207,7 +208,7 @@ main(int argc, char **argv)
             log_msg(LOG_ERR, "Incompatible digest settings or format change");
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
         }
-        if(opts.migrate_digest || opts.export_v1)
+        if(opts.cli_mode == CLI_MODE_CACHE_MIGRATE || opts.cli_mode == CLI_MODE_CACHE_EXPORT)
         {
             if(opts.test || opts.afl_fuzzing || opts.exit_parse_digest_cache ||
                     opts.exit_after_parse_config || opts.rotate_digest_cache ||
@@ -237,7 +238,7 @@ main(int argc, char **argv)
 #endif
 
         /* Validation cannot start a daemon, mutate rules or rotate a file. */
-        if(opts.exit_parse_digest_cache)
+        if(opts.cli_mode == CLI_MODE_VALIDATE_CACHE)
         {
 #if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
             if(!opts.rotate_digest_cache && !opts.afl_fuzzing &&
@@ -263,17 +264,17 @@ main(int argc, char **argv)
 
         /* Kill the currently running fwknopd process?
         */
-        if(opts.kill == 1)
+        if(opts.cli_mode == CLI_MODE_PID_STOP)
             clean_exit(&opts, NO_FW_CLEANUP, stop_fwknopd(&opts));
 
         /* Status of the currently running fwknopd process?
         */
-        if(opts.status == 1)
+        if(opts.cli_mode == CLI_MODE_PID_STATUS)
             clean_exit(&opts, NO_FW_CLEANUP, status_fwknopd(&opts));
 
         /* Restart the currently running fwknopd process?
         */
-        if(opts.restart == 1)
+        if(opts.cli_mode == CLI_MODE_PID_RESTART)
             clean_exit(&opts, NO_FW_CLEANUP, restart_fwknopd(&opts));
 
         /* Initialize logging.
@@ -289,10 +290,10 @@ main(int argc, char **argv)
         set_locale(&opts);
 #endif
 
-        /* Check the configured runtime directory, except in AFL fuzzing mode.
-        */
+        /* Check the runtime path without creating it for terminal modes. */
         if(!opts.afl_fuzzing
-                && ! check_dir_path((const char *)opts.config[CONF_FWKNOP_RUN_DIR], "Run", 0))
+                && ! check_dir_path((const char *)opts.config[CONF_FWKNOP_RUN_DIR],
+                    "Run", 0, opts.cli_mode == CLI_MODE_RUN))
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
         /* Initialize our signal handlers. You can check the return value for
          * the number of signals that were *not* set.  Those that were not set
@@ -319,7 +320,7 @@ main(int argc, char **argv)
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
 #endif
 
-        if(opts.fw_list == 1 || opts.fw_list_all == 1)
+        if(opts.cli_mode == CLI_MODE_FW_LIST)
         {
 #if FIREWALL_IPTABLES
             int list_status = fw_dump_rules(&opts);
@@ -330,7 +331,7 @@ main(int argc, char **argv)
 #endif
         }
 
-        if(opts.fw_flush == 1)
+        if(opts.cli_mode == CLI_MODE_FW_FLUSH)
         {
             fprintf(stdout, "Deleting any existing firewall rules...\n");
             opts.enable_fw = 1;
@@ -373,7 +374,7 @@ main(int argc, char **argv)
 
         /* Dump the configuration and access stanzas, then exit.
         */
-        if(opts.dump_config == 1)
+        if(opts.cli_mode == CLI_MODE_DUMP_CONFIG)
         {
             dump_config(&opts);
             dump_access_list(&opts);
@@ -382,10 +383,17 @@ main(int argc, char **argv)
 
         /* Exit after configuration parsing when requested.
         */
-        if(opts.exit_after_parse_config)
+        if(opts.cli_mode == CLI_MODE_VALIDATE_CONFIG)
         {
             log_msg(LOG_INFO, "Configs parsed, exiting.");
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_SUCCESS);
+        }
+
+        /* No terminal operation may fall through to startup. */
+        if(opts.cli_mode != CLI_MODE_RUN)
+        {
+            log_msg(LOG_ERR, "Unexpected CLI dispatch state");
+            clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
         }
 
         /* Acquire the PID file lock on initial startup or retain the existing
@@ -841,10 +849,12 @@ static int stop_fwknopd(fko_srv_options_t * const opts)
 }
 
 /* Check an absolute directory path or the directory portion of a file path.
- * Attempt to create missing directories. Return 1 on success or 0 on failure.
+ * Create missing directories only for daemon startup.
+ * Return 1 on success or 0 on failure.
 */
 static int
-check_dir_path(const char * const filepath, const char * const fp_desc, const unsigned char use_basename)
+check_dir_path(const char * const filepath, const char * const fp_desc,
+        const unsigned char use_basename, const unsigned char create_missing)
 {
     struct stat     st = {0};
     int             res = 0;
@@ -925,6 +935,9 @@ check_dir_path(const char * const filepath, const char * const fp_desc, const un
     {
         if(errno == ENOENT)
         {
+            /* Diagnostic operations validate the path without creating it. */
+            if(!create_missing)
+                return 1;
             log_msg(LOG_WARNING,
                 "%s directory: %s does not exist. Attempting to create it.",
                 fp_desc, tmp_path

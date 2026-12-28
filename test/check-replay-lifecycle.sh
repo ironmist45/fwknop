@@ -83,6 +83,9 @@ if [[ $suite != dc2 ]]; then
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/pid-fd-contract.c -o "$work/pid-fd-contract"
             "$work/pid-fd-contract"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/cli-mode-contract.c -o "$work/cli-mode-contract"
+            "$work/cli-mode-contract"
         done
         gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-wire.c \
             server/replay_cache_policy.c "-Wl,--wrap=time" "-Wl,--start-group" \

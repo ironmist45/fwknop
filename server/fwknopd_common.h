@@ -635,10 +635,30 @@ typedef struct spa_data
     char            *use_src_ip;
 } spa_data_t;
 
+enum fwknopd_cli_mode {
+    CLI_MODE_UNSET = 0,
+    CLI_MODE_RUN,
+    CLI_MODE_HELP,
+    CLI_MODE_VERSION,
+    CLI_MODE_KEY_GEN,
+    CLI_MODE_ERROR_CODES,
+    CLI_MODE_DUMP_CONFIG,
+    CLI_MODE_VALIDATE_CONFIG,
+    CLI_MODE_VALIDATE_CACHE,
+    CLI_MODE_PID_STOP,
+    CLI_MODE_PID_RESTART,
+    CLI_MODE_PID_STATUS,
+    CLI_MODE_FW_LIST,
+    CLI_MODE_FW_FLUSH,
+    CLI_MODE_CACHE_MIGRATE,
+    CLI_MODE_CACHE_EXPORT
+};
+
 /* fwknopd server configuration parameters and values
 */
 typedef struct fko_srv_options
 {
+    enum fwknopd_cli_mode cli_mode;
     /* The command-line options or flags that invoke an immediate response
      * then exit.
     */
