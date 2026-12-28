@@ -36,6 +36,7 @@
 #include "utils.h"
 #include "log_msg.h"
 #include <limits.h>
+#include <signal.h>
 
 #if FIREWALL_FIREWALLD
   #include "fw_util_firewalld.h"
@@ -214,6 +215,95 @@ validate_int_var_ranges(fko_srv_options_t *opts)
     return;
 }
 
+/* Return the first output error. A file stream is owned by this operation,
+ * whereas stdout remains borrowed. A failed close must never be retried.
+ */
+static int
+key_output_error(void)
+{
+    return errno != 0 ? errno : EIO;
+}
+
+static int
+write_generated_keys(FILE *stream, int owned, const char *key,
+        const char *hmac, const char **failed_stage)
+{
+    int error = 0;
+
+    *failed_stage = "write";
+    errno = 0;
+    if(fprintf(stream, "KEY_BASE64: %s\nHMAC_KEY_BASE64: %s\n", key, hmac) < 0)
+        error = key_output_error();
+    else if(ferror(stream))
+        error = EIO;
+
+    if(owned)
+    {
+        errno = 0;
+        if(fclose(stream) != 0 && error == 0)
+        {
+            error = key_output_error();
+            *failed_stage = "close";
+        }
+    }
+    else if(error == 0)
+    {
+        errno = 0;
+        if(fflush(stream) != 0)
+        {
+            error = key_output_error();
+            *failed_stage = "flush";
+        }
+        else if(ferror(stream))
+        {
+            error = EIO;
+            *failed_stage = "flush";
+        }
+    }
+
+    return error;
+}
+
+/* This is used only by the terminal key-generation operation, which exits
+ * without entering the daemon lifecycle. Keep SIGPIPE ignored until exit so
+ * stdio failures can be reported through the operation's return status.
+ */
+static int
+prepare_key_output(void)
+{
+    struct sigaction action = {0};
+
+    action.sa_handler = SIG_IGN;
+    errno = 0;
+    if(sigemptyset(&action.sa_mask) < 0 || sigaction(SIGPIPE, &action, NULL) < 0)
+        return key_output_error();
+    return 0;
+}
+
+/* A status message is secondary to an already completed file write. */
+static void
+report_key_file_written(const char *path)
+{
+    int error = 0;
+
+    errno = 0;
+    if(fprintf(stdout, "[+] Wrote Rijndael and HMAC keys to: %s", path) < 0)
+        error = key_output_error();
+    else if(ferror(stdout))
+        error = EIO;
+    else
+    {
+        errno = 0;
+        if(fflush(stdout) != 0)
+            error = key_output_error();
+        else if(ferror(stdout))
+            error = EIO;
+    }
+    if(error != 0)
+        log_msg(LOG_WARNING, "Key file written, but status output failed: %s",
+                strerror(error));
+}
+
 /**
  * @brief Generate Rijndael + HMAC keys from /dev/urandom (base64 encoded).
  *
@@ -226,6 +316,7 @@ generate_keys(fko_srv_options_t *options)
     char hmac_key_base64[MAX_B64_KEY_LEN+1];
 
     FILE  *key_gen_file_ptr = NULL;
+    const char *failed_stage;
     int res;
 
     /* Set defaults and validate for --key-gen mode
@@ -255,24 +346,45 @@ generate_keys(fko_srv_options_t *options)
         clean_exit(options, NO_FW_CLEANUP, EXIT_FAILURE);
     }
 
+    res = prepare_key_output();
+    if(res != 0)
+    {
+        log_msg(LOG_ERR, "Unable to prepare key output: %s", strerror(res));
+        clean_exit(options, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
+
     if(options->key_gen_file[0] != '\0')
     {
-        if ((key_gen_file_ptr = fopen(options->key_gen_file, "w")) == NULL)
+        errno = 0;
+        key_gen_file_ptr = fopen(options->key_gen_file, "w");
+        if(key_gen_file_ptr == NULL)
         {
+            res = key_output_error();
             log_msg(LOG_ERR, "Unable to create key gen file: %s: %s",
-                options->key_gen_file, strerror(errno));
+                options->key_gen_file, strerror(res));
             clean_exit(options, NO_FW_CLEANUP, EXIT_FAILURE);
         }
-        fprintf(key_gen_file_ptr, "KEY_BASE64: %s\nHMAC_KEY_BASE64: %s\n",
-            key_base64, hmac_key_base64);
-        fclose(key_gen_file_ptr);
-        fprintf(stdout, "[+] Wrote Rijndael and HMAC keys to: %s",
-            options->key_gen_file);
+
+        res = write_generated_keys(key_gen_file_ptr, 1, key_base64,
+                hmac_key_base64, &failed_stage);
+        if(res != 0)
+        {
+            log_msg(LOG_ERR, "Unable to %s key gen file: %s: %s",
+                    failed_stage, options->key_gen_file, strerror(res));
+            clean_exit(options, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
+        report_key_file_written(options->key_gen_file);
     }
     else
     {
-        fprintf(stdout, "KEY_BASE64: %s\nHMAC_KEY_BASE64: %s\n",
-                key_base64, hmac_key_base64);
+        res = write_generated_keys(stdout, 0, key_base64,
+                hmac_key_base64, &failed_stage);
+        if(res != 0)
+        {
+            log_msg(LOG_ERR, "Unable to %s generated keys to stdout: %s",
+                    failed_stage, strerror(res));
+            clean_exit(options, NO_FW_CLEANUP, EXIT_FAILURE);
+        }
     }
     clean_exit(options, NO_FW_CLEANUP, EXIT_SUCCESS);
 }

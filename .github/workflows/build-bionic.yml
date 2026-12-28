@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              4b89e2c62f3540113bd04da82c191cfd8f9048d0ff5dc50bff7907c032e66c57)
+              c017554aca9a9eaf544632439ab8493c33f7756c22e48bad053702b8acf895da)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,7 +115,7 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              94a9273ce736547da4fc0b52a4fba98fa2f5b28da18f88b07d8c1cc698cfb550)
+              fb1ecf853ae63017445df2e02b36b308f0c680e8b3b9dbb135dfd2159f7c0cd0)
           test "$(git ls-tree "$frozen" -- server/extcmd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/extcmd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/extcmd.c" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              cfba8ade9385a2a5660e668e40d074277b243861e8fbb5de70be47d65dfcecc6)
+              9ce8e42e0780ae5c90fb49c76bc4b113f5fc09dd5d640804842173716ff744b6)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -213,7 +213,7 @@ jobs:
               37a1dc16f3de7c93ee70ab068bf30ce3ee1c0e46c10a3ec516ffadb14a28e01e)
           git show HEAD:server/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8e718c819adb4af67d64a598c7b0ab9b51fdac2ccd6f7bc99b9d720ec6443bba)
+              35aced31511b77c7cf71837e8fcd7744bd2dc00b0edac500c5633e09a0784088)
           test -z "$(git ls-tree "$frozen" -- test/pid-fd-contract.c)"
           test "$(git ls-tree HEAD -- test/pid-fd-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pid-fd-contract.c |
@@ -305,9 +305,17 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               a5824b51de311a54f5b4e9db64f3d1bc7f2be06b25a8279ee82ea8b9d40fa6b4)
           printf "%s\n" "PASS B5-OBS-21 approved readiness source identity"
+          # OBS-22: pin the reviewed terminal key-output regression.
+          test -z "$(git ls-tree "$frozen" -- test/key-output-contract.c)"
+          test "$(git ls-tree HEAD -- test/key-output-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/key-output-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              7594c54141c90fd6c70bf0a8267db04ffb1da701bcb42701ee00dfb69be8561d)
+          printf "%s\n" "PASS B5-OBS-22 approved key output source identity"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)test/readiness-contract.c' \
+            ':(exclude)test/key-output-contract.c' \
             ':(exclude)server/readiness.h' \
             ':(exclude)server/readiness.c' \
             ':(exclude)server/Makefile.am' \
@@ -364,6 +372,7 @@ jobs:
             test/restart-contract.c \
             test/capture-backend-contract.c \
             test/readiness-contract.c server/readiness.c server/readiness.h \
+            test/key-output-contract.c \
             server/Makefile.am debian/fwknop-server.service \
             debian/changelog debian/libfko3.symbols \
             debian/control \
@@ -408,6 +417,7 @@ jobs:
             test/restart-contract.c \
             test/capture-backend-contract.c \
             test/readiness-contract.c server/readiness.c server/readiness.h \
+            test/key-output-contract.c \
             server/Makefile.am debian/fwknop-server.service \
             test/replay-v2.c \
             test/replay-wire.c \
