@@ -167,7 +167,7 @@ nfq_capture(fko_srv_options_t *opts)
     {
         /* Observe the registered TCP child independently of notifications.
         */
-        tcp_child_service(opts, &tcp_child_error);
+        tcp_child_service(opts, &tcp_child_error, &nfq_fd, 1);
 
         /* Any signal except USR1, USR2, and SIGCHLD mean break the loop.
         */

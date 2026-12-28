@@ -54,6 +54,7 @@
 
 #include <fcntl.h>
 #include <sys/select.h>
+#include <syslog.h>
 
 /* Observe only the registered child, in normal execution context.
  * A notification is not a prerequisite for polling a waitable child.
@@ -248,11 +249,15 @@ done:
     return stopped;
 }
 
+static int tcp_spawn(fko_srv_options_t *opts, const int *capture_fds,
+        size_t capture_count);
+
 /* Common periodic service for capture backends. Preserve the existing
  * single restart attempt and delay, but only for a confirmed termination.
 */
 void
-tcp_child_service(fko_srv_options_t *opts, int *last_error)
+tcp_child_service(fko_srv_options_t *opts, int *last_error,
+        const int *capture_fds, size_t capture_count)
 {
     const struct tcp_child_status observed = tcp_child_observe(opts);
 
@@ -287,66 +292,127 @@ tcp_child_service(fko_srv_options_t *opts, int *last_error)
         return;
 
     log_msg(LOG_WARNING, "Attempting TCP server restart.");
-    if(run_tcp_server(opts) <= 0)
+    if(tcp_spawn(opts, capture_fds, capture_count) <= 0)
     {
-        opts->tcp_server_pid = 0;
+        if(opts->tcp_server_pid < 0)
+            opts->tcp_server_pid = 0;
         log_msg(LOG_ERR, "TCP server restart failed.");
     }
 }
 
-/* Fork off and run a "dummy" TCP server. The return value is the PID of
- * the child process or -1 if there is a fork error.
-*/
-int
-run_tcp_server(fko_srv_options_t *opts)
-{
 #if !CODE_COVERAGE
-    pid_t               pid, ppid;
+static volatile sig_atomic_t tcp_worker_stop;
+
+static void
+tcp_worker_signal(int sig)
+{
+    (void)sig;
+    tcp_worker_stop = 1;
+}
+
+/* Establish the child's policy while the relevant signals remain blocked. */
+static int
+tcp_worker_signals(const sigset_t *inherited)
+{
+    struct sigaction action;
+    sigset_t mask = *inherited;
+    const int signals[] = {SIGTERM, SIGINT, SIGHUP, SIGUSR1, SIGUSR2, SIGCHLD};
+    size_t i;
+
+    tcp_worker_stop = 0;
+    memset(&action, 0, sizeof(action));
+    if(sigemptyset(&action.sa_mask) < 0)
+        return -1;
+    for(i = 0; i < sizeof(signals) / sizeof(signals[0]); i++)
+    {
+        action.sa_handler = i < 2 ? tcp_worker_signal :
+            (signals[i] == SIGCHLD ? SIG_DFL : SIG_IGN);
+        if(sigaction(signals[i], &action, NULL) < 0 ||
+            sigdelset(&mask, signals[i]) < 0)
+            return -1;
+    }
+    return sigprocmask(SIG_SETMASK, &mask, NULL);
+}
+
+/* Drop only explicitly identified copies. Never invoke a parent backend's
+ * cleanup API from this process. Do not retry close() on an uncertain fd.
+ */
+static int
+tcp_worker_detach(fko_srv_options_t *opts, const int *capture_fds,
+        size_t capture_count)
+{
+    const int pid_fd = opts->lock_fd;
+    size_t i, j;
+    int fd, replacement;
+
+    opts->lock_fd = -1;
+    opts->tcp_server_pid = 0;
+    opts->tcp_server_owner = 0;
+    opts->tcp_child_unavailable = 0;
+    opts->tcp_stop_result = STOP_NOT_ATTEMPTED;
+    opts->tcp_stop_detail = 0;
+    if(pid_fd >= 0 && close(pid_fd) < 0)
+        return -1;
+#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
+    free_replay_list(opts);
 #endif
-    int                 s_sock, c_sock, sfd_flags, clen, selval;
+    for(i = 0; i < capture_count; i++)
+    {
+        fd = capture_fds[i];
+        if(fd < 0 || fd == pid_fd)
+            continue;
+        for(j = 0; j < i; j++)
+            if(capture_fds[j] == fd)
+                break;
+        if(j == i && close(fd) < 0)
+            return -1;
+    }
+    /* The logger opens its own syslog connection on its next use. Keep
+     * missing standard streams reserved, rather than reusing them as sockets.
+     */
+    closelog();
+    for(fd = 0; fd < 3; fd++)
+    {
+        if(fcntl(fd, F_GETFD) >= 0)
+            continue;
+        if(errno != EBADF)
+            return -1;
+        replacement = open("/dev/null", O_RDWR);
+        if(replacement < 0)
+            return -1;
+        if(replacement != fd)
+        {
+            close(replacement);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int
+tcp_worker_done(pid_t parent)
+{
+    return tcp_worker_stop || getppid() != parent;
+}
+#endif
+
+/* The worker owns only its listening and connected sockets. */
+static int
+tcp_worker(fko_srv_options_t *opts, pid_t parent)
+{
+    int                 s_sock, c_sock, sfd_flags, selval;
+    socklen_t           clen;
     int                 reuse_addr = 1, rv=1;
     fd_set              sfd_set;
     struct sockaddr_in  saddr, caddr;
     struct timeval      tv;
     char                sipbuf[MAX_IPV4_STR_LEN] = {0};
 
-    log_msg(LOG_INFO, "Kicking off TCP server to listen on port %i.",
-            opts->tcpserv_port);
-
-#if !CODE_COVERAGE
-    /* Fork off a child process to run the command and provide its outputs.
-    */
-    pid = fork();
-
-    /* Non-zero pid means we are the parent or there was a fork error.
-     * in either case we simply return that value to the caller.
-    */
-    if (pid != 0)
-    {
-        opts->tcp_server_pid = pid;
-        if(pid > 0)
-        {
-            opts->tcp_server_owner = getpid();
-            opts->tcp_child_unavailable = 0;
-            opts->tcp_stop_result = STOP_NOT_ATTEMPTED;
-            opts->tcp_stop_detail = 0;
-        }
-        return(pid);
-    }
-
-    /* Get our parent PID so we can periodically check for it. We want to
-     * know when it goes away so we can too.
-    */
-    ppid = getppid();
-
-    /* We are the child.  The first thing to do is close our copy of the
-     * parent PID file so we don't end up holding the lock if the parent
-     * suffers a sudden death that doesn't take us out too.
-    */
-    close(opts->lock_fd);
-#if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
-    free_replay_list(opts);
-#endif
+#if CODE_COVERAGE
+    (void)parent;
+#else
+    if(tcp_worker_done(parent))
+        return 1;
 #endif
 
     /* Now, let's make a TCP server
@@ -355,6 +421,13 @@ run_tcp_server(fko_srv_options_t *opts)
     {
         log_msg(LOG_ERR, "run_tcp_server: socket() failed: %s",
             strerror(errno));
+        return -1;
+    }
+
+    /* select() accepts descriptors within fd_set only. */
+    if(s_sock >= FD_SETSIZE)
+    {
+        close(s_sock);
         return -1;
     }
 
@@ -422,14 +495,17 @@ run_tcp_server(fko_srv_options_t *opts)
         return -1;
     }
 
-    FD_ZERO(&sfd_set);
-
     /* Now loop and accept and drop connections after the first packet or a
      * short timeout.
     */
     while(1)
     {
+#if !CODE_COVERAGE
+        if(tcp_worker_done(parent))
+            break;
+#endif
         clen = sizeof(caddr);
+        FD_ZERO(&sfd_set);
 
         /* Initialize and setup the socket for select.
         */
@@ -444,27 +520,22 @@ run_tcp_server(fko_srv_options_t *opts)
 
         if(selval == -1)
         {
-            /* Select error - so kill the child and bail.
-            */
+#if !CODE_COVERAGE
+            if(errno == EINTR)
+                continue;
+#endif
+            /* A worker error is local to this process. */
             log_msg(LOG_ERR, "run_tcp_server: select error socket: %s",
                 strerror(errno));
             rv = -1;
             break;
         }
 
-#if !CODE_COVERAGE
         if(selval == 0)
-        {
-            /* Timeout - So we check to make sure our parent is still there by simply
-             *           using kill(ppid, 0) and checking the return value.
-            */
-            if(kill(ppid, 0) != 0 && errno == ESRCH)
-            {
-                rv = -1;
-                break;
-            }
             continue;
-        }
+#if !CODE_COVERAGE
+        if(tcp_worker_done(parent))
+            break;
 #endif
 
         if(! FD_ISSET(s_sock, &sfd_set))
@@ -472,8 +543,12 @@ run_tcp_server(fko_srv_options_t *opts)
 
         /* Wait for a client to connect
         */
-        if((c_sock = accept(s_sock, (struct sockaddr *) &caddr, (socklen_t *)&clen)) < 0)
+        if((c_sock = accept(s_sock, (struct sockaddr *) &caddr, &clen)) < 0)
         {
+#if !CODE_COVERAGE
+            if(errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+                continue;
+#endif
             log_msg(LOG_ERR, "run_tcp_server: accept() failed: %s",
                 strerror(errno));
             rv = -1;
@@ -493,7 +568,10 @@ run_tcp_server(fko_srv_options_t *opts)
          * request on this socket. In any case the socket is closed
          * after that time.
         */
-        usleep(1000000);
+#if !CODE_COVERAGE
+        if(!tcp_worker_done(parent))
+#endif
+            usleep(1000000);
         shutdown(c_sock, SHUT_RDWR);
         close(c_sock);
 
@@ -504,6 +582,84 @@ run_tcp_server(fko_srv_options_t *opts)
 
     close(s_sock);
     return rv;
+}
+
+/* Only the creating process returns from the production spawn path. */
+static int
+tcp_spawn(fko_srv_options_t *opts, const int *capture_fds,
+        size_t capture_count)
+{
+    log_msg(LOG_INFO, "Kicking off TCP server to listen on port %i.",
+            opts->tcpserv_port);
+#if CODE_COVERAGE
+    (void)capture_fds;
+    (void)capture_count;
+    return tcp_worker(opts, 0);
+#else
+    const int signals[] = {SIGTERM, SIGINT, SIGHUP, SIGUSR1, SIGUSR2, SIGCHLD};
+    sigset_t block, previous;
+    pid_t pid, parent = getpid();
+    size_t i;
+    int fork_error, result;
+
+    if(capture_count != 0)
+    {
+        if(capture_fds == NULL)
+        {
+            errno = EINVAL;
+            return -1;
+        }
+        /* An active backend with no identifiable descriptor has not supplied
+         * a usable isolation context. Leave its parent resources alone.
+         */
+        for(i = 0; i < capture_count && capture_fds[i] < 0; i++)
+            ;
+        if(i == capture_count)
+        {
+            errno = EINVAL;
+            return -1;
+        }
+    }
+    if(sigemptyset(&block) < 0)
+        return -1;
+    for(i = 0; i < sizeof(signals) / sizeof(signals[0]); i++)
+        if(sigaddset(&block, signals[i]) < 0)
+            return -1;
+    if(sigprocmask(SIG_BLOCK, &block, &previous) < 0)
+        return -1;
+    pid = fork();
+    fork_error = errno;
+    if(pid != 0)
+    {
+        opts->tcp_server_pid = pid;
+        if(pid > 0)
+        {
+            opts->tcp_server_owner = parent;
+            opts->tcp_child_unavailable = 0;
+            opts->tcp_stop_result = STOP_NOT_ATTEMPTED;
+            opts->tcp_stop_detail = 0;
+        }
+        if(sigprocmask(SIG_SETMASK, &previous, NULL) < 0)
+        {
+            log_msg(LOG_ERR, "Cannot restore parent signal mask: %s", strerror(errno));
+            /* Preserve a successful registration for parent-side supervision. */
+            return -1;
+        }
+        errno = fork_error;
+        return pid;
+    }
+    if(tcp_worker_detach(opts, capture_fds, capture_count) < 0 ||
+        tcp_worker_signals(&previous) < 0)
+        _exit(EXIT_FAILURE);
+    result = tcp_worker(opts, parent);
+    _exit(result < 0 ? EXIT_FAILURE : EXIT_SUCCESS);
+#endif
+}
+
+int
+run_tcp_server(fko_srv_options_t *opts)
+{
+    return tcp_spawn(opts, NULL, 0);
 }
 
 /***EOF***/

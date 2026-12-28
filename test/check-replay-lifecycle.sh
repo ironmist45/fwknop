@@ -81,6 +81,11 @@ if [[ $suite != dc2 ]]; then
                 "${libs[@]}" -o "$work/tcp-child-stop"
             "$work/tcp-child-stop"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/tcp-child-isolation.c server/sig_handler.c \
+                "-Wl,--wrap=fork,--wrap=getpid,--wrap=getppid,--wrap=sigprocmask,--wrap=sigaction,--wrap=close,--wrap=open,--wrap=fcntl,--wrap=socket,--wrap=setsockopt,--wrap=bind,--wrap=listen,--wrap=select,--wrap=accept,--wrap=shutdown,--wrap=usleep,--wrap=waitpid,--wrap=_exit,--wrap=closelog" \
+                "${libs[@]}" -o "$work/tcp-child-isolation"
+            "$work/tcp-child-isolation"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/pid-fd-contract.c -o "$work/pid-fd-contract"
             "$work/pid-fd-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \

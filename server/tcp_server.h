@@ -52,7 +52,11 @@ struct tcp_child_status {
 };
 
 struct tcp_child_status tcp_child_observe(fko_srv_options_t *opts);
-void tcp_child_service(fko_srv_options_t *opts, int *last_error);
+/* The descriptor list names capture resources borrowed by the parent.
+ * Only the new child closes its inherited copies; negative entries are absent.
+ */
+void tcp_child_service(fko_srv_options_t *opts, int *last_error,
+        const int *capture_fds, size_t capture_count);
 
 enum tcp_stop_result {
     STOP_NOT_ATTEMPTED,

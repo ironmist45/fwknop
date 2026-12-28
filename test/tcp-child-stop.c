@@ -178,7 +178,7 @@ int main(void)
     reset(1); signal_error=EPERM; cleanup(EXIT_SUCCESS); assert(exit_code==EXIT_FAILURE && terms==1 && cleaned>=3); passed(21);
     reset(1); options.enable_fw=1; signal_error=EPERM; sig_handler(SIGHUP); assert(handle_signals(&options)<0); before=waits; cleanup(EXIT_FAILURE); assert(exit_code==EXIT_FAILURE && waits==before && terms==1 && cleaned>=4); passed(22);
     reset(1); shutdown_during_wait=1; exit_on_force=1; sig_handler(SIGHUP); assert(handle_signals(&options)==1 && got_sigterm && forces==1); passed(23);
-    reset(1); tcp_child_service(&options,&last_error); assert(waits==1 && !terms && !forces && options.tcp_server_pid==registered); passed(24);
+    reset(1); tcp_child_service(&options,&last_error,NULL,0); assert(waits==1 && !terms && !forces && options.tcp_server_pid==registered); passed(24);
     puts("[PASS] 24 isolated TCP child stop contract cases");
     return 0;
 }

@@ -65,6 +65,8 @@ pcap_capture(fko_srv_options_t *opts)
     int                 set_direction = 1;
     int                 pcap_file_mode = 0;
     int                 tcp_child_error = 0;
+    int                 capture_fds[3];
+    FILE               *capture_file;
     int                 chk_rm_all = 0;
 
 #if FIREWALL_IPFW
@@ -183,6 +185,14 @@ pcap_capture(fko_srv_options_t *opts)
         clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
     }
 
+    /* Record only the descriptors owned by this capture handle. The child
+     * must not invoke pcap_close() on the inherited library object.
+     */
+    capture_file = pcap_file(pcap);
+    capture_fds[0] = pcap_fileno(pcap);
+    capture_fds[1] = pcap_get_selectable_fd(pcap);
+    capture_fds[2] = capture_file ? fileno(capture_file) : -1;
+
     log_msg(LOG_INFO, "Starting fwknopd main event loop.");
 
     /* Jump into our home-grown packet cature loop.
@@ -194,7 +204,8 @@ pcap_capture(fko_srv_options_t *opts)
 #endif
         /* Observe the registered TCP child independently of notifications.
         */
-        tcp_child_service(opts, &tcp_child_error);
+        tcp_child_service(opts, &tcp_child_error, capture_fds,
+                sizeof(capture_fds) / sizeof(capture_fds[0]));
 
         if(sig_do_stop())
         {
