@@ -82,7 +82,7 @@ static int process_nfq_packet(struct nfq_q_handle *qh,
 int
 nfq_capture(fko_srv_options_t *opts)
 {
-    int                 res, fd_flags;
+    int                 res, fd_flags, rv = -1;
     int                 nfq_errcnt = 0;
     int                 pending_break = 0;
     int                 tcp_child_error = 0;
@@ -93,13 +93,13 @@ nfq_capture(fko_srv_options_t *opts)
     */
     int                  nfq_fd;
     struct nfq_handle   *nfq_h;
-    struct nfq_q_handle *nfq_qh;
+    struct nfq_q_handle *nfq_qh = NULL;
     struct nfnl_handle  *nfq_nh;
 
     nfq_h = nfq_open();
     if (!nfq_h) {
         log_msg(LOG_ERR, "[*] nfq_open error\n");
-        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+        return -1;
     }
 
     /* Unbind existing nf_queue handler for AF_INET (if any)
@@ -114,7 +114,7 @@ nfq_capture(fko_srv_options_t *opts)
     res =  nfq_bind_pf(nfq_h, AF_INET);
     if ( res < 0) {
         log_msg(LOG_ERR, "Error during nfq_bind_pf(), error: %d\n", res);
-        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+        goto out;
     }
 
     /* Create queue
@@ -122,7 +122,7 @@ nfq_capture(fko_srv_options_t *opts)
     nfq_qh = nfq_create_queue(nfq_h,  atoi(opts->config[CONF_NFQ_QUEUE_NUMBER]), &process_nfq_packet, opts);
     if (!nfq_qh) {
         log_msg(LOG_ERR, "Error during nfq_create_queue()\n");
-        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+        goto out;
     }
 
     /* Set the amount of data to be copied to userspace for each packet
@@ -130,7 +130,7 @@ nfq_capture(fko_srv_options_t *opts)
     */
     if (nfq_set_mode(nfq_qh, NFQNL_COPY_PACKET, 0xffff) < 0) {
         log_msg(LOG_ERR, "Can't set packet_copy mode\n");
-        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+        goto out;
     }
 
     /* Get the netlink handle associated with the given queue connection
@@ -147,7 +147,7 @@ nfq_capture(fko_srv_options_t *opts)
     {
         log_msg(LOG_ERR, "nfq_capture: fcntl F_GETFL error: %s",
             strerror(errno));
-        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+        goto out;
     }
 
     fd_flags |= O_NONBLOCK;
@@ -156,7 +156,7 @@ nfq_capture(fko_srv_options_t *opts)
     {
         log_msg(LOG_ERR, "nfq_capture: fcntl F_SETFL error setting O_NONBLOCK: %s",
             strerror(errno));
-        exit(EXIT_FAILURE);
+        goto out;
     }
 
     log_msg(LOG_INFO, "Starting fwknopd main event loop.");
@@ -224,7 +224,7 @@ nfq_capture(fko_srv_options_t *opts)
                 log_msg(LOG_ERR, "[*] %i consecutive nfq errors.  Giving up",
                     nfq_errcnt
                 );
-                clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+                goto out;
             }
 
         }
@@ -243,9 +243,18 @@ nfq_capture(fko_srv_options_t *opts)
         usleep(atoi(opts->config[CONF_NFQ_LOOP_SLEEP]));
     }
 
-    nfq_destroy_queue(nfq_qh);
-    nfq_close(nfq_h);
-
-    return(0);
+    rv = 0;
+out:
+    if(nfq_qh != NULL && nfq_destroy_queue(nfq_qh) < 0)
+    {
+        log_msg(LOG_ERR, "nfq_capture: queue cleanup failed");
+        rv = -1;
+    }
+    if(nfq_close(nfq_h) < 0)
+    {
+        log_msg(LOG_ERR, "nfq_capture: handle cleanup failed");
+        rv = -1;
+    }
+    return rv;
 }
 /***EOF***/

@@ -97,6 +97,14 @@ if [[ $suite != dc2 ]]; then
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/restart-contract.c -o "$work/restart-report"
             "$work/restart-report"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/capture-backend-contract.c -o "$work/capture-contract"
+            "$work/capture-contract"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DCAP_TEST_UDP \
+                test/capture-backend-contract.c common/strlcpy.c \
+                "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=select,--wrap=recvfrom" \
+                -o "$work/capture-udp-contract"
+            "$work/capture-udp-contract"
         done
         gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-wire.c \
             server/replay_cache_policy.c "-Wl,--wrap=time" "-Wl,--start-group" \

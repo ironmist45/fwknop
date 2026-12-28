@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              d4fb592fb6d63639f8b5cf02db348b39c7db6c532c0d5b7694b4cb4e2937e1cd)
+              e6b2ff393ce1a49ac6c52861011967eb007b97b079815860f9d9911bd28cca4a)
           test "$(git ls-tree "$frozen" -- server/fwknopd.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.h" |
@@ -131,7 +131,7 @@ jobs:
               b368b694eb5edbec395d9b689341577404251f38dcac90fa7e6885581f843880)
           git show HEAD:server/nfq_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              42cb590ada136328121e0bbb18d846ba11325a9e0e7ca4778005093910b9c66f)
+              fb6da30e054927716c5cb12bb898531d88a4bbc2642eb6c718469692707071f0)
           test "$(git ls-tree "$frozen" -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/pcap_capture.c" |
@@ -139,7 +139,7 @@ jobs:
               d238b5f707dfb03a466078c6ad50a78b675575c4b2850b47ff4d7f78c22ee2e9)
           git show HEAD:server/pcap_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              93d220b5c7f2b3229aa9ccbec9616f01f4b8cfeb776f586ff0d54215a2909bc1)
+              e9022b7ec16eff103c5b138b2ca0490512a72e7094c48d6ae02b6677125bcff3)
           test "$(git ls-tree "$frozen" -- server/sig_handler.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/sig_handler.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/sig_handler.c" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              edba79a9bbfbd129f97e82e8f6d4281b9f3e2070490fc25fd4faaa1e9307b595)
+              b03483f95923687493ef48a0bd7c279cf57d4d910a8e587f4132af7e2212d0c3)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -241,6 +241,21 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               4a5b665e4fd271b53e31c9f059e59ca74187dc51dab3749c44c412638c6ede25)
           printf "%s\n" "PASS B5-OBS-19 approved restart request contract"
+          # OBS-20: pin the reviewed UDP backend and capture contract harness.
+          test "$(git ls-tree "$frozen" -- server/udp_server.c | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- server/udp_server.c | cut -d" " -f1)" = 100644
+          git show "$frozen:server/udp_server.c" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              9ca981ed99657316a16b34ac4dfacea3932ec7fe0e69ff9e563a78a0c9ecd024)
+          git show HEAD:server/udp_server.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              8365d0bbd1fcd13bb4ab5dbc5e8f1f2ff0ee96558238975a374732515b1ae391)
+          test -z "$(git ls-tree "$frozen" -- test/capture-backend-contract.c)"
+          test "$(git ls-tree HEAD -- test/capture-backend-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/capture-backend-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              4bb7484684ca2abfaff88f490e75c5ac70d8cd9dc4e0234261a726877d0f198a)
+          printf "%s\n" "PASS B5-OBS-20 approved capture backend contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/fwknopd.c' ':(exclude)server/fwknopd.h' \
@@ -256,6 +271,7 @@ jobs:
             ':(exclude)server/config_init.c' ':(exclude)test/cli-mode-contract.c' \
             ':(exclude)test/tcp-child-isolation.c' \
             ':(exclude)test/restart-contract.c' \
+            ':(exclude)server/udp_server.c' ':(exclude)test/capture-backend-contract.c' \
             ':(exclude)doc/fwknopd.man.asciidoc' ':(exclude)server/fwknopd.8.in' \
             ':(exclude)README.md' ':(exclude)TESTING.md' ':(exclude)NEWS' \
             ':(exclude)ChangeLog' ':(exclude)INSTALL' ':(exclude)docs/bionic/BUILD.md' \
@@ -292,6 +308,7 @@ jobs:
             test/cli-mode-contract.c \
             test/tcp-child-isolation.c \
             test/restart-contract.c \
+            test/capture-backend-contract.c \
             debian/changelog debian/libfko3.symbols \
             debian/control \
             debian/rules \
@@ -333,6 +350,7 @@ jobs:
             test/cli-mode-contract.c \
             test/tcp-child-isolation.c \
             test/restart-contract.c \
+            test/capture-backend-contract.c \
             test/replay-v2.c \
             test/replay-wire.c \
             test/cache-v2/bound.dc2 \

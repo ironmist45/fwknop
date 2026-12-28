@@ -180,6 +180,97 @@ start_backend(fko_srv_options_t *opts, const struct backend_reload *old)
 }
 #endif
 
+/* Capture selection is independent of backend execution and resource ownership. */
+enum capture_backend {
+    CAPTURE_NONE, CAPTURE_PCAP, CAPTURE_NFQ, CAPTURE_UDP
+};
+
+static enum capture_backend
+select_capture_backend(int nfq_requested, int udp_requested,
+        int pcap_allowed, int nfq_available, int pcap_available)
+{
+    if(nfq_requested)
+        return nfq_available ? CAPTURE_NFQ : CAPTURE_NONE;
+    if(udp_requested)
+        return CAPTURE_UDP;
+    if(pcap_allowed && pcap_available)
+        return CAPTURE_PCAP;
+    return CAPTURE_NONE;
+}
+
+static enum capture_backend
+capture_backend_for_config(const fko_srv_options_t *opts)
+{
+    const char *udp = opts->config[CONF_ENABLE_UDP_SERVER];
+    int nfq_requested = opts->enable_nfq_capture;
+    int nfq_available = 0, pcap_available = 0;
+
+#if USE_LIBNETFILTER_QUEUE
+    nfq_available = 1;
+    if(opts->config[CONF_ENABLE_NFQ_CAPTURE] != NULL &&
+            strncasecmp(opts->config[CONF_ENABLE_NFQ_CAPTURE], "Y", 1) == 0)
+        nfq_requested = 1;
+#endif
+#if USE_LIBPCAP
+    pcap_available = 1;
+#endif
+    return select_capture_backend(nfq_requested,
+            opts->enable_udp_server || (udp && strncasecmp(udp, "Y", 1) == 0),
+            udp && strncasecmp(udp, "N", 1) == 0,
+            nfq_available, pcap_available);
+}
+
+struct capture_operations {
+    int (*pcap_run)(fko_srv_options_t *);
+    int (*nfq_run)(fko_srv_options_t *);
+    int (*udp_run)(fko_srv_options_t *);
+    int (*tcp_run)(fko_srv_options_t *);
+};
+
+/* Return the common lifecycle decision, not a second capture selection.
+ * Backends return zero after local cleanup, or -1 on failure. */
+static int
+run_selected_capture(fko_srv_options_t *opts, enum capture_backend selected,
+        const struct capture_operations *ops)
+{
+    int result = -1;
+
+    switch(selected)
+    {
+        case CAPTURE_PCAP:
+            if(!ops->pcap_run)
+                break;
+            if(opts->config[CONF_ENABLE_TCP_SERVER] != NULL &&
+                    strncasecmp(opts->config[CONF_ENABLE_TCP_SERVER], "Y", 1) == 0)
+            {
+                if(!ops->tcp_run || ops->tcp_run(opts) < 0)
+                {
+                    log_msg(LOG_ERR, "Fatal run_tcp_server() error");
+                    return -1;
+                }
+            }
+            result = ops->pcap_run(opts);
+            break;
+        case CAPTURE_NFQ:
+            if(ops->nfq_run)
+                result = ops->nfq_run(opts);
+            break;
+        case CAPTURE_UDP:
+            if(ops->udp_run)
+                result = ops->udp_run(opts);
+            break;
+        case CAPTURE_NONE:
+        default:
+            break;
+    }
+    if(result != 0)
+    {
+        log_msg(LOG_ERR, "Capture backend failed");
+        return -1;
+    }
+    return handle_signals(opts);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -189,9 +280,21 @@ main(int argc, char **argv)
     struct backend_reload backend = {0};
 #endif
     int pid_owner = -1; /* Process lifetime, independent of config_init(). */
+    const struct capture_operations capture_ops = {
+#if USE_LIBPCAP
+        .pcap_run = pcap_capture,
+#endif
+#if USE_LIBNETFILTER_QUEUE
+        .nfq_run = nfq_capture,
+#endif
+        .udp_run = run_udp_server,
+        .tcp_run = run_tcp_server
+    };
 
     while(1)
     {
+        enum capture_backend selected = CAPTURE_NONE;
+
         /* Initialize configuration and process command-line options.
         */
         config_init(&opts, argc, argv);
@@ -289,6 +392,19 @@ main(int argc, char **argv)
         */
         set_locale(&opts);
 #endif
+
+        /* Validate run-mode capture before acquiring startup resources.
+         * On an incompatible reload, retain the existing no-firewall-cleanup
+         * policy; terminal CLI modes do not require a capture backend. */
+        if(opts.cli_mode == CLI_MODE_RUN)
+        {
+            selected = capture_backend_for_config(&opts);
+            if(selected == CAPTURE_NONE)
+            {
+                log_msg(LOG_ERR, "No available capture mode specified. Aborting.");
+                clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+            }
+        }
 
         /* Check the runtime path without creating it for terminal modes. */
         if(!opts.afl_fuzzing
@@ -452,64 +568,9 @@ main(int argc, char **argv)
         initialize_firewall_or_exit(&opts);
 #endif
 
-#if USE_LIBNETFILTER_QUEUE
-        /* If we are to acquire SPA data via a libnetfilter_queue, start it up here.
-        */
-        if(opts.enable_nfq_capture ||
-                strncasecmp(opts.config[CONF_ENABLE_NFQ_CAPTURE], "Y", 1) == 0)
+        /* Start exactly one backend, then use the shared lifecycle decision. */
         {
-            nfq_capture(&opts);
-        }
-        else
-#endif
-        /* If we are to acquire SPA data via a UDP socket, start it up here.
-        */
-        if(opts.enable_udp_server ||
-                strncasecmp(opts.config[CONF_ENABLE_UDP_SERVER], "Y", 1) == 0)
-        {
-            if(run_udp_server(&opts) < 0)
-            {
-                log_msg(LOG_ERR, "Fatal run_udp_server() error");
-                clean_exit(&opts, FW_CLEANUP, EXIT_FAILURE);
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        /* Start the optional TCP server before the conditional libpcap capture block.
-        */
-        if(strncasecmp(opts.config[CONF_ENABLE_TCP_SERVER], "Y", 1) == 0)
-        {
-            if(run_tcp_server(&opts) < 0)
-            {
-                log_msg(LOG_ERR, "Fatal run_tcp_server() error");
-                clean_exit(&opts, FW_CLEANUP, EXIT_FAILURE);
-            }
-        }
-
-#if USE_LIBPCAP
-        /* Start packet capture through libpcap.
-        */
-        if(!opts.enable_udp_server
-            && strncasecmp(opts.config[CONF_ENABLE_UDP_SERVER], "N", 1) == 0)
-        {
-            pcap_capture(&opts);
-        }
-        else
-        {
-            log_msg(LOG_ERR, "No available capture mode specified.  Aborting.");
-            clean_exit(&opts, FW_CLEANUP, EXIT_FAILURE);
-        }
-#endif
-
-        /* Exit the main loop when capture termination requires shutdown.
-         * Otherwise, preserve the iptables backend where applicable and
-         * release configuration data before reloading.
-        */
-        {
-            const int signal_result = handle_signals(&opts);
+            const int signal_result = run_selected_capture(&opts, selected, &capture_ops);
             if(signal_result < 0)
                 clean_exit(&opts, FW_CLEANUP, EXIT_FAILURE);
             if(signal_result == 1)

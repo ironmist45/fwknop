@@ -53,7 +53,7 @@ int
 run_udp_server(fko_srv_options_t *opts)
 {
     int                 s_sock, sfd_flags, selval, pkt_len;
-    int                 rv=1, chk_rm_all=0;
+    int                 rv=0, chk_rm_all=0;
     fd_set              sfd_set;
     struct sockaddr_in  saddr, caddr;
     struct timeval      tv;
@@ -80,8 +80,8 @@ run_udp_server(fko_srv_options_t *opts)
     {
         log_msg(LOG_ERR, "run_udp_server: fcntl F_GETFL error: %s",
             strerror(errno));
-        close(s_sock);
-        return -1;
+        rv = -1;
+        goto out;
     }
 
     sfd_flags |= O_NONBLOCK;
@@ -90,8 +90,8 @@ run_udp_server(fko_srv_options_t *opts)
     {
         log_msg(LOG_ERR, "run_udp_server: fcntl F_SETFL error setting O_NONBLOCK: %s",
             strerror(errno));
-        close(s_sock);
-        return -1;
+        rv = -1;
+        goto out;
     }
 
     /* Construct local address structure */
@@ -105,8 +105,8 @@ run_udp_server(fko_srv_options_t *opts)
     {
         log_msg(LOG_ERR, "run_udp_server: bind() failed: %s",
             strerror(errno));
-        close(s_sock);
-        return -1;
+        rv = -1;
+        goto out;
     }
 
     FD_ZERO(&sfd_set);
@@ -234,7 +234,12 @@ run_udp_server(fko_srv_options_t *opts)
 
     } /* infinite while loop */
 
-    close(s_sock);
+out:
+    if(close(s_sock) < 0)
+    {
+        log_msg(LOG_ERR, "run_udp_server: socket cleanup failed: %s", strerror(errno));
+        rv = -1;
+    }
     return rv;
 }
 

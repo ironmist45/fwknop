@@ -58,7 +58,7 @@ pcap_capture(fko_srv_options_t *opts)
     pcap_t              *pcap;
     char                errstr[PCAP_ERRBUF_SIZE] = {0};
     struct bpf_program  fp;
-    int                 res;
+    int                 res, rv = -1;
     int                 pcap_errcnt = 0;
     int                 pending_break = 0;
     int                 promisc = 0;
@@ -92,7 +92,7 @@ pcap_capture(fko_srv_options_t *opts)
         {
             log_msg(LOG_ERR, "[*] pcap_open_offline() error: %s",
                     errstr);
-            clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+            return -1;
         }
     }
     else
@@ -107,7 +107,7 @@ pcap_capture(fko_srv_options_t *opts)
         if(pcap == NULL)
         {
             log_msg(LOG_ERR, "[*] pcap_open_live() error: %s", errstr);
-            clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+            return -1;
         }
     }
 
@@ -120,7 +120,7 @@ pcap_capture(fko_srv_options_t *opts)
             log_msg(LOG_ERR, "[*] Error compiling pcap filter: %s",
                 pcap_geterr(pcap)
             );
-            clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+            goto out;
         }
 
         if(pcap_setfilter(pcap, &fp) == -1)
@@ -128,7 +128,8 @@ pcap_capture(fko_srv_options_t *opts)
             log_msg(LOG_ERR, "[*] Error setting pcap filter: %s",
                 pcap_geterr(pcap)
             );
-            clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+            pcap_freecode(&fp);
+            goto out;
         }
 
         log_msg(LOG_INFO, "PCAP filter is: '%s'", opts->config[CONF_PCAP_FILTER]);
@@ -182,7 +183,7 @@ pcap_capture(fko_srv_options_t *opts)
         log_msg(LOG_ERR, "[*] Error setting pcap nonblocking to %i: %s",
             0, errstr
         );
-        clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+        goto out;
     }
 
     /* Record only the descriptors owned by this capture handle. The child
@@ -250,7 +251,7 @@ pcap_capture(fko_srv_options_t *opts)
                 log_msg(LOG_ERR, "[*] Fatal error from pcap_dispatch: %s",
                     pcap_geterr(pcap)
                 );
-                clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+                goto out;
             }
             else
             {
@@ -264,7 +265,7 @@ pcap_capture(fko_srv_options_t *opts)
                 log_msg(LOG_ERR, "[*] %i consecutive pcap errors.  Giving up",
                     pcap_errcnt
                 );
-                clean_exit(opts, FW_CLEANUP, EXIT_FAILURE);
+                goto out;
             }
         }
         else if(pending_break == 1 || res == -2)
@@ -318,9 +319,10 @@ pcap_capture(fko_srv_options_t *opts)
         usleep(opts->pcap_loop_sleep);
     }
 
+    rv = 0;
+out:
     pcap_close(pcap);
-
-    return(0);
+    return rv;
 }
 
 #endif /* USE_LIBPCAP */
