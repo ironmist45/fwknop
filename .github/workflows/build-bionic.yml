@@ -83,7 +83,7 @@ jobs:
           # B5-06. Require the qualified source and reject any unreviewed path.
           frozen=0540b88f3b467eae762324be40ce2fc3763ed13c
           git merge-base --is-ancestor "$frozen" HEAD
-          # B5-COMMENT-01 / OBS-01-12: permit only the reviewed source revisions.
+          # B5-COMMENT-01 / OBS-01-13: permit only the reviewed source revisions.
           test "$(git ls-tree "$frozen" -- server/fwknopd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.c" |
@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              47164c9ad83a74b043374ecdfc817ae0430b3747c96a2791df0c2c692b12582c)
+              50be3f2066a37689e030400b7ca9eb34b397b69d122c9956af59cab11b9d1272)
           test "$(git ls-tree "$frozen" -- server/fwknopd.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.h" |
@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              c67b963f2f52840abf9ce90794110974a8813e9a3fcc786e56992a686fb17a3c)
+              fdcd7004e39344cc162b414c7b529624bbd0ef263d0ba4bf4db15da66d4d3a68)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,8 +115,8 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              1f4b189fbd199dcf8af57434cc779f4c6a26f93af52590e5ce7592412c216a09)
-          printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-12 approved source identity"
+              2cb2f9241360f3cff682b517a8c256967bb2868e9e8a86047a75731155ede2ff)
+          printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-13 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/fwknopd.c' ':(exclude)server/fwknopd.h' \
             ':(exclude)doc/fwknopd.man.asciidoc' ':(exclude)server/fwknopd.8.in' \

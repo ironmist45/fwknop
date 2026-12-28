@@ -71,6 +71,7 @@ static int retain_pid(fko_srv_options_t *, int);
 static void init_digest_cache(fko_srv_options_t *opts);
 static void set_locale(fko_srv_options_t *opts);
 static int control_pid(fko_srv_options_t *opts, int sig);
+static int query_pid_status(const fko_srv_options_t *opts);
 #if AFL_FUZZING
 static void afl_enc_pkt_from_file(fko_srv_options_t *opts);
 static void afl_pkt_from_stdin(fko_srv_options_t *opts);
@@ -786,21 +787,7 @@ static int restart_fwknopd(fko_srv_options_t * const opts)
 
 static int status_fwknopd(fko_srv_options_t * const opts)
 {
-    pid_t    old_pid;
-
-    old_pid = write_pid_file(opts);
-
-    if(old_pid > 0)
-    {
-        fprintf(stdout, "Detected fwknopd is running (pid=%i).\n", old_pid);
-        return EXIT_SUCCESS;
-    }
-
-    if(old_pid < 0)
-        fprintf(stderr, "Cannot establish fwknopd status.\n");
-    else
-        fprintf(stdout, "No running fwknopd detected.\n");
-    return EXIT_FAILURE;
+    return query_pid_status(opts);
 }
 
 static int handle_signals(fko_srv_options_t *opts)
@@ -1695,6 +1682,92 @@ pid_revalidate(struct pid_target *target, const char *path)
     return result;
 }
 
+static int
+query_pid_status(const fko_srv_options_t *opts)
+{
+    const char *path = opts->config[CONF_FWKNOP_PID_FILE];
+    struct pid_target target = pid_target_init(-1);
+    enum pid_identity_result result;
+    int rechecking = 0;
+    int open_errno = 0;
+
+    /* Reject an unavailable PID file path.
+    */
+    if(path == NULL || *path == '\0')
+    {
+        fprintf(stderr, "Cannot establish fwknopd status: invalid PID file path.\n");
+        return EXIT_FAILURE;
+    }
+
+    /* Observe the PID file without acquiring ownership.
+    */
+    target.pid_file_fd = open(path,
+            O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+
+    if(target.pid_file_fd == -1)
+    {
+        open_errno = errno;
+        result = open_errno == ENOENT ?
+                PID_ID_NOT_FOUND : PID_ID_UNKNOWN;
+    }
+    else
+    {
+        result = pid_inspect(&target, path);
+
+        /* Revalidate the initially verified instance.
+        */
+        if(result == PID_ID_VERIFIED)
+        {
+            rechecking = 1;
+            result = pid_revalidate(&target, path);
+        }
+    }
+
+    /* Complete descriptor cleanup before reporting success.
+    */
+    if(!pid_target_close(&target))
+    {
+        fprintf(stderr,
+                "Cannot establish fwknopd status: descriptor cleanup failed.\n");
+        return EXIT_FAILURE;
+    }
+
+    if(result == PID_ID_VERIFIED)
+    {
+        fprintf(stdout,
+                "Detected fwknopd is running (pid=%i).\n",
+                target.pid);
+        return EXIT_SUCCESS;
+    }
+
+    if(!rechecking &&
+            (result == PID_ID_NOT_FOUND ||
+             result == PID_ID_UNLOCKED))
+    {
+        fprintf(stdout, "No running fwknopd detected.\n");
+    }
+    else if(open_errno != 0)
+    {
+        fprintf(stderr,
+                "Cannot establish fwknopd status: %s.\n",
+                strerror(open_errno));
+    }
+    else if(rechecking)
+    {
+        fprintf(stderr,
+                "Cannot revalidate fwknopd status: %s.\n",
+                pid_identity_name(result));
+    }
+    else
+    {
+        fprintf(stderr,
+                "Cannot establish fwknopd status: %s.\n",
+                pid_identity_name(result));
+    }
+
+    return EXIT_FAILURE;
+}
+
 /* Never call this on a descriptor for which this process owns the lock.
  * Ownership of the failed contender's descriptor is transferred here.
  */
@@ -1856,6 +1929,13 @@ control_pid(fko_srv_options_t *opts, int sig)
     (void)opts;
     (void)sig;
     fprintf(stderr, "PID process identity verification unavailable.\n");
+    return EXIT_FAILURE;
+}
+static int
+query_pid_status(const fko_srv_options_t *opts)
+{
+    (void)opts;
+    fprintf(stderr, "Cannot establish fwknopd status: PID process identity verification unavailable.\n");
     return EXIT_FAILURE;
 }
 #endif

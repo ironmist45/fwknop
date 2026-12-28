@@ -360,9 +360,11 @@ writes run time state files\&. The default is
 .PP
 \fB\-S, \-\-status\fR
 .RS 4
-Display the status of any
-\fBfwknopd\fR
-processes that may or not be running\&. If there is an existing fwknopd process then 0 is returned for the exit status and 1 is returned otherwise\&.
+Check the configured PID file and verify its lock owner and process
+identity without creating or changing the PID file, acquiring a lock,
+or sending a signal\&. Return 0 only for a verified running instance;
+return 1 if none is detected or identity cannot be confirmed\&.
+The result is a point-in-time observation, not a readiness check\&.
 .RE
 .PP
 \fB\-\-syslog\-enable\fR

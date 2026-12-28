@@ -181,5 +181,15 @@ The stop command sends one SIGTERM and waits up to four seconds to
 confirm termination of the original process; it never sends SIGKILL.
 The restart command sends one SIGHUP and does not attest reload success.
 Linux 4.15-compatible numeric signaling retains a residual race between
-the final identity check and signal delivery. The status command still
-uses the existing writer path; read-only status is a separate change.
+the final identity check and signal delivery.
+
+## Read-only PID status (OBS-13)
+
+The standalone PID status command observes the configured PID file and
+verifies the existing lock owner and process identity without acquiring
+the PID lock, writing the file, creating directories or sending signals.
+An absent or unlocked file is not proof that no daemon exists elsewhere.
+Exit 0 confirms a verified instance at observation time; exit 1 denotes
+absence or an inability to confirm identity. PID status is not a
+firewall or service readiness check. Keep PID file permissions and
+ownership unchanged; use the service manager for deployment and recovery.
