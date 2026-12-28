@@ -64,9 +64,8 @@ pcap_capture(fko_srv_options_t *opts)
     int                 promisc = 0;
     int                 set_direction = 1;
     int                 pcap_file_mode = 0;
-    int                 status;
+    int                 tcp_child_error = 0;
     int                 chk_rm_all = 0;
-    pid_t               child_pid;
 
 #if FIREWALL_IPFW
     time_t              now;
@@ -193,34 +192,9 @@ pcap_capture(fko_srv_options_t *opts)
 #if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
         replay_maintenance(opts);
 #endif
-        /* If we got a SIGCHLD and it was the tcp server, then handle it here.
+        /* Observe the registered TCP child independently of notifications.
         */
-        if(got_sigchld)
-        {
-            if(opts->tcp_server_pid > 0)
-            {
-                child_pid = waitpid(0, &status, WNOHANG);
-
-                if(child_pid == opts->tcp_server_pid)
-                {
-                    if(WIFSIGNALED(status))
-                        log_msg(LOG_WARNING, "TCP server got signal: %i",  WTERMSIG(status));
-
-                    log_msg(LOG_WARNING,
-                        "TCP server exited with status of %i. Attempting restart.",
-                        WEXITSTATUS(status)
-                    );
-
-                    opts->tcp_server_pid = 0;
-
-                    /* Attempt to restart tcp server ? */
-                    usleep(1000000);
-                    run_tcp_server(opts);
-                }
-            }
-
-            got_sigchld = 0;
-        }
+        tcp_child_service(opts, &tcp_child_error);
 
         if(sig_do_stop())
         {

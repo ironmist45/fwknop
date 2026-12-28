@@ -34,6 +34,27 @@
 */
 int run_tcp_server(fko_srv_options_t *opts);
 
+/* Observation results belong only to the registered TCP child.
+*/
+enum tcp_child_result {
+    CHLD_NOT_TRACKED,
+    CHLD_PENDING,
+    CHLD_EXITED,
+    CHLD_SIGNALED,
+    CHLD_UNAVAILABLE,
+    CHLD_ERROR
+};
+
+struct tcp_child_status {
+    enum tcp_child_result result;
+    pid_t pid;
+    int detail;
+};
+
+struct tcp_child_status tcp_child_observe(fko_srv_options_t *opts);
+void tcp_child_service(fko_srv_options_t *opts, int *last_error);
+
+
 #endif /* TCP_SERVER_H */
 
 /***EOF***/

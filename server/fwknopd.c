@@ -500,8 +500,13 @@ main(int argc, char **argv)
          * Otherwise, preserve the iptables backend where applicable and
          * release configuration data before reloading.
         */
-        if(handle_signals(&opts) == 1)
-            break;
+        {
+            const int signal_result = handle_signals(&opts);
+            if(signal_result < 0)
+                clean_exit(&opts, FW_CLEANUP, EXIT_FAILURE);
+            if(signal_result == 1)
+                break;
+        }
 #if FIREWALL_IPTABLES
         save_backend(&opts, &backend);
 #endif
@@ -800,10 +805,31 @@ static int handle_signals(fko_srv_options_t *opts)
 
         if(got_sighup)
         {
+            struct tcp_child_status observed = tcp_child_observe(opts);
+
             log_msg(LOG_WARNING, "Got SIGHUP. Re-reading configs.");
+            if(observed.result == CHLD_ERROR || observed.result == CHLD_UNAVAILABLE)
+            {
+                log_msg(LOG_ERR, "Cannot establish TCP child ownership before reload.");
+                return -1;
+            }
             if(opts->tcp_server_pid > 0)
                 kill(opts->tcp_server_pid, SIGTERM);
             usleep(1000000);
+
+            /* Do not discard ownership when config_init() resets opts.
+             * Leave the existing stop policy unchanged; an unresolved
+             * child requires controlled failure instead of a new instance.
+            */
+            observed = tcp_child_observe(opts);
+            if(observed.result == CHLD_PENDING || observed.result == CHLD_ERROR ||
+                    observed.result == CHLD_UNAVAILABLE)
+            {
+                log_msg(LOG_ERR, "TCP child unresolved after reload stop; reload aborted.");
+                return -1;
+            }
+            if(got_sigint || got_sigterm)
+                return 1;
             got_sighup = 0;
             rv = 0;  /* this means fwknopd will not exit */
         }

@@ -31,18 +31,13 @@
 #include "log_msg.h"
 #include "sig_handler.h"
 
-#if HAVE_SYS_WAIT_H
-  #include <sys/wait.h>
-#endif
+volatile sig_atomic_t got_signal     = 0;    /* General signal flag (break capture) */
 
-sig_atomic_t got_signal     = 0;    /* General signal flag (break capture) */
-
-sig_atomic_t got_sighup     = 0;    /* SIGHUP flag  */
-sig_atomic_t got_sigint     = 0;    /* SIGINT flag  */
-sig_atomic_t got_sigterm    = 0;    /* SIGTERM flag */
-sig_atomic_t got_sigusr1    = 0;    /* SIGUSR1 flag */
-sig_atomic_t got_sigusr2    = 0;    /* SIGUSR2 flag */
-sig_atomic_t got_sigchld    = 0;    /* SIGCHLD flag */
+volatile sig_atomic_t got_sighup     = 0;    /* SIGHUP flag  */
+volatile sig_atomic_t got_sigint     = 0;    /* SIGINT flag  */
+volatile sig_atomic_t got_sigterm    = 0;    /* SIGTERM flag */
+volatile sig_atomic_t got_sigusr1    = 0;    /* SIGUSR1 flag */
+volatile sig_atomic_t got_sigusr2    = 0;    /* SIGUSR2 flag */
 
 sigset_t    *csmask;
 
@@ -51,7 +46,11 @@ sigset_t    *csmask;
 void
 sig_handler(int sig)
 {
-    int o_errno;
+    /* Child owners collect status in normal execution context.
+    */
+    if(sig == SIGCHLD)
+        return;
+
     got_signal = sig;
 
     switch(sig) {
@@ -69,12 +68,6 @@ sig_handler(int sig)
             return;
         case SIGUSR2:
             got_sigusr2 = 1;
-            return;
-        case SIGCHLD:
-            o_errno = errno; /* Save errno */
-            got_sigchld = 1;
-            waitpid(-1, NULL, WNOHANG);
-            errno = o_errno; /* restore errno (in case reset by waitpid) */
             return;
     }
 }

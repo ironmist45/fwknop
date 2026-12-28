@@ -32,14 +32,13 @@
 
 #include <signal.h>
 
-extern sig_atomic_t got_signal;
+extern volatile sig_atomic_t got_signal;
 
-extern sig_atomic_t got_sighup;
-extern sig_atomic_t got_sigint;
-extern sig_atomic_t got_sigterm;
-extern sig_atomic_t got_sigusr1;
-extern sig_atomic_t got_sigusr2;
-extern sig_atomic_t got_sigchld;
+extern volatile sig_atomic_t got_sighup;
+extern volatile sig_atomic_t got_sigint;
+extern volatile sig_atomic_t got_sigterm;
+extern volatile sig_atomic_t got_sigusr1;
+extern volatile sig_atomic_t got_sigusr2;
 
 void sig_handler(int sig);
 int set_sig_handlers(void);

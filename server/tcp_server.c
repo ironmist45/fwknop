@@ -34,6 +34,11 @@
 #include "utils.h"
 #include <errno.h>
 #include "replay_cache.h"
+#include "sig_handler.h"
+
+#if HAVE_SYS_WAIT_H
+  #include <sys/wait.h>
+#endif
 
 #if HAVE_SYS_SOCKET_H
   #include <sys/socket.h>
@@ -47,6 +52,111 @@
 
 #include <fcntl.h>
 #include <sys/select.h>
+
+/* Observe only the registered child, in normal execution context.
+ * A notification is not a prerequisite for polling a waitable child.
+*/
+struct tcp_child_status
+tcp_child_observe(fko_srv_options_t *opts)
+{
+    const int original_errno = errno;
+    struct tcp_child_status observation = {CHLD_NOT_TRACKED, 0, 0};
+    int status, attempt;
+    pid_t waited = 0;
+
+    if(opts->tcp_server_pid <= 0)
+        return observation;
+
+    observation.pid = opts->tcp_server_pid;
+    for(attempt = 0; attempt < 3; attempt++)
+    {
+        waited = waitpid(observation.pid, &status, WNOHANG);
+        if(waited != -1 || errno != EINTR)
+            break;
+    }
+
+    if(waited == 0)
+        observation.result = CHLD_PENDING;
+    else if(waited == observation.pid)
+    {
+        if(WIFEXITED(status))
+        {
+            observation.result = CHLD_EXITED;
+            observation.detail = WEXITSTATUS(status);
+            opts->tcp_server_pid = 0;
+        }
+        else if(WIFSIGNALED(status))
+        {
+            observation.result = CHLD_SIGNALED;
+            observation.detail = WTERMSIG(status);
+            opts->tcp_server_pid = 0;
+        }
+        else
+            observation.result = CHLD_PENDING;
+    }
+    else if(waited == -1 && errno == ECHILD)
+    {
+        /* No waitable child: discard the stale ownership record, not a
+         * fabricated termination result. Do not request a restart.
+        */
+        observation.result = CHLD_UNAVAILABLE;
+        observation.detail = ECHILD;
+        opts->tcp_server_pid = 0;
+    }
+    else
+    {
+        observation.result = CHLD_ERROR;
+        observation.detail = waited == -1 ? errno : EIO;
+    }
+    errno = original_errno;
+    return observation;
+}
+
+/* Common periodic service for capture backends. Preserve the existing
+ * single restart attempt and delay, but only for a confirmed termination.
+*/
+void
+tcp_child_service(fko_srv_options_t *opts, int *last_error)
+{
+    const struct tcp_child_status observed = tcp_child_observe(opts);
+
+    if(observed.result == CHLD_ERROR)
+    {
+        if(*last_error != observed.detail)
+            log_msg(LOG_WARNING, "Cannot observe TCP server child: %s",
+                strerror(observed.detail));
+        *last_error = observed.detail;
+        return;
+    }
+    *last_error = 0;
+
+    if(observed.result == CHLD_UNAVAILABLE)
+    {
+        log_msg(LOG_WARNING, "TCP server child status unavailable; no restart attempted.");
+        return;
+    }
+    if(observed.result != CHLD_EXITED && observed.result != CHLD_SIGNALED)
+        return;
+
+    if(observed.result == CHLD_EXITED)
+        log_msg(LOG_WARNING, "TCP server exited with status %i.", observed.detail);
+    else
+        log_msg(LOG_WARNING, "TCP server terminated by signal %i.", observed.detail);
+
+    if(got_sighup || got_sigint || got_sigterm)
+        return;
+
+    usleep(1000000);
+    if(got_sighup || got_sigint || got_sigterm)
+        return;
+
+    log_msg(LOG_WARNING, "Attempting TCP server restart.");
+    if(run_tcp_server(opts) <= 0)
+    {
+        opts->tcp_server_pid = 0;
+        log_msg(LOG_ERR, "TCP server restart failed.");
+    }
+}
 
 /* Fork off and run a "dummy" TCP server. The return value is the PID of
  * the child process or -1 if there is a fork error.

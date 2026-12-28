@@ -82,7 +82,7 @@ expiry_clock_ms(void)
 }
 
 /* Return success only for a complete stream and a confirmed zero exit.
- * Block the daemon's SIGCHLD reaper while this call owns the child. */
+ * Block SIGCHLD while this call owns the child and restore the caller's mask. */
 int
 run_expiry_command(char *const argv[], char *output, size_t capacity, int timeout_ms)
 {
@@ -179,7 +179,7 @@ valid_command(const char *cmd)
     return have_arg;
 }
 
-/* The single-threaded daemon's SIGCHLD handler calls waitpid(-1).
+/* Synchronous execution owns its child status.
  * Keep synchronous children private until their status has been collected.
  * Restore the caller's exact mask in the child before running any command. */
 static pid_t
