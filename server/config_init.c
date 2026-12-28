@@ -1132,6 +1132,8 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
     struct replay_store *store = opts->digest_cache;
 #endif
     memset(opts, 0x00, sizeof(fko_srv_options_t));
+    /* Only retain_pid() restores the separately owned PID descriptor. */
+    opts->lock_fd = -1;
 #if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
     opts->digest_cache = store;
 #endif

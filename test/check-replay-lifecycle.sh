@@ -80,6 +80,9 @@ if [[ $suite != dc2 ]]; then
                 "-Wl,--wrap=waitpid,--wrap=kill,--wrap=clock_gettime,--wrap=nanosleep,--wrap=exit,--wrap=fork,--wrap=socket,--wrap=usleep" \
                 "${libs[@]}" -o "$work/tcp-child-stop"
             "$work/tcp-child-stop"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/pid-fd-contract.c -o "$work/pid-fd-contract"
+            "$work/pid-fd-contract"
         done
         gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-wire.c \
             server/replay_cache_policy.c "-Wl,--wrap=time" "-Wl,--start-group" \

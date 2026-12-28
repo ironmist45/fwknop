@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              74962768077625071c0b56f05384a185ebe3a051746665ce8b7192a488ea29c5)
+              ce9a8f36dfa97119be2d8824b586728bc9486c4dccc417898bd5c712d3e171a9)
           test "$(git ls-tree "$frozen" -- server/fwknopd.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.h" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              b10062c05b319d63baa055216cf4a5da10b26c3295ea8e90d333524ad7002b5a)
+              2bd6f945433cee3806a702bd60eb9121857db2bf77ae43dda9b846d477b054ea)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -205,6 +205,21 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               063097d7ed055d14dc782b37f0211272efbeaf4cf15eefd29dd8c2234627b560)
           printf "%s\n" "PASS B5-OBS-15 approved stop contract"
+          # OBS-16: pin the reviewed PID descriptor and stdio contract.
+          test "$(git ls-tree "$frozen" -- server/config_init.c | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- server/config_init.c | cut -d" " -f1)" = 100644
+          git show "$frozen:server/config_init.c" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              37a1dc16f3de7c93ee70ab068bf30ce3ee1c0e46c10a3ec516ffadb14a28e01e)
+          git show HEAD:server/config_init.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              3b00de6d5d4794ee4795521a0bf31f7298b5be456150f15a482003d9a0aa6c1a)
+          test -z "$(git ls-tree "$frozen" -- test/pid-fd-contract.c)"
+          test "$(git ls-tree HEAD -- test/pid-fd-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/pid-fd-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              33536dd63d7093c8f28ff172849771b8963e8f9954f5ad053024b366a35fb1dc)
+          printf "%s\n" "PASS B5-OBS-16 approved descriptor contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/fwknopd.c' ':(exclude)server/fwknopd.h' \
@@ -216,7 +231,8 @@ jobs:
             ':(exclude)server/tcp_server.c' \
             ':(exclude)server/tcp_server.h' \
             ':(exclude)server/fwknopd_common.h' ':(exclude)server/utils.c' \
-            ':(exclude)test/tcp-child-stop.c' \
+            ':(exclude)test/tcp-child-stop.c' ':(exclude)test/pid-fd-contract.c' \
+            ':(exclude)server/config_init.c' \
             ':(exclude)doc/fwknopd.man.asciidoc' ':(exclude)server/fwknopd.8.in' \
             ':(exclude)README.md' ':(exclude)TESTING.md' ':(exclude)NEWS' \
             ':(exclude)ChangeLog' ':(exclude)INSTALL' ':(exclude)docs/bionic/BUILD.md' \
@@ -249,6 +265,7 @@ jobs:
             test/check-replay-package.sh test/replay-package.c \
             test/check-replay-lifecycle.sh test/replay-reload.c \
             test/tcp-child-stop.c \
+            test/pid-fd-contract.c \
             debian/changelog debian/libfko3.symbols \
             debian/control \
             debian/rules \
@@ -286,6 +303,7 @@ jobs:
             test/replay-lifecycle.c \
             test/replay-reload.c \
             test/tcp-child-stop.c \
+            test/pid-fd-contract.c \
             test/replay-v2.c \
             test/replay-wire.c \
             test/cache-v2/bound.dc2 \

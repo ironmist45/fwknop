@@ -1044,8 +1044,67 @@ make_dir_path(const char * const run_dir)
     return ensure_dir_component(tmp_path);
 }
 
-/* Become a daemon: fork(), start a new session, chdir "/",
- * and close unneeded standard filehandles.
+/* Consume an owned, unlocked, close-on-exec descriptor. Reserve the
+ * standard descriptor range for stdio. Never use this after lockf().
+*/
+static int
+normalize_owned_fd(int fd)
+{
+    int moved, saved_errno;
+
+    if(fd < 0 || fd > STDERR_FILENO)
+        return fd;
+
+    moved = fcntl(fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+    if(moved < 0)
+    {
+        saved_errno = errno;
+        close(fd);
+        errno = saved_errno;
+        return -1;
+    }
+
+    if(close(fd) < 0)
+    {
+        saved_errno = errno;
+        close(moved);
+        errno = saved_errno;
+        return -1;
+    }
+    return moved;
+}
+
+/* Attach all standard streams to /dev/null before acquiring the PID lock.
+ * The temporary descriptor must not alias any of the destination streams.
+*/
+static int
+prepare_daemon_stdio(void)
+{
+    int fd, target, saved_errno;
+
+    fd = open("/dev/null", O_RDWR|O_CLOEXEC);
+    if(fd < 0)
+        return -1;
+
+    fd = normalize_owned_fd(fd);
+    if(fd < 0)
+        return -1;
+
+    for(target = STDIN_FILENO; target <= STDERR_FILENO; target++)
+    {
+        if(dup2(fd, target) < 0)
+        {
+            saved_errno = errno;
+            close(fd);
+            errno = saved_errno;
+            return -1;
+        }
+    }
+
+    return close(fd);
+}
+
+/* Become a daemon: fork(), start a new session, redirect stdio and chdir "/".
 */
 static void
 daemonize_process(fko_srv_options_t * const opts)
@@ -1072,36 +1131,35 @@ daemonize_process(fko_srv_options_t * const opts)
     */
     setsid();
 
+    if(prepare_daemon_stdio() < 0)
+    {
+        log_msg(LOG_ERR, "Unable to prepare daemon standard streams: %s",
+                strerror(errno));
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
+
     /* Acquire the PID file lock and write the current PID.
      * Abort startup if the lock is held or acquisition fails.
     */
     old_pid = write_pid_file(opts);
     if(old_pid > 0)
     {
-        fprintf(stderr,
-            "[*] An instance of fwknopd is already running: (PID=%i).\n", old_pid
-        );
+        log_msg(LOG_ERR, "An instance of fwknopd is already running (PID=%i).",
+                old_pid);
         clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
     }
     else if(old_pid < 0)
     {
-        fprintf(stderr,
-                "[*] PID file lock unavailable.\n");
+        log_msg(LOG_ERR, "PID file lock unavailable.");
         clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
     }
 
     /* Chdir to the root of the filesystem
     */
     if ((chdir("/")) < 0) {
-        perror("Could not chdir() to /: ");
+        log_msg(LOG_ERR, "Could not chdir() to /: %s", strerror(errno));
         clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
     }
-
-    /* Close the standard input, output and error descriptors.
-    */
-    close(STDIN_FILENO);
-    close(STDOUT_FILENO);
-    close(STDERR_FILENO);
 
     return;
 }
@@ -1960,13 +2018,26 @@ write_pid_file(fko_srv_options_t *opts)
 
     if(op_fd == -1)
     {
-        perror("Error trying to open PID file: ");
+        if(opts->foreground)
+            perror("Error trying to open PID file: ");
+        else
+            log_msg(LOG_ERR, "Error trying to open PID file: %s", strerror(errno));
         return -1;
     }
 
     if(!validate_pid_fd(op_fd))
     {
         close(op_fd);
+        return -1;
+    }
+
+    /* Move an owned descriptor out of the standard stream range before
+     * taking the lock. The helper consumes the original on failure.
+    */
+    op_fd = normalize_owned_fd(op_fd);
+    if(op_fd < 0)
+    {
+        log_msg(LOG_ERR, "Unable to reserve PID descriptor: %s", strerror(errno));
         return -1;
     }
 
@@ -1982,7 +2053,10 @@ write_pid_file(fko_srv_options_t *opts)
         {
             close(op_fd);
             errno = saved_errno;
-            perror("Unexpected error from lockf");
+            if(opts->foreground)
+                perror("Unexpected error from lockf");
+            else
+                log_msg(LOG_ERR, "Unexpected error from lockf: %s", strerror(saved_errno));
             return -1;
         }
 
