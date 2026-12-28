@@ -116,8 +116,10 @@ COMMAND-LINE OPTIONS
     having to wait for them to be timed out.
 
 *-K, --kill*::
-    Kill the current *fwknopd* process. This provides a quick and easy
-    way to stop *fwknopd* without having to look in the process table.
+    Stop the verified *fwknopd* instance with one SIGTERM. Wait up to
+    four seconds for evidence that the original process has terminated.
+    Return failure if identity or termination cannot be confirmed.
+    Never escalate automatically to SIGKILL.
 
 *--exit-parse-config*::
     Parse config files ('@sysconfdir@/fwknop/fwknopd.conf', and
@@ -193,11 +195,18 @@ COMMAND-LINE OPTIONS
     that this setting is independent of promiscuous mode.
 
 *-R, --restart*::
-    Restart the currently running *fwknopd* processes. This option
+    Send one SIGHUP to the verified running *fwknopd* instance.
+    Success confirms signal delivery, not completion of the reload.
+    This option
     will preserve the command line options that were supplied to the
     original *fwknopd* process but will force *fwknopd* to re-read the
-    'fwknopd.conf' and '@sysconfdir@/fwknop/access.conf' files. This will also force a
-    flush of the current ``FWKNOP'' iptables chain(s).
+    'fwknopd.conf' and '@sysconfdir@/fwknop/access.conf' files. A compatible
+    iptables reload retains existing rules and their expiration deadlines.
+    Incompatible changes require a controlled service restart.
+    On Linux, both PID control options require a matching PID file lock
+    owner and executable identity. Never use them as a substitute for a
+    service manager during a binary upgrade. A residual race remains
+    between verification and numeric signal delivery.
 
 *--rotate-digest-cache*::
     Rotate the digest cache file by renaming it to ``<name>-old'', and

@@ -166,3 +166,20 @@ policy-rc.d was removed. Local firewall initialization scripts
 required a separate compatibility correction (RISK-067).
 Do not copy target-specific firewall settings or secrets into
 generic deployment instructions.
+
+## PID process identity (OBS-12)
+
+The legacy PID control commands verify the existing 0600 PID file, its
+whole-file POSIX write lock owner, and the Linux procfs process identity
+before sending a signal. A mismatched executable inode (including a
+replacement during a package upgrade) or unverifiable identity is a
+failure, not permission to signal. Keep the PID file and its parent
+directories under administrator control. Use the existing service manager
+for controlled upgrades and restarts.
+
+The stop command sends one SIGTERM and waits up to four seconds to
+confirm termination of the original process; it never sends SIGKILL.
+The restart command sends one SIGHUP and does not attest reload success.
+Linux 4.15-compatible numeric signaling retains a residual race between
+the final identity check and signal delivery. The status command still
+uses the existing writer path; read-only status is a separate change.

@@ -165,11 +165,11 @@ firewall rules without having to wait for them to be timed out\&.
 .PP
 \fB\-K, \-\-kill\fR
 .RS 4
-Kill the current
+Stop the verified
 \fBfwknopd\fR
-process\&. This provides a quick and easy way to stop
-\fBfwknopd\fR
-without having to look in the process table\&.
+instance with one SIGTERM\&. Wait up to four seconds for evidence that
+the original process has terminated\&. Return failure if identity or
+termination cannot be confirmed\&. Never escalate automatically to SIGKILL\&.
 .RE
 .PP
 \fB\-\-exit\-parse\-config\fR
@@ -271,9 +271,10 @@ to see them\&. The default is to only sniff packets that are received on the sni
 .PP
 \fB\-R, \-\-restart\fR
 .RS 4
-Restart the currently running
+Send one SIGHUP to the verified running
 \fBfwknopd\fR
-processes\&. This option will preserve the command line options that were supplied to the original
+instance\&. Success confirms signal delivery, not completion of the reload\&.
+This option will preserve the command line options that were supplied to the original
 \fBfwknopd\fR
 process but will force
 \fBfwknopd\fR
@@ -286,6 +287,9 @@ expiration deadlines. Existing grants remain valid until expiry. Changes
 to iptables settings or firewall mode require a controlled restart.
 An incompatible reload exits without flushing the old rules. A service
 manager may restart the daemon and apply the startup flush policy.
+On Linux, both PID control options require a matching PID file lock owner
+and executable identity. Use the service manager during a binary upgrade.
+A residual race remains between verification and numeric signal delivery.
 .RE
 .PP
 \fB\-\-migrate\-digest\-cache\fR=\fIabsolute-path\fR

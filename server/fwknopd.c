@@ -35,6 +35,12 @@
 #include "sig_handler.h"
 #include "replay_cache.h"
 #include <stdbool.h>
+#include <stdint.h>
+#include <time.h>
+#if defined(__linux__)
+#include <sys/vfs.h>
+#include <linux/magic.h>
+#endif
 #include "tcp_server.h"
 #include "udp_server.h"
 
@@ -64,7 +70,7 @@ static void setup_pid(fko_srv_options_t *opts);
 static int retain_pid(fko_srv_options_t *, int);
 static void init_digest_cache(fko_srv_options_t *opts);
 static void set_locale(fko_srv_options_t *opts);
-static pid_t get_running_pid(const fko_srv_options_t *opts);
+static int control_pid(fko_srv_options_t *opts, int sig);
 #if AFL_FUZZING
 static void afl_enc_pkt_from_file(fko_srv_options_t *opts);
 static void afl_pkt_from_stdin(fko_srv_options_t *opts);
@@ -775,28 +781,7 @@ static void setup_pid(fko_srv_options_t *opts)
 
 static int restart_fwknopd(fko_srv_options_t * const opts)
 {
-    int      res = 0;
-    pid_t    old_pid;
-
-    old_pid = get_running_pid(opts);
-
-    if(old_pid > 0)
-    {
-        res = kill(old_pid, SIGHUP);
-        if(res == 0)
-        {
-            fprintf(stdout, "Sent restart signal to fwknopd (pid=%i)\n", old_pid);
-            return EXIT_SUCCESS;
-        }
-        else
-        {
-            perror("Unable to send signal to fwknop: ");
-            return EXIT_FAILURE;
-        }
-    }
-
-    fprintf(stdout, "No running fwknopd detected.\n");
-    return EXIT_FAILURE;
+    return control_pid(opts, SIGHUP);
 }
 
 static int status_fwknopd(fko_srv_options_t * const opts)
@@ -811,7 +796,10 @@ static int status_fwknopd(fko_srv_options_t * const opts)
         return EXIT_SUCCESS;
     }
 
-    fprintf(stdout, "No running fwknopd detected.\n");
+    if(old_pid < 0)
+        fprintf(stderr, "Cannot establish fwknopd status.\n");
+    else
+        fprintf(stdout, "No running fwknopd detected.\n");
     return EXIT_FAILURE;
 }
 
@@ -865,69 +853,7 @@ static int handle_signals(fko_srv_options_t *opts)
 
 static int stop_fwknopd(fko_srv_options_t * const opts)
 {
-    int      res = 0, is_err = 0, sleep_num = 0;
-    pid_t    old_pid;
-
-    old_pid = get_running_pid(opts);
-
-    if(old_pid > 0)
-    {
-        res    = kill(old_pid, SIGTERM);
-        is_err = kill(old_pid, 0);
-
-        if(res == 0 && is_err != 0)
-        {
-            fprintf(stdout, "Killed fwknopd (pid=%i)\n", old_pid);
-            return EXIT_SUCCESS;
-        }
-        else
-        {
-            /* give a bit of time for process shutdown and check again
-            */
-            for (sleep_num = 0; sleep_num < 4; sleep_num++) {
-                is_err = kill(old_pid, 0);
-                if(is_err != 0)
-                {
-                    fprintf(stdout, "Killed fwknopd (pid=%i) via SIGTERM\n",
-                            old_pid);
-                    return EXIT_SUCCESS;
-                }
-                sleep(1);
-            }
-
-            /* Escalate to SIGKILL after the shutdown polling loop completes.
-            */
-            res    = kill(old_pid, SIGKILL);
-            is_err = kill(old_pid, 0);
-            if(res == 0 && is_err != 0)
-            {
-                fprintf(stdout,
-                        "Killed fwknopd (pid=%i) via SIGKILL\n",
-                        old_pid);
-                return EXIT_SUCCESS;
-            }
-            else
-            {
-                sleep(1);
-                is_err = kill(old_pid, 0);
-                if(is_err != 0)
-                {
-                    fprintf(stdout,
-                            "Killed fwknopd (pid=%i) via SIGKILL\n",
-                            old_pid);
-                    return EXIT_SUCCESS;
-                }
-                else
-                {
-                    perror("Unable to kill fwknop: ");
-                    return EXIT_FAILURE;
-                }
-            }
-        }
-    }
-
-    fprintf(stderr, "No running fwknopd detected.\n");
-    return EXIT_FAILURE;
+    return control_pid(opts, SIGTERM);
 }
 
 /* Check an absolute directory path or the directory portion of a file path.
@@ -1284,10 +1210,661 @@ read_pid_value(int fd)
     return 0;
 }
 
+/* PID control uses a single file descriptor and an anchored proc directory.
+ * Linux 4.15 has no pidfd signaling: the final numeric kill remains racy.
+ */
+#if defined(__linux__)
+enum pid_identity_result {
+    PID_ID_VERIFIED,
+    PID_ID_NOT_FOUND,
+    PID_ID_UNLOCKED,
+    PID_ID_INVALID,
+    PID_ID_MISMATCH,
+    PID_ID_GONE,
+    PID_ID_UNKNOWN
+};
+
+struct pid_target {
+    pid_t pid;
+    uint64_t starttime;
+    uid_t uid;
+    dev_t pid_dev, exe_dev;
+    ino_t pid_ino, exe_ino;
+    int pid_file_fd, proc_dir_fd;
+};
+
+static const char *
+pid_identity_name(enum pid_identity_result result)
+{
+    switch(result)
+    {
+        case PID_ID_VERIFIED: return "verified";
+        case PID_ID_NOT_FOUND: return "PID file not found";
+        case PID_ID_UNLOCKED: return "PID file unlocked";
+        case PID_ID_INVALID: return "invalid or unreadable PID record or metadata";
+        case PID_ID_MISMATCH: return "process identity mismatch";
+        case PID_ID_GONE: return "original process gone";
+        default: return "identity unavailable";
+    }
+}
+
+static struct pid_target
+pid_target_init(int fd)
+{
+    struct pid_target target = {0};
+
+    target.pid_file_fd = fd;
+    target.proc_dir_fd = -1;
+    target.uid = geteuid();
+    return target;
+}
+
+/* Linux releases descriptor numbers even on most close errors.
+ * Never retry cleanup on the same descriptor number.
+ */
+static int
+pid_close_fd(int *fd)
+{
+    int old = *fd;
+
+    *fd = -1;
+    if(old >= 0 && close(old) == -1)
+    {
+        perror("Unable to close PID identity descriptor");
+        return 0;
+    }
+    return 1;
+}
+
+static int
+pid_target_close(struct pid_target *target)
+{
+    int proc_ok = pid_close_fd(&target->proc_dir_fd);
+    int file_ok = pid_close_fd(&target->pid_file_fd);
+
+    return proc_ok && file_ok;
+}
+
+static int
+pid_u64(const char *p, const char *end, uint64_t *value)
+{
+    uint64_t n = 0, digit;
+
+    if(p == end)
+        return 0;
+    while(p < end)
+    {
+        if(*p < '0' || *p > '9')
+            return 0;
+        digit = (uint64_t)(*p++ - '0');
+        if(n > (UINT64_MAX - digit) / 10)
+            return 0;
+        n = n * 10 + digit;
+    }
+    *value = n;
+    return 1;
+}
+
+/* The comm field can contain both spaces and parentheses, including LF.
+ * Numeric fields follow the final closing parenthesis.
+ */
+static int
+parse_proc_stat(const char *buf, size_t len, pid_t pid,
+        char *state, uint64_t *starttime)
+{
+    const char *p, *q, *end, *right;
+    uint64_t value;
+    unsigned int field = 4;
+    char s;
+
+    if(len < 8 || buf[len-1] != '\n' || memchr(buf, '\0', len))
+        return 0;
+
+    end = buf + len - 1;
+    p = memchr(buf, ' ', len);
+    if(p == NULL || p + 1 >= end || p[1] != '(' ||
+            !pid_u64(buf, p, &value) || value != (uint64_t)pid)
+        return 0;
+
+    right = end;
+    while(right > p + 1 && *right != ')')
+        right--;
+    if(right <= p + 1 || end - right < 5 ||
+            right[1] != ' ' || right[3] != ' ')
+        return 0;
+    s = right[2];
+    if(strchr("RSDTtIZXx", s) == NULL)
+        return 0;
+
+    p = right + 4;
+    while(p < end)
+    {
+        int negative = *p == '-';
+
+        if(negative)
+            p++;
+        q = p;
+        while(q < end && *q != ' ')
+            q++;
+        if(!pid_u64(p, q, &value))
+            return 0;
+        if(field == 22)
+        {
+            if(negative)
+                return 0;
+            *starttime = value;
+        }
+        field++;
+        if(q == end)
+            break;
+        p = q + 1;
+        if(p == end)
+            return 0;
+    }
+
+    /* Field 52 was introduced before the supported Linux 4.15 baseline.
+     * Permit additional numeric fields on future kernels.
+     */
+    if(field < 53)
+        return 0;
+
+    *state = s;
+    return 1;
+}
+
+static int
+pid_status_values(const char *p, const char *end,
+        uint64_t expected, unsigned int count)
+{
+    const char *q;
+    uint64_t value;
+
+    while(count--)
+    {
+        while(p < end && (*p == ' ' || *p == '\t'))
+            p++;
+        q = p;
+        while(q < end && *q != ' ' && *q != '\t')
+            q++;
+        if(!pid_u64(p, q, &value) || value != expected)
+            return 0;
+        p = q;
+    }
+    while(p < end && (*p == ' ' || *p == '\t'))
+        p++;
+    return p == end;
+}
+
+/* Require a single PID namespace view and ordinary, unchanged credentials.
+ * The supported kernel baseline exposes NStgid and NSpid.
+ */
+static int
+parse_proc_status(const char *buf, size_t len, pid_t pid, uid_t uid)
+{
+    static const char * const keys[] = {
+        "Pid:", "Tgid:", "NSpid:", "NStgid:", "Uid:"
+    };
+    const char *p = buf, *end = buf + len, *line;
+    unsigned int seen = 0, i;
+    size_t n;
+
+    if(len == 0 || buf[len-1] != '\n' || memchr(buf, '\0', len))
+        return 0;
+
+    while(p < end)
+    {
+        line = memchr(p, '\n', (size_t)(end - p));
+        if(line == NULL)
+            return 0;
+        for(i=0; i<sizeof(keys)/sizeof(keys[0]); i++)
+        {
+            n = strlen(keys[i]);
+            if((size_t)(line-p) < n || memcmp(p, keys[i], n))
+                continue;
+            if((seen & (1U << i)) ||
+                    !pid_status_values(p+n, line,
+                        i == 4 ? (uint64_t)uid : (uint64_t)pid,
+                        i == 4 ? 4 : 1))
+                return 0;
+            seen |= 1U << i;
+            break;
+        }
+        p = line + 1;
+    }
+    return seen == 31U;
+}
+
+/* Read a bounded virtual file to EOF. ESRCH is meaningful only on
+ * an already anchored process directory; ENOENT remains ambiguous.
+ */
+static enum pid_identity_result
+read_proc_record(int dir, const char *name, char *buf, size_t cap, size_t *len)
+{
+    int fd, saved, interruptions = 0;
+    ssize_t n;
+    size_t used = 0;
+    enum pid_identity_result result = PID_ID_UNKNOWN;
+
+    fd = openat(dir, name, O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    if(fd == -1)
+        return errno == ESRCH ? PID_ID_GONE : PID_ID_UNKNOWN;
+
+    while(used < cap)
+    {
+        n = read(fd, buf + used, cap - used);
+        if(n == 0)
+        {
+            *len = used;
+            result = PID_ID_VERIFIED;
+            break;
+        }
+        if(n < 0)
+        {
+            saved = errno;
+            if(saved == EINTR && ++interruptions <= 8)
+                continue;
+            if(saved == ESRCH)
+                result = PID_ID_GONE;
+            break;
+        }
+        used += (size_t)n;
+    }
+    if(!pid_close_fd(&fd))
+        return PID_ID_UNKNOWN;
+    return result;
+}
+
+static int
+pid_metadata(const struct stat *st, uid_t uid)
+{
+    return S_ISREG(st->st_mode) && st->st_uid == uid &&
+            st->st_nlink == 1 && (st->st_mode & 07777) == 0600;
+}
+
+static enum pid_identity_result
+pid_lock_owner(int fd, pid_t *owner)
+{
+    struct flock lock = {0};
+
+    lock.l_type = F_WRLCK;
+    lock.l_whence = SEEK_SET;
+    if(fcntl(fd, F_GETLK, &lock) == -1)
+        return PID_ID_UNKNOWN;
+    if(lock.l_type == F_UNLCK)
+        return PID_ID_UNLOCKED;
+    if(lock.l_type != F_WRLCK || lock.l_whence != SEEK_SET ||
+            lock.l_start != 0 || lock.l_len != 0 ||
+            lock.l_pid <= 1 || lock.l_pid > PID_MAX_VALUE ||
+            lock.l_pid == getpid())
+        return PID_ID_INVALID;
+    *owner = lock.l_pid;
+    return PID_ID_VERIFIED;
+}
+
+/* All reads and lock queries are on the same open inode.
+ * lstat is an additional namespace check, never a fallback for fstat.
+ */
+static enum pid_identity_result
+pid_file_evidence(struct pid_target *target, const char *path, int initial)
+{
+    struct stat held, named;
+    pid_t owner, again;
+    int pid;
+    enum pid_identity_result result;
+
+    if(fstat(target->pid_file_fd, &held) == -1)
+        return PID_ID_UNKNOWN;
+    if(!pid_metadata(&held, target->uid))
+        return PID_ID_INVALID;
+    if(lstat(path, &named) == -1)
+        return PID_ID_UNKNOWN;
+    if(!pid_metadata(&named, target->uid) ||
+            held.st_dev != named.st_dev || held.st_ino != named.st_ino ||
+            (!initial && (held.st_dev != target->pid_dev ||
+                          held.st_ino != target->pid_ino)))
+        return PID_ID_MISMATCH;
+
+    result = pid_lock_owner(target->pid_file_fd, &owner);
+    if(result != PID_ID_VERIFIED)
+        return result;
+    if(lseek(target->pid_file_fd, 0, SEEK_SET) == (off_t)-1)
+        return PID_ID_UNKNOWN;
+    pid = read_pid_value(target->pid_file_fd);
+    if(pid <= 1 || pid == getpid())
+        return PID_ID_INVALID;
+    if(pid != owner || (!initial && pid != target->pid))
+        return PID_ID_MISMATCH;
+    result = pid_lock_owner(target->pid_file_fd, &again);
+    if(result != PID_ID_VERIFIED)
+        return result;
+    if(again != owner)
+        return PID_ID_MISMATCH;
+    if(fstat(target->pid_file_fd, &held) == -1 || lstat(path, &named) == -1)
+        return PID_ID_UNKNOWN;
+    if(!pid_metadata(&held, target->uid) || !pid_metadata(&named, target->uid) ||
+            held.st_dev != named.st_dev || held.st_ino != named.st_ino ||
+            (!initial && (held.st_dev != target->pid_dev ||
+                          held.st_ino != target->pid_ino)))
+        return PID_ID_MISMATCH;
+    if(initial)
+    {
+        target->pid = owner;
+        target->pid_dev = held.st_dev;
+        target->pid_ino = held.st_ino;
+    }
+    return PID_ID_VERIFIED;
+}
+
+static enum pid_identity_result
+pid_proc_stat(struct pid_target *target, char *state, uint64_t *starttime)
+{
+    char buf[4096];
+    size_t n = 0;
+    enum pid_identity_result result;
+
+    result = read_proc_record(target->proc_dir_fd, "stat", buf, sizeof(buf), &n);
+    if(result != PID_ID_VERIFIED)
+        return result;
+    if(!parse_proc_stat(buf, n, target->pid, state, starttime))
+        return PID_ID_INVALID;
+    if(*state == 'Z' || *state == 'X' || *state == 'x')
+        return PID_ID_GONE;
+    return PID_ID_VERIFIED;
+}
+
+static enum pid_identity_result
+pid_executable(int dir, struct stat *st)
+{
+    int fd, ok;
+
+    /* Follow the kernel's exe magic link intentionally, not a path string. */
+    fd = openat(dir, "exe", O_PATH|O_CLOEXEC);
+    if(fd == -1)
+        return PID_ID_UNKNOWN;
+    ok = fstat(fd, st) == 0 && S_ISREG(st->st_mode);
+    if(!pid_close_fd(&fd) || !ok)
+        return PID_ID_UNKNOWN;
+    return PID_ID_VERIFIED;
+}
+
+static enum pid_identity_result
+pid_process_evidence(struct pid_target *target, int initial)
+{
+    char stat_state, status[65536];
+    uint64_t starttime = 0, final_start = 0;
+    size_t n = 0;
+    struct stat exe;
+    enum pid_identity_result result;
+
+    result = pid_proc_stat(target, &stat_state, &starttime);
+    if(result != PID_ID_VERIFIED)
+        return result;
+    if(!initial && starttime != target->starttime)
+        return PID_ID_MISMATCH;
+
+    result = read_proc_record(target->proc_dir_fd, "status", status,
+            sizeof(status), &n);
+    if(result != PID_ID_VERIFIED)
+    {
+        /* Confirm a concurrent exit on stat, not on an ambiguous missing
+         * executable or status entry.
+         */
+        return pid_proc_stat(target, &stat_state, &final_start) == PID_ID_GONE ?
+                PID_ID_GONE : PID_ID_UNKNOWN;
+    }
+    if(!parse_proc_status(status, n, target->pid, target->uid))
+        return PID_ID_MISMATCH;
+    if(pid_executable(target->proc_dir_fd, &exe) != PID_ID_VERIFIED)
+        return pid_proc_stat(target, &stat_state, &final_start) == PID_ID_GONE ?
+                PID_ID_GONE : PID_ID_UNKNOWN;
+    if(exe.st_dev != target->exe_dev || exe.st_ino != target->exe_ino)
+        return PID_ID_MISMATCH;
+    result = pid_proc_stat(target, &stat_state, &final_start);
+    if(result != PID_ID_VERIFIED)
+        return result;
+    if(final_start != starttime)
+        return PID_ID_MISMATCH;
+    if(initial)
+        target->starttime = starttime;
+    return PID_ID_VERIFIED;
+}
+
+static enum pid_identity_result
+pid_open_proc(struct pid_target *target)
+{
+    int root = -1, self = -1, count;
+    char name[PID_BUFLEN], status[65536];
+    size_t n = 0;
+    struct statfs fs;
+    struct stat exe;
+    enum pid_identity_result result = PID_ID_UNKNOWN;
+
+    root = open("/proc", O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    if(root < 0)
+        goto out;
+    if(fstatfs(root, &fs) == -1 || fs.f_type != PROC_SUPER_MAGIC)
+        goto out;
+    self = openat(root, "self", O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+    if(self < 0)
+        goto out;
+    if(read_proc_record(self, "status", status, sizeof(status), &n) != PID_ID_VERIFIED ||
+            !parse_proc_status(status, n, getpid(), target->uid) ||
+            pid_executable(self, &exe) != PID_ID_VERIFIED)
+        goto out;
+    target->exe_dev = exe.st_dev;
+    target->exe_ino = exe.st_ino;
+    count = snprintf(name, sizeof(name), "%ld", (long)target->pid);
+    if(count <= 0 || (size_t)count >= sizeof(name))
+        goto out;
+    target->proc_dir_fd = openat(root, name,
+            O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    if(target->proc_dir_fd == -1)
+        goto out;
+    result = PID_ID_VERIFIED;
+out:
+    if(!pid_close_fd(&self))
+        result = PID_ID_UNKNOWN;
+    if(!pid_close_fd(&root))
+        result = PID_ID_UNKNOWN;
+    return result;
+}
+
+static enum pid_identity_result
+pid_inspect(struct pid_target *target, const char *path)
+{
+    enum pid_identity_result result = pid_file_evidence(target, path, 1);
+
+    if(result == PID_ID_VERIFIED)
+        result = pid_open_proc(target);
+    if(result == PID_ID_VERIFIED)
+        result = pid_process_evidence(target, 1);
+    return result;
+}
+
+static enum pid_identity_result
+pid_revalidate(struct pid_target *target, const char *path)
+{
+    enum pid_identity_result result = pid_file_evidence(target, path, 0);
+
+    if(result == PID_ID_VERIFIED)
+        result = pid_process_evidence(target, 0);
+    if(result == PID_ID_VERIFIED)
+        result = pid_file_evidence(target, path, 0);
+    if(result == PID_ID_VERIFIED)
+        result = pid_process_evidence(target, 0);
+    return result;
+}
+
+/* Never call this on a descriptor for which this process owns the lock.
+ * Ownership of the failed contender's descriptor is transferred here.
+ */
+static int
+inspect_contended_pid(int fd, const char *path)
+{
+    struct pid_target target = pid_target_init(fd);
+    enum pid_identity_result result = pid_inspect(&target, path);
+
+    if(result == PID_ID_VERIFIED)
+        result = pid_revalidate(&target, path);
+    if(!pid_target_close(&target))
+        result = PID_ID_UNKNOWN;
+    if(result == PID_ID_VERIFIED)
+        return target.pid;
+    fprintf(stderr, "PID file contention: %s.\n", pid_identity_name(result));
+    return -1;
+}
+
+/* No second signal is issued, even when the deadline expires. */
+static int
+wait_pid_exit(struct pid_target *target)
+{
+    struct timespec start, now, delay;
+    time_t elapsed;
+    long ns;
+    enum pid_identity_result result;
+
+    if(clock_gettime(CLOCK_MONOTONIC, &start) == -1)
+    {
+        perror("SIGTERM sent; unable to obtain shutdown clock");
+        return EXIT_FAILURE;
+    }
+    for(;;)
+    {
+        result = pid_process_evidence(target, 0);
+        if(result == PID_ID_GONE)
+        {
+            fprintf(stdout, "Original fwknopd instance terminated (pid=%i)\n",
+                    target->pid);
+            return EXIT_SUCCESS;
+        }
+        if(result != PID_ID_VERIFIED)
+        {
+            fprintf(stderr, "SIGTERM sent; termination not confirmed: %s.\n",
+                    pid_identity_name(result));
+            return EXIT_FAILURE;
+        }
+        if(clock_gettime(CLOCK_MONOTONIC, &now) == -1)
+        {
+            perror("SIGTERM sent; unable to read shutdown clock");
+            return EXIT_FAILURE;
+        }
+        elapsed = now.tv_sec - start.tv_sec;
+        ns = now.tv_nsec - start.tv_nsec;
+        if(ns < 0)
+        {
+            elapsed--;
+            ns += 1000000000L;
+        }
+        if(elapsed >= 4)
+        {
+            fprintf(stderr, "SIGTERM sent; shutdown timed out, no SIGKILL sent.\n");
+            return EXIT_FAILURE;
+        }
+        delay.tv_sec = 1;
+        delay.tv_nsec = 0;
+        if(elapsed == 3 && ns)
+        {
+            delay.tv_sec = 0;
+            delay.tv_nsec = 1000000000L - ns;
+        }
+        if(nanosleep(&delay, NULL) == -1 && errno != EINTR)
+        {
+            perror("SIGTERM sent; shutdown wait failed");
+            return EXIT_FAILURE;
+        }
+    }
+}
+
+static int
+control_pid(fko_srv_options_t *opts, int sig)
+{
+    const char *path = opts->config[CONF_FWKNOP_PID_FILE];
+    struct pid_target target = pid_target_init(-1);
+    enum pid_identity_result result;
+    int outcome = EXIT_FAILURE, sent = 0, saved;
+
+    if(sig != SIGTERM && sig != SIGHUP)
+        return EXIT_FAILURE;
+    target.pid_file_fd = open(path, O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    if(target.pid_file_fd == -1)
+        result = errno == ENOENT ? PID_ID_NOT_FOUND : PID_ID_UNKNOWN;
+    else if(!validate_pid_fd(target.pid_file_fd))
+        result = PID_ID_INVALID;
+    else
+        result = pid_inspect(&target, path);
+
+    if(result == PID_ID_VERIFIED)
+        result = pid_revalidate(&target, path);
+    if(result != PID_ID_VERIFIED)
+    {
+        if(result == PID_ID_NOT_FOUND || result == PID_ID_UNLOCKED)
+            fprintf(stderr, "No running fwknopd detected (%s).\n",
+                    pid_identity_name(result));
+        else
+            fprintf(stderr, "Cannot verify fwknopd instance: %s.\n",
+                    pid_identity_name(result));
+        goto out;
+    }
+    /* Legacy Linux cannot atomically bind this numeric signal to the
+     * verified process. Keep the final check adjacent to the call.
+     */
+    if(kill(target.pid, sig) == -1)
+    {
+        saved = errno;
+        if(saved == ESRCH)
+            fprintf(stderr, "Target disappeared before signal delivery.\n");
+        else if(saved == EPERM)
+            fprintf(stderr, "Permission denied sending signal to fwknopd.\n");
+        else
+        {
+            errno = saved;
+            perror("Unable to send signal to fwknopd");
+        }
+        goto out;
+    }
+    sent = 1;
+    if(sig == SIGHUP)
+    {
+        fprintf(stdout, "Sent restart signal to fwknopd (pid=%i)\n", target.pid);
+        outcome = EXIT_SUCCESS;
+    }
+    else
+        outcome = wait_pid_exit(&target);
+out:
+    if(!pid_target_close(&target))
+    {
+        if(sent)
+            fprintf(stderr, "Signal sent; PID identity cleanup failed.\n");
+        outcome = EXIT_FAILURE;
+    }
+    return outcome;
+}
+#else
+/* Do not fall back to unverified signaling on unsupported systems. */
+static int
+inspect_contended_pid(int fd, const char *path)
+{
+    (void)path;
+    close(fd);
+    fprintf(stderr, "PID process identity verification unavailable.\n");
+    return -1;
+}
+
+static int
+control_pid(fko_srv_options_t *opts, int sig)
+{
+    (void)opts;
+    (void)sig;
+    fprintf(stderr, "PID process identity verification unavailable.\n");
+    return EXIT_FAILURE;
+}
+#endif
+
+
 static int
 write_pid_file(fko_srv_options_t *opts)
 {
-    pid_t   old_pid, my_pid;
+    pid_t   my_pid;
     int     op_fd, lck_res, record_len;
     ssize_t num_bytes;
     char    buf[PID_BUFLEN] = {0};
@@ -1300,7 +1877,7 @@ write_pid_file(fko_srv_options_t *opts)
     */
     op_fd = open(
         opts->config[CONF_FWKNOP_PID_FILE],
-        O_WRONLY|O_CREAT|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC,
+        O_RDWR|O_CREAT|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC,
         S_IRUSR|S_IWUSR
     );
 
@@ -1318,36 +1895,23 @@ write_pid_file(fko_srv_options_t *opts)
 
     /* Attempt to acquire a nonblocking PID file lock.
      * Preserve the original lock error across descriptor cleanup.
-    */
+     */
     lck_res = lockf(op_fd, F_TLOCK, 0);
     if(lck_res == -1)
     {
         const int saved_errno = errno;
 
-        close(op_fd);
-
-        /* Distinguish lock contention from other lock errors.
-        */
         if(saved_errno != EAGAIN && saved_errno != EACCES)
         {
+            close(op_fd);
             errno = saved_errno;
             perror("Unexpected error from lockf");
             return -1;
         }
 
-        /* Attempt to obtain the PID of the existing instance.
+        /* Verify the lock owner and record using this same descriptor.
         */
-        old_pid = get_running_pid(opts);
-        if(old_pid > 0)
-            return old_pid;
-
-        /* The PID reader does not guarantee errno on failure.
-        */
-        fprintf(stderr,
-            "PID file is locked, but no valid PID could be obtained.\n"
-        );
-
-        return -1;
+        return inspect_contended_pid(op_fd, opts->config[CONF_FWKNOP_PID_FILE]);
     }
 
     /* Truncate the locked PID file, write and synchronize the current PID,
@@ -1390,41 +1954,6 @@ write_pid_file(fko_srv_options_t *opts)
     return 0;
 }
 
-/* Read and parse the PID stored in the configured PID file.
- * Return 0 if no valid PID can be obtained.
- * This function does not independently verify process liveness.
-*/
-static pid_t
-get_running_pid(const fko_srv_options_t *opts)
-{
-    int op_fd;
-    pid_t rpid;
-
-    op_fd = open(opts->config[CONF_FWKNOP_PID_FILE],
-        O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
-
-    if(op_fd == -1)
-    {
-        if((opts->foreground != 0) && (opts->verbose != 0))
-            perror("Error trying to open PID file: ");
-        return 0;
-    }
-
-    if(!validate_pid_fd(op_fd))
-    {
-        close(op_fd);
-        return 0;
-    }
-
-    rpid = (pid_t)read_pid_value(op_fd);
-    if(close(op_fd) == -1)
-    {
-        perror("Unable to close PID file");
-        return 0;
-    }
-
-    return rpid;
-}
 
 #if HAVE_LIBFIU
 static void
