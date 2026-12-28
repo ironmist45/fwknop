@@ -69,7 +69,7 @@ if [[ $suite != dc2 ]]; then
             server/replay_cache.c common/fko_util.c common/strlcpy.c common/strlcat.c \
             "${dc_sources[@]}" lib/.libs/libfko.a "${wrap[@]}" -o "$work/lifecycle"
         "$work/lifecycle" "$work/fixtures"
-        gcc "${flags[@]}" test/replay-reload.c server/sig_handler.c "${dc_sources[@]}" \
+        gcc "${flags[@]}" test/replay-reload.c server/sig_handler.c server/tcp_server.c "${dc_sources[@]}" \
             "-Wl,--wrap=fw_initialize,--wrap=usleep" \
             server/{config_init,replay_cache,access,utils,log_msg,fw_util_iptables,extcmd,cmd_cycle,fwk_budget,fwk_clock,fwk_scalar,fwknopd_errors}.c \
             "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \

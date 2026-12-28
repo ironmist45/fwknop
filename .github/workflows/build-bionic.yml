@@ -172,6 +172,16 @@ jobs:
           git show HEAD:server/tcp_server.h |
             sha256sum --strict -c <(printf '%s  -\n' \
               5523cedc9b7d1d17347fae29bacbabc4266f3d522e4f3d6dc9337ec085837927)
+          # B5-OBS-14-CI-01: pin the reviewed reload link input.
+          test "$(git ls-tree "$frozen" -- test/check-replay-lifecycle.sh | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- test/check-replay-lifecycle.sh | cut -d" " -f1)" = 100644
+          git show "$frozen:test/check-replay-lifecycle.sh" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
+          git show HEAD:test/check-replay-lifecycle.sh |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              0816d26ce057d3609d3c996509ad5e69b9699d3e2bad3b4523e86b3df8cbfa0e)
+          printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/fwknopd.c' ':(exclude)server/fwknopd.h' \
@@ -187,6 +197,7 @@ jobs:
             ':(exclude)ChangeLog' ':(exclude)INSTALL' ':(exclude)docs/bionic/BUILD.md' \
             ':(exclude)docs/bionic/DC2.md' ':(exclude)docs/bionic/PROVENANCE.md' \
             ':(exclude)docs/bionic/DEPLOYMENT.md' ':(exclude)docs/bionic/ROLLBACK.md' \
+            ':(exclude)test/check-replay-lifecycle.sh' \
             ':(exclude)debian/changelog' ':(exclude)ci/build-bionic.sh' \
             ':(exclude)ci/check-bionic-packages.sh' ':(exclude)ci/bionic5/transition.sh' \
             ':(exclude).github/workflows/build-bionic.yml'
@@ -211,6 +222,7 @@ jobs:
             ci/check-bionic-packages.sh \
             ci/bionic5/{package-policy.txt,bionic4.sha256,transition.sh,compile-driver.sh,abi-probe.c} \
             test/check-replay-package.sh test/replay-package.c \
+            test/check-replay-lifecycle.sh test/replay-reload.c \
             debian/changelog debian/libfko3.symbols \
             debian/control \
             debian/rules \
