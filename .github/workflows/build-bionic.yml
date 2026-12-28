@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              1c946fed6f0dd95e956dd0be3c6f012f197cdade21f1e9afdc15654e25372584)
+              d4fb592fb6d63639f8b5cf02db348b39c7db6c532c0d5b7694b4cb4e2937e1cd)
           test "$(git ls-tree "$frozen" -- server/fwknopd.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.h" |
@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              270763928c57a23a399d2cdcbcc1810ce81e81cf0176be6b08810649643e6423)
+              79d7f2e57b4d17c119997b0c380c17e75a66a940393e3b1729c21081aedad188)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,7 +115,7 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              9de3b2ebf5bb59408b0989e39f258065b54d1363ecb82eaa747cb9253e9220bf)
+              b798a2697fbc31ba3d4a2555d32df355d9b6a4503fd0a226009a8ad348b73633)
           test "$(git ls-tree "$frozen" -- server/extcmd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/extcmd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/extcmd.c" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8c8ead115a76653e47d29147be74f2155fe3119692101c7599ac1a077f32572c)
+              edba79a9bbfbd129f97e82e8f6d4281b9f3e2070490fc25fd4faaa1e9307b595)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -213,7 +213,7 @@ jobs:
               37a1dc16f3de7c93ee70ab068bf30ce3ee1c0e46c10a3ec516ffadb14a28e01e)
           git show HEAD:server/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              b0ccc9efe0b0d066505f59967d31a1ced1cc94d486ee5c90d53c4b1f4738e301)
+              8e718c819adb4af67d64a598c7b0ab9b51fdac2ccd6f7bc99b9d720ec6443bba)
           test -z "$(git ls-tree "$frozen" -- test/pid-fd-contract.c)"
           test "$(git ls-tree HEAD -- test/pid-fd-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pid-fd-contract.c |
@@ -234,6 +234,13 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               28a7b561324af1f3ae636c3092dc17c3e978666b6e7a23d5ba3a92a0ca891d3d)
           printf "%s\n" "PASS B5-OBS-18 approved TCP isolation contract"
+          # OBS-19: pin the reviewed reload request contract harness.
+          test -z "$(git ls-tree "$frozen" -- test/restart-contract.c)"
+          test "$(git ls-tree HEAD -- test/restart-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/restart-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              4a5b665e4fd271b53e31c9f059e59ca74187dc51dab3749c44c412638c6ede25)
+          printf "%s\n" "PASS B5-OBS-19 approved restart request contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/fwknopd.c' ':(exclude)server/fwknopd.h' \
@@ -248,6 +255,7 @@ jobs:
             ':(exclude)test/tcp-child-stop.c' ':(exclude)test/pid-fd-contract.c' \
             ':(exclude)server/config_init.c' ':(exclude)test/cli-mode-contract.c' \
             ':(exclude)test/tcp-child-isolation.c' \
+            ':(exclude)test/restart-contract.c' \
             ':(exclude)doc/fwknopd.man.asciidoc' ':(exclude)server/fwknopd.8.in' \
             ':(exclude)README.md' ':(exclude)TESTING.md' ':(exclude)NEWS' \
             ':(exclude)ChangeLog' ':(exclude)INSTALL' ':(exclude)docs/bionic/BUILD.md' \
@@ -283,6 +291,7 @@ jobs:
             test/pid-fd-contract.c \
             test/cli-mode-contract.c \
             test/tcp-child-isolation.c \
+            test/restart-contract.c \
             debian/changelog debian/libfko3.symbols \
             debian/control \
             debian/rules \
@@ -323,6 +332,7 @@ jobs:
             test/pid-fd-contract.c \
             test/cli-mode-contract.c \
             test/tcp-child-isolation.c \
+            test/restart-contract.c \
             test/replay-v2.c \
             test/replay-wire.c \
             test/cache-v2/bound.dc2 \

@@ -1916,13 +1916,33 @@ wait_pid_exit(struct pid_target *target)
     }
 }
 
+/* Report the asynchronous request only after local identity cleanup.
+ * A successful request is not an acknowledgement from the daemon.
+ */
+static int
+report_reload_request(pid_t pid, int sent, int cleanup_ok)
+{
+    if(!cleanup_ok)
+    {
+        if(sent)
+            fprintf(stderr, "Reload request sent; PID identity cleanup failed.\n");
+        return EXIT_FAILURE;
+    }
+    if(!sent)
+        return EXIT_FAILURE;
+
+    fprintf(stdout, "Configuration reload requested for fwknopd (pid=%i).\n", pid);
+    fprintf(stdout, "Reload completion is not confirmed.\n");
+    return EXIT_SUCCESS;
+}
+
 static int
 control_pid(fko_srv_options_t *opts, int sig)
 {
     const char *path = opts->config[CONF_FWKNOP_PID_FILE];
     struct pid_target target = pid_target_init(-1);
     enum pid_identity_result result;
-    int outcome = EXIT_FAILURE, sent = 0, saved;
+    int outcome = EXIT_FAILURE, sent = 0, saved, cleanup_ok;
 
     if(sig != SIGTERM && sig != SIGHUP)
         return EXIT_FAILURE;
@@ -1964,15 +1984,13 @@ control_pid(fko_srv_options_t *opts, int sig)
         goto out;
     }
     sent = 1;
-    if(sig == SIGHUP)
-    {
-        fprintf(stdout, "Sent restart signal to fwknopd (pid=%i)\n", target.pid);
-        outcome = EXIT_SUCCESS;
-    }
-    else
+    if(sig == SIGTERM)
         outcome = wait_pid_exit(&target);
 out:
-    if(!pid_target_close(&target))
+    cleanup_ok = pid_target_close(&target);
+    if(sig == SIGHUP)
+        return report_reload_request(target.pid, sent, cleanup_ok);
+    if(!cleanup_ok)
     {
         if(sent)
             fprintf(stderr, "Signal sent; PID identity cleanup failed.\n");

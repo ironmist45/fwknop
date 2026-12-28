@@ -275,16 +275,15 @@ to see them\&. The default is to only sniff packets that are received on the sni
 .RS 4
 Send one SIGHUP to the verified running
 \fBfwknopd\fR
-instance\&. Success confirms signal delivery, not completion of the reload\&.
-This option will preserve the command line options that were supplied to the original
+instance\&. Success means the reload request was sent and local identity cleanup
+completed; it does not confirm reload completion\&.
+The request asks the running
 \fBfwknopd\fR
-process but will force
-\fBfwknopd\fR
-to re\-read the
+process to re\-read the
 \fIfwknopd\&.conf\fR
 and
 \fI@sysconfdir@/fwknop/access\&.conf\fR
-files\&. A compatible iptables reload retains existing rules and their
+files using its original command line options\&. A compatible iptables reload retains existing rules and their
 expiration deadlines. Existing grants remain valid until expiry. Changes
 to iptables settings or firewall mode require a controlled restart.
 An incompatible reload exits without flushing the old rules. A service

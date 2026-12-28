@@ -204,11 +204,11 @@ do not create the daemon runtime directory.
 
 *-R, --restart*::
     Send one SIGHUP to the verified running *fwknopd* instance.
-    Success confirms signal delivery, not completion of the reload.
-    This option
-    will preserve the command line options that were supplied to the
-    original *fwknopd* process but will force *fwknopd* to re-read the
-    'fwknopd.conf' and '@sysconfdir@/fwknop/access.conf' files. A compatible
+    Success means the reload request was sent and local identity cleanup
+    completed; it does not confirm reload completion.
+    The request asks the running *fwknopd* process to re-read the
+    'fwknopd.conf' and '@sysconfdir@/fwknop/access.conf' files using its
+    original command line options. A compatible
     iptables reload retains existing rules and their expiration deadlines.
     Incompatible changes require a controlled service restart.
     On Linux, both PID control options require a matching PID file lock
