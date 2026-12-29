@@ -44,8 +44,17 @@
 #endif
 
 #include <limits.h>
+#include <arpa/inet.h>
 #include <linux/netfilter_ipv4.h>
 #include <libnetfilter_queue/libnetfilter_queue.h>
+
+/* Retain callback failures for the entire dispatch, independently of the
+ * library's aggregate return value. The queue borrows this context.
+ */
+struct nfq_callback_context {
+    fko_srv_options_t *opts;
+    int failed;
+};
 
 static int process_nfq_packet(struct nfq_q_handle *qh,
         struct nfgenmsg *nfmsg,
@@ -53,33 +62,66 @@ static int process_nfq_packet(struct nfq_q_handle *qh,
         void *data)
 {
     struct nfqnl_msg_packet_hdr *ph;
-    int pkt_len = 0;
-    int verdict;
-    unsigned char *full_packet;
-    fko_srv_options_t   *opts = (fko_srv_options_t *)data;
+    struct nfq_callback_context *ctx = data;
+    fko_srv_options_t *opts;
+    unsigned char *full_packet = NULL;
+    int pkt_len, res;
+    uint32_t id, verdict;
 
     (void)nfmsg;
+
+    if(!ctx || !ctx->opts || !qh || !nfa)
+    {
+        log_msg(LOG_ERR, "nfq_capture: invalid callback context");
+        goto failure;
+    }
+
+    opts = ctx->opts;
     ph = nfq_get_msg_packet_hdr(nfa);
-    if (ph) {
+    if(!ph)
+    {
+        log_msg(LOG_ERR, "nfq_capture: missing packet metadata");
+        goto failure;
+    }
 
-        /* Retrieve packet payload
-        */
-        pkt_len = nfq_get_payload(nfa, &full_packet);
+    /* Preserve the verdict policy, independent of SPA processing. */
+    id = ntohl(ph->packet_id);
+    verdict = (ph->hook == NF_IP_LOCAL_IN) ? NF_DROP : NF_ACCEPT;
+    pkt_len = nfq_get_payload(nfa, &full_packet);
 
-        /* Count individual nonempty packets, independently of SPA validity. */
-        if(pkt_len > 0 && opts->packet_ctr < UINT_MAX)
+    /* Count nonempty candidates independently of SPA validity. Only pass
+     * data representable by the downstream interface to process_packet().
+     */
+    if(pkt_len > 0 && full_packet != NULL)
+    {
+        if(opts->packet_ctr < UINT_MAX)
             ++opts->packet_ctr;
+        if(pkt_len <= USHRT_MAX)
+            process_packet(opts, (unsigned short)pkt_len, full_packet);
+    }
 
-        process_packet(opts, pkt_len, full_packet);
+    /* A packet with metadata still needs a verdict when data is absent or
+     * unsuitable for processing. Do not retry packet processing on error.
+     */
+    res = nfq_set_verdict(qh, id, verdict, 0, NULL);
+    if(res < 0)
+    {
+        log_msg(LOG_ERR, "nfq_capture: verdict failed (status=%d)", res);
+        goto failure;
+    }
 
-        /* Verdict on what to do with the packet.  If it is coming from
-         * the INPUT chain (NF_IP_LOCAL_IN), then it is assumed to be
-         * a spa packet and can be dropped. Otherwise, let it through.
-        */
-        verdict = (ph->hook == NF_IP_LOCAL_IN) ? NF_DROP : NF_ACCEPT;
-        nfq_set_verdict(qh, ph->packet_id, verdict, 0, NULL);
+    /* A positive length without data violates the library contract. */
+    if(pkt_len > 0 && full_packet == NULL)
+    {
+        log_msg(LOG_ERR, "nfq_capture: inconsistent payload result");
+        goto failure;
     }
     return 0;
+
+failure:
+    if(ctx)
+        ctx->failed = 1;
+    return -1;
 }
 
 
@@ -141,6 +183,7 @@ nfq_capture(fko_srv_options_t *opts)
     int                 tcp_child_error = 0;
     char                nfq_buf[1500];
     int                 chk_rm_all = 0;
+    struct nfq_callback_context callback_ctx = {opts, 0};
 
     /* Netfilter-related handles
     */
@@ -172,7 +215,7 @@ nfq_capture(fko_srv_options_t *opts)
 
     /* Create queue
     */
-    nfq_qh = nfq_create_queue(nfq_h,  atoi(opts->config[CONF_NFQ_QUEUE_NUMBER]), &process_nfq_packet, opts);
+    nfq_qh = nfq_create_queue(nfq_h,  atoi(opts->config[CONF_NFQ_QUEUE_NUMBER]), &process_nfq_packet, &callback_ctx);
     if (!nfq_qh) {
         log_msg(LOG_ERR, "Error during nfq_create_queue()\n");
         goto out;
@@ -252,10 +295,12 @@ nfq_capture(fko_srv_options_t *opts)
                 log_msg(LOG_ERR, "nfq_capture: invalid receive length");
                 goto out;
             }
+            callback_ctx.failed = 0;
             res = nfq_handle_packet(nfq_h, nfq_buf, (int)received);
-            if(res < 0)
+            if(res < 0 || callback_ctx.failed)
             {
-                log_msg(LOG_ERR, "nfq_capture: dispatch failed (status=%d)", res);
+                log_msg(LOG_ERR, "nfq_capture: dispatch failed (status=%d, callback=%d)",
+                        res, callback_ctx.failed);
                 if(nfq_record_error(&nfq_errcnt) < 0)
                     goto out;
             }

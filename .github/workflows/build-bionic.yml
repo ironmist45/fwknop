@@ -131,7 +131,7 @@ jobs:
               b368b694eb5edbec395d9b689341577404251f38dcac90fa7e6885581f843880)
           git show HEAD:server/nfq_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              b33cf5044d8631a2f48d539ceb8dcc0dfc3c90281c30e981c4ca3d3ba22b937c)
+              33af447308f81dae64eab031590823fa3035c374ddce373d8254413eac121925)
           test "$(git ls-tree "$frozen" -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/pcap_capture.c" |
@@ -324,7 +324,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/nfq-event-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/nfq-event-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8100cc9111374053f276651b80ec06ef7240ec366095bd730fbcb2e14ab56026)
+              341e474605d808e1b3aef1fd5e7536c5c6721429b119ce97fc2aaba9fce4e938)
           test -z "$(git ls-tree "$frozen" -- test/nfq-model/libnetfilter_queue/libnetfilter_queue.h)"
           test "$(git ls-tree HEAD -- test/nfq-model/libnetfilter_queue/libnetfilter_queue.h | cut -d" " -f1)" = 100644
           git show HEAD:test/nfq-model/libnetfilter_queue/libnetfilter_queue.h |

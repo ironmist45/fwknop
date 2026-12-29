@@ -27,6 +27,15 @@ static void *callback_arg;
 static int open_calls, bind_calls, create_calls, destroy_calls, close_calls;
 static int dispatch_calls, processed, verdict_calls, serviced, readied;
 static int fail_stage, finish, reload, fail_destroy, fail_close;
+enum payload_mode { PAYLOAD_PRESENT, PAYLOAD_EMPTY, PAYLOAD_ABSENT,
+                    PAYLOAD_INCONSISTENT, PAYLOAD_OUTSIDE_INTERFACE };
+static enum payload_mode payload_mode;
+static int header_missing, header_calls, payload_calls, verdict_status;
+static int callback_status, ignore_callback_status, first_verdict_failure;
+static unsigned int test_hook;
+static uint32_t expected_id;
+static int processed_at_verdict;
+static char verdict_diagnostic[256];
 static char receive_diagnostic[256], dispatch_diagnostic[256];
 
 void log_msg(int level, char *format, ...)
@@ -41,6 +50,8 @@ void log_msg(int level, char *format, ...)
         snprintf(receive_diagnostic,sizeof(receive_diagnostic),"%s",msg);
     if(strstr(msg,"dispatch failed"))
         snprintf(dispatch_diagnostic,sizeof(dispatch_diagnostic),"%s",msg);
+    if(strstr(msg,"verdict failed"))
+        snprintf(verdict_diagnostic,sizeof(verdict_diagnostic),"%s",msg);
 }
 struct nfq_handle *nfq_open(void)
 {++open_calls;return fail_stage==1?NULL:&handle;}
@@ -68,16 +79,35 @@ struct nfnl_handle *nfq_nfnlh(struct nfq_handle *h)
 int nfnl_fd(struct nfnl_handle *n)
 {assert(n==&netlink);return 7;}
 struct nfqnl_msg_packet_hdr *nfq_get_msg_packet_hdr(struct nfq_data *d)
-{return &d->header;}
+{
+    assert(d);
+    ++header_calls;
+    return header_missing ? NULL : &d->header;
+}
 int nfq_get_payload(struct nfq_data *d,unsigned char **bytes)
-{*bytes=d->bytes;return (int)sizeof(d->bytes);}
+{
+    assert(d && bytes && *bytes==NULL);
+    ++payload_calls;
+    switch(payload_mode)
+    {
+        case PAYLOAD_EMPTY: *bytes=d->bytes; return 0;
+        case PAYLOAD_ABSENT: return -1;
+        case PAYLOAD_INCONSISTENT: return (int)sizeof(d->bytes);
+        case PAYLOAD_OUTSIDE_INTERFACE: *bytes=d->bytes; return (int)USHRT_MAX+1;
+        default: *bytes=d->bytes; return (int)sizeof(d->bytes);
+    }
+}
 int nfq_set_verdict(struct nfq_q_handle *q,uint32_t id,uint32_t verdict,
         uint32_t len,const unsigned char *buf)
 {
-    (void)id;(void)verdict;
     assert(q==&queue && len==0 && buf==NULL);
+    assert(id==expected_id);
+    assert(verdict==(test_hook==NF_IP_LOCAL_IN ? NF_DROP : NF_ACCEPT));
     ++verdict_calls;
-    return 0;
+    processed_at_verdict=processed;
+    if(first_verdict_failure && verdict_calls==1)
+        return -1;
+    return verdict_status;
 }
 int nfq_handle_packet(struct nfq_handle *h,char *buf,int len)
 {
@@ -93,7 +123,12 @@ int nfq_handle_packet(struct nfq_handle *h,char *buf,int len)
     for(i=0;i<e->packets;++i)
     {
         struct nfq_data data={0};
-        assert(callback(&queue,NULL,&data,callback_arg)==0);
+        expected_id=(uint32_t)(i+1);
+        data.header.packet_id=htonl(expected_id);
+        data.header.hook=(uint8_t)test_hook;
+        callback_status=callback(&queue,NULL,&data,callback_arg);
+        if(callback_status<0 && !ignore_callback_status)
+            return callback_status;
     }
     return 0;
 }
@@ -119,7 +154,11 @@ ssize_t __wrap_recv(int fd,void *buf,size_t size,int flags)
 }
 int __wrap_usleep(useconds_t delay) {(void)delay;return 0;}
 void process_packet(fko_srv_options_t *o,unsigned short len,const unsigned char *buf)
-{assert(o==callback_arg && len==8 && buf);++processed;}
+{
+    assert(callback_arg && o==((struct nfq_callback_context *)callback_arg)->opts);
+    assert(len==8 && buf);
+    ++processed;
+}
 void tcp_child_service(fko_srv_options_t *o,int *error,const int *fds,size_t n)
 {assert(o && error && fds && n==1 && fds[0]==7);++serviced;}
 void check_firewall_rules(const fko_srv_options_t * const o,const int all)
@@ -146,7 +185,15 @@ static fko_srv_options_t reset(void)
     open_calls=bind_calls=create_calls=destroy_calls=close_calls=0;
     dispatch_calls=processed=verdict_calls=serviced=readied=0;
     fail_stage=finish=reload=fail_destroy=fail_close=0;
-    receive_diagnostic[0]=dispatch_diagnostic[0]='\0';
+    payload_mode=PAYLOAD_PRESENT;
+    header_missing=header_calls=payload_calls=verdict_status=0;
+    callback_status=ignore_callback_status=first_verdict_failure=0;
+    test_hook=NF_IP_LOCAL_IN;
+    expected_id=0;
+    processed_at_verdict=0;
+    callback=NULL;
+    callback_arg=NULL;
+    receive_diagnostic[0]=dispatch_diagnostic[0]=verdict_diagnostic[0]='\0';
     return o;
 }
 static void add(enum event_kind kind,size_t bytes,int packets)
@@ -155,6 +202,116 @@ static void add(enum event_kind kind,size_t bytes,int packets)
     events[count++]=(struct event){kind,bytes,packets};
 }
 static void pass(int n){printf("PASS NFQ-T%02d\n",n);}
+
+static void cb_pass(int n) {printf("PASS NFQ-CB-T%02d\n",n);}
+
+/* Inert library doubles only. No actual queued packets or kernel operations. */
+static void callback_contract(void)
+{
+    fko_srv_options_t o;
+    struct readiness r=READINESS_INIT;
+    struct nfq_callback_context ctx;
+    int i;
+
+    o=reset();add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && header_calls==1 && payload_calls==1 &&
+            processed==1 && verdict_calls==1 && callback_status==0);cb_pass(1);
+
+    o=reset();ctx=(struct nfq_callback_context){&o,0};
+    assert(process_nfq_packet(NULL,NULL,NULL,&ctx)==-1 && ctx.failed);
+    assert(process_nfq_packet(NULL,NULL,NULL,NULL)==-1);
+    assert(!header_calls && !payload_calls && !verdict_calls);cb_pass(2);
+
+    o=reset();header_missing=1;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && callback_status<0 && header_calls==1 &&
+            !payload_calls && !processed && !verdict_calls &&
+            strstr(dispatch_diagnostic,"callback=1"));cb_pass(3);
+
+    o=reset();add(DATA,16,2);
+    assert(nfq_capture(&o)==0 && verdict_calls==2 && expected_id==2);cb_pass(4);
+
+    o=reset();add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && payload_calls==1 && processed==1);cb_pass(5);
+
+    o=reset();payload_mode=PAYLOAD_EMPTY;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && !processed && verdict_calls==1 && !o.packet_ctr);cb_pass(6);
+
+    o=reset();payload_mode=PAYLOAD_ABSENT;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && !processed && verdict_calls==1 && !o.packet_ctr);cb_pass(7);
+
+    o=reset();payload_mode=PAYLOAD_INCONSISTENT;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && callback_status<0 && !processed &&
+            verdict_calls==1 && !o.packet_ctr);cb_pass(8);
+
+    o=reset();add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && processed_at_verdict==1);
+    o=reset();payload_mode=PAYLOAD_OUTSIDE_INTERFACE;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && !processed && verdict_calls==1 && o.packet_ctr==1);cb_pass(9);
+
+    o=reset();payload_mode=PAYLOAD_EMPTY;add(DATA,16,2);
+    assert(nfq_capture(&o)==0 && !processed && verdict_calls==2);cb_pass(10);
+
+    o=reset();add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && processed==1 && processed_at_verdict==1);cb_pass(11);
+
+    o=reset();verdict_status=-1;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && processed==1 && verdict_calls==1 &&
+            callback_status<0);cb_pass(12);
+
+    o=reset();add(DATA,32,3);
+    assert(nfq_capture(&o)==0 && o.packet_ctr==3);cb_pass(13);
+
+    o=reset();add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && o.packet_ctr==1 && processed==1);cb_pass(14);
+
+    o=reset();o.packet_ctr=UINT_MAX;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && o.packet_ctr==UINT_MAX);cb_pass(15);
+
+    o=reset();test_hook=NF_IP_LOCAL_IN;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && verdict_calls==1);
+    o=reset();test_hook=NF_IP_FORWARD;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && verdict_calls==1);cb_pass(16);
+
+    o=reset();payload_mode=PAYLOAD_ABSENT;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && verdict_calls==1 && !processed && !callback_status);cb_pass(17);
+
+    o=reset();verdict_status=1;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && !callback_status && !dispatch_diagnostic[0]);cb_pass(18);
+
+    o=reset();verdict_status=-1;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && callback_status<0 &&
+            strstr(verdict_diagnostic,"status=-1"));cb_pass(19);
+
+    o=reset();payload_mode=PAYLOAD_EMPTY;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && callback_status==0);
+    o=reset();header_missing=1;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && callback_status<0);cb_pass(20);
+
+    o=reset();first_verdict_failure=1;ignore_callback_status=1;add(DATA,16,2);
+    assert(nfq_capture(&o)==0 && callback_status==0 &&
+            processed==2 && verdict_calls==2 &&
+            strstr(dispatch_diagnostic,"callback=1"));cb_pass(21);
+
+    o=reset();
+    for(i=0;i<MAX_NFQ_ERRORS_BEFORE_BAIL;++i)add(DISPATCH_ERROR,16,0);
+    assert(nfq_capture(&o)==-1 && dispatch_calls==MAX_NFQ_ERRORS_BEFORE_BAIL &&
+            close_calls==1 && destroy_calls==1);
+    o=reset();verdict_status=-1;ignore_callback_status=1;
+    for(i=0;i<MAX_NFQ_ERRORS_BEFORE_BAIL;++i)add(DATA,16,1);
+    assert(nfq_capture(&o)==-1 && dispatch_calls==MAX_NFQ_ERRORS_BEFORE_BAIL &&
+            verdict_calls==dispatch_calls && processed==dispatch_calls &&
+            close_calls==1 && destroy_calls==1);
+    cb_pass(22);
+
+    o=reset();o.packet_ctr_limit=1;add(DATA,32,2);add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && next==1 && o.packet_ctr==2);cb_pass(23);
+
+    o=reset();verdict_status=-1;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && close_calls==1 && destroy_calls==1);cb_pass(24);
+
+    o=reset();r.state=RDY_STARTING;o.readiness=&r;add(DATA,16,1);
+    assert(nfq_capture(&o)==0 && readied==1 && r.state==RDY_READY);cb_pass(25);
+}
 
 int main(void)
 {
@@ -212,5 +369,6 @@ int main(void)
     o=reset();assert(nfq_capture(&o)==0 && close_calls==1);pass(27);
     o=reset();fail_destroy=1;assert(nfq_capture(&o)==-1 && destroy_calls==1 && close_calls==1);
     o=reset();fail_close=1;assert(nfq_capture(&o)==-1 && destroy_calls==1 && close_calls==1);pass(28);
+    callback_contract();
     return 0;
 }
