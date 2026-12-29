@@ -90,7 +90,9 @@ do not create the daemon runtime directory.
     Specify the number of candidate SPA packets to process and exit when
     this limit is reached. In UDP server mode, the limit counts nonempty
     received datagrams, including rejected candidates, not successful SPA
-    authorizations.
+    authorizations. In NFQ mode, the limit counts individual nonempty
+    received packets. The current dispatch completes before the limit is
+    checked again, so the final count can exceed the requested limit.
 
 *-d, --digest-file*='<digest-file>'::
     Specify the location of the 'digest.cache' file. If this option is

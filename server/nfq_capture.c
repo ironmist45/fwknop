@@ -58,12 +58,17 @@ static int process_nfq_packet(struct nfq_q_handle *qh,
     unsigned char *full_packet;
     fko_srv_options_t   *opts = (fko_srv_options_t *)data;
 
+    (void)nfmsg;
     ph = nfq_get_msg_packet_hdr(nfa);
     if (ph) {
 
         /* Retrieve packet payload
         */
         pkt_len = nfq_get_payload(nfa, &full_packet);
+
+        /* Count individual nonempty packets, independently of SPA validity. */
+        if(pkt_len > 0 && opts->packet_ctr < UINT_MAX)
+            ++opts->packet_ctr;
 
         process_packet(opts, pkt_len, full_packet);
 
@@ -78,6 +83,53 @@ static int process_nfq_packet(struct nfq_q_handle *qh,
 }
 
 
+/* Keep idle and interrupted operations neutral. Only documented
+ * recoverable receive errors use the consecutive-error budget.
+ */
+enum nfq_receive_result {
+    NFQ_RX_IDLE, NFQ_RX_DATA, NFQ_RX_RETRY_ERROR, NFQ_RX_FATAL
+};
+
+static enum nfq_receive_result
+nfq_classify_receive(ssize_t received, int error)
+{
+    if(received > 0)
+        return NFQ_RX_DATA;
+    if(received == 0 || error == EAGAIN || error == EWOULDBLOCK || error == EINTR)
+        return NFQ_RX_IDLE;
+    if(error == ENOBUFS)
+        return NFQ_RX_RETRY_ERROR;
+    return NFQ_RX_FATAL;
+}
+
+/* Return failure exactly at the configured consecutive-error threshold. */
+static int
+nfq_record_error(int *errors)
+{
+    if(*errors < MAX_NFQ_ERRORS_BEFORE_BAIL)
+        ++*errors;
+    if(*errors >= MAX_NFQ_ERRORS_BEFORE_BAIL)
+    {
+        log_msg(LOG_ERR, "nfq_capture: %d consecutive errors; giving up", *errors);
+        return -1;
+    }
+    return 0;
+}
+
+static int
+nfq_should_finish(const fko_srv_options_t *opts)
+{
+    if(sig_do_stop())
+        return 1;
+    if(opts->packet_ctr_limit && opts->packet_ctr >= opts->packet_ctr_limit)
+    {
+        log_msg(LOG_WARNING, "* Incoming packet count limit of %u reached",
+                opts->packet_ctr_limit);
+        return 1;
+    }
+    return 0;
+}
+
 /* The nfq capture routine.
 */
 int
@@ -85,7 +137,7 @@ nfq_capture(fko_srv_options_t *opts)
 {
     int                 res, fd_flags, rv = -1;
     int                 nfq_errcnt = 0;
-    int                 pending_break = 0;
+    ssize_t             received;
     int                 tcp_child_error = 0;
     char                nfq_buf[1500];
     int                 chk_rm_all = 0;
@@ -176,87 +228,58 @@ nfq_capture(fko_srv_options_t *opts)
 
     log_msg(LOG_INFO, "Starting fwknopd main event loop.");
 
-    /* Jump into our home-grown packet cature loop.
-    */
-    while(1)
+    /* Finish the current dispatch before observing the packet limit again. */
+    while(!nfq_should_finish(opts))
     {
-        /* Observe the registered TCP child independently of notifications.
-        */
+        enum nfq_receive_result result;
+        int receive_errno;
+
+        /* Observe the registered TCP child independently of notifications. */
         tcp_child_service(opts, &tcp_child_error, &nfq_fd, 1);
 
-        /* Any signal except USR1, USR2, and SIGCHLD mean break the loop.
-        */
-        if(got_signal != 0)
+        if(nfq_should_finish(opts))
+            break;
+
+        received = recv(nfq_fd, nfq_buf, sizeof(nfq_buf), 0);
+        receive_errno = received < 0 ? errno : 0;
+        result = nfq_classify_receive(received, receive_errno);
+
+        if(result == NFQ_RX_DATA)
         {
-            if(got_sigint || got_sigterm || got_sighup)
+            /* The bounded receive buffer makes conversion to int safe. */
+            if((size_t)received > sizeof(nfq_buf))
             {
-                pending_break = 1;
-            }
-            else if(got_sigusr1 || got_sigusr2)
-            {
-                /* Not doing anything with these yet.
-                */
-                got_sigusr1 = got_sigusr2 = 0;
-                got_signal = 0;
-            }
-            else
-                got_signal = 0;
-        }
-
-        res = recv(nfq_fd, nfq_buf, sizeof(nfq_buf), 0);
-
-        /* Count processed packets
-        */
-        if(res > 0)
-        {
-            nfq_handle_packet(nfq_h, nfq_buf, res);
-
-            /* Count the set of processed packets (nfq_dispatch() return
-             * value) - we use this as a comparison for --packet-limit regardless
-             * of SPA packet validity at this point.
-            */
-            opts->packet_ctr += res;
-            if (opts->packet_ctr_limit && opts->packet_ctr >= opts->packet_ctr_limit)
-            {
-                log_msg(LOG_WARNING,
-                    "* Incoming packet count limit of %i reached",
-                    opts->packet_ctr_limit
-                );
-
-                pending_break = 1;
-            }
-        }
-        /* If there was an error, complain and go on (to an extent before
-         * giving up).
-        */
-        else if(res < 0 && errno != EAGAIN)
-        {
-
-            log_msg(LOG_ERR, "[*] Error reading from  nfq descriptor: %s", strerror);
-
-            if(nfq_errcnt++ > MAX_NFQ_ERRORS_BEFORE_BAIL)
-            {
-                log_msg(LOG_ERR, "[*] %i consecutive nfq errors.  Giving up",
-                    nfq_errcnt
-                );
+                log_msg(LOG_ERR, "nfq_capture: invalid receive length");
                 goto out;
             }
-
+            res = nfq_handle_packet(nfq_h, nfq_buf, (int)received);
+            if(res < 0)
+            {
+                log_msg(LOG_ERR, "nfq_capture: dispatch failed (status=%d)", res);
+                if(nfq_record_error(&nfq_errcnt) < 0)
+                    goto out;
+            }
+            else
+                nfq_errcnt = 0;
         }
-        else if(pending_break == 1 || res == -2)
+        else if(result == NFQ_RX_RETRY_ERROR || result == NFQ_RX_FATAL)
         {
-            log_msg(LOG_INFO, "Gracefully leaving the fwknopd event loop.");
-            break;
+            log_msg(LOG_ERR, "nfq_capture: receive failed: %s",
+                    strerror(receive_errno));
+            if(result == NFQ_RX_FATAL || nfq_record_error(&nfq_errcnt) < 0)
+                goto out;
         }
-        else
-            nfq_errcnt = 0;
 
-        /* Check for any expired firewall rules and deal with them.
-        */
+        if(nfq_should_finish(opts))
+            break;
+
+        /* Check for any expired firewall rules and deal with them. */
         check_firewall_rules(opts, chk_rm_all);
 
         usleep(atoi(opts->config[CONF_NFQ_LOOP_SLEEP]));
     }
+
+    log_msg(LOG_INFO, "Gracefully leaving the fwknopd event loop.");
 
     rv = 0;
 out:

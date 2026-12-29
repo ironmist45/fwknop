@@ -110,6 +110,11 @@ if [[ $suite != dc2 ]]; then
                 "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=select,--wrap=recvfrom,--wrap=inet_ntop" \
                 -o "$work/udp-receive-contract"
             "$work/udp-receive-contract"
+            gcc "-Itest/nfq-model" "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/nfq-event-contract.c \
+                "-Wl,--wrap=recv,--wrap=fcntl,--wrap=usleep" \
+                -o "$work/nfq-event-contract"
+            "$work/nfq-event-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/readiness-contract.c server/readiness.c -o "$work/readiness-contract"
             "$work/readiness-contract"
