@@ -215,7 +215,7 @@ nfq_capture(fko_srv_options_t *opts)
 
     /* Create queue
     */
-    nfq_qh = nfq_create_queue(nfq_h,  atoi(opts->config[CONF_NFQ_QUEUE_NUMBER]), &process_nfq_packet, &callback_ctx);
+    nfq_qh = nfq_create_queue(nfq_h,  opts->nfq_queue_number, &process_nfq_packet, &callback_ctx);
     if (!nfq_qh) {
         log_msg(LOG_ERR, "Error during nfq_create_queue()\n");
         goto out;
@@ -321,7 +321,7 @@ nfq_capture(fko_srv_options_t *opts)
         /* Check for any expired firewall rules and deal with them. */
         check_firewall_rules(opts, chk_rm_all);
 
-        usleep(atoi(opts->config[CONF_NFQ_LOOP_SLEEP]));
+        usleep((useconds_t)opts->nfq_loop_sleep_us);
     }
 
     log_msg(LOG_INFO, "Gracefully leaving the fwknopd event loop.");

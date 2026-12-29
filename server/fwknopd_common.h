@@ -31,6 +31,9 @@
 #define FWKNOPD_COMMON_H
 
 #include "common.h"
+#if USE_LIBNETFILTER_QUEUE
+  #include <stdint.h>
+#endif
 
 #if PLATFORM_OPENBSD
   #include <netinet/in.h>
@@ -138,6 +141,10 @@
 /* For integer variable range checking
 */
 #define RCHK_MAX_PCAP_LOOP_SLEEP        (2 << 22)
+#if USE_LIBNETFILTER_QUEUE
+  #define RCHK_MAX_NFQ_QUEUE_NUMBER      65535
+  #define RCHK_MAX_NFQ_LOOP_SLEEP        8388608 /* microseconds */
+#endif
 #define RCHK_MAX_SPA_PACKET_AGE         100000  /* seconds, can disable */
 #define RCHK_MAX_SNIFF_BYTES            (2 << 14)
 #define RCHK_MAX_TCPSERV_PORT           ((2 << 16) - 1)
@@ -754,6 +761,10 @@ typedef struct fko_srv_options
     int            pcap_dispatch_count;
     int            max_sniff_bytes;
     int            max_spa_packet_age;
+#if USE_LIBNETFILTER_QUEUE
+    uint16_t       nfq_queue_number;
+    uint32_t       nfq_loop_sleep_us;
+#endif
 
     acc_stanza_t   *acc_stanzas;       /* List of access stanzas */
 

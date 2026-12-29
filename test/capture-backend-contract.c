@@ -58,6 +58,11 @@ int main(void)
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
+#if defined(NFQ_CFG_MODEL_ENABLED)
+  #include "common.h"
+  #undef USE_LIBNETFILTER_QUEUE
+  #define USE_LIBNETFILTER_QUEUE 1
+#endif
 #define main unused_capture_daemon_main
 #include "../server/fwknopd.c"
 #undef main
@@ -243,6 +248,50 @@ int main(void)
                 assert(select_capture_backend(1,k,1,i,j)==(i?CAPTURE_NFQ:CAPTURE_NONE));
             }
     pass(25);
+#if USE_LIBNETFILTER_QUEUE && FIREWALL_IPTABLES
+    /* Production reload comparison, using only normalized in-memory values.
+     * restore_backend owns and releases the saved strings. */
+    {
+        struct fw_config live={0};
+        struct backend_reload old={0};
+
+        reset(); opts.fw_config=&live;
+        opts.config[CONF_NFQ_QUEUE_NUMBER]=strdup("1");
+        assert(opts.config[CONF_NFQ_QUEUE_NUMBER]);
+        save_backend(&opts,&old);
+        reset(); opts.config[CONF_NFQ_QUEUE_NUMBER]="1";
+        assert(restore_backend(&opts,&old) && opts.fw_config==&live);
+        puts("PASS NFQ-CFG-T19");
+
+        /* T20 is covered jointly with the actual configuration normalizer:
+         * equivalent decimal values arrive here as identical strings. */
+        reset(); opts.fw_config=&live;
+        opts.config[CONF_NFQ_QUEUE_NUMBER]=strdup("17");
+        assert(opts.config[CONF_NFQ_QUEUE_NUMBER]);
+        save_backend(&opts,&old);
+        reset(); opts.config[CONF_NFQ_QUEUE_NUMBER]="17";
+        assert(restore_backend(&opts,&old) && opts.fw_config==&live);
+        puts("PASS NFQ-CFG-RELOAD-EQUIVALENT");
+
+        reset(); opts.fw_config=&live;
+        opts.config[CONF_NFQ_QUEUE_NUMBER]=strdup("1");
+        assert(opts.config[CONF_NFQ_QUEUE_NUMBER]);
+        save_backend(&opts,&old);
+        reset(); opts.config[CONF_NFQ_QUEUE_NUMBER]="2";
+        assert(!restore_backend(&opts,&old) && opts.fw_config==NULL);
+        puts("PASS NFQ-CFG-T21");
+
+        /* Delay is not part of the retained firewall identity. */
+        reset(); opts.fw_config=&live;
+        opts.config[CONF_NFQ_QUEUE_NUMBER]=strdup("1");
+        assert(opts.config[CONF_NFQ_QUEUE_NUMBER]);
+        save_backend(&opts,&old);
+        reset(); opts.config[CONF_NFQ_QUEUE_NUMBER]="1";
+        opts.nfq_loop_sleep_us=500000;
+        assert(restore_backend(&opts,&old) && opts.nfq_loop_sleep_us==500000);
+        puts("PASS NFQ-CFG-RELOAD-DELAY");
+    }
+#endif
     return 0;
 }
 #endif

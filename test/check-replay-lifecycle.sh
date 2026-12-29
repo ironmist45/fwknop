@@ -114,7 +114,37 @@ if [[ $suite != dc2 ]]; then
                 test/nfq-event-contract.c \
                 "-Wl,--wrap=recv,--wrap=fcntl,--wrap=usleep" \
                 -o "$work/nfq-event-contract"
-            "$work/nfq-event-contract"
+            "$work/nfq-event-contract" > "$work/nfq-event-results"
+            cat "$work/nfq-event-results"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DNFQ_CFG_MODEL_ENABLED \
+                test/nfq-config-contract.c common/fko_util.c common/strlcpy.c common/strlcat.c \
+                lib/.libs/libfko.a "${libs[@]}" -o "$work/nfq-config-contract"
+            "$work/nfq-config-contract" > "$work/nfq-config-results"
+            cat "$work/nfq-config-results"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DNFQ_CFG_MODEL_ENABLED \
+                test/capture-backend-contract.c server/readiness.c -o "$work/capture-nfq-contract"
+            "$work/capture-nfq-contract" > "$work/capture-nfq-results"
+            cat "$work/capture-nfq-results"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DNFQ_CFG_MODEL_DISABLED \
+                test/nfq-config-contract.c -o "$work/nfq-config-disabled"
+            "$work/nfq-config-disabled" > "$work/nfq-disabled-results"
+            cat "$work/nfq-disabled-results"
+            grep -Fxq 'PASS NFQ-CFG-NORMALIZE-EQUIVALENT' "$work/nfq-config-results"
+            grep -Fxq 'PASS NFQ-CFG-RELOAD-EQUIVALENT' "$work/capture-nfq-results"
+            grep -Fxq 'PASS NFQ-CFG-RELOAD-DELAY' "$work/capture-nfq-results"
+            printf 'PASS NFQ-CFG-T20\n'
+            grep -Fxq 'PASS NFQ-CFG-T01' "$work/nfq-config-results"
+            grep -Fxq 'PASS NFQ-CFG-DISABLED-BUILD' "$work/nfq-disabled-results"
+            printf 'PASS NFQ-CFG-T24\n'
+            # Every approved numeric contract must be reported exactly once.
+            {
+                grep -hE '^PASS NFQ-CFG-T[0-9][0-9]$' \
+                    "$work/nfq-event-results" "$work/nfq-config-results" "$work/capture-nfq-results"
+                printf 'PASS NFQ-CFG-T20\nPASS NFQ-CFG-T24\n'
+            } | sort > "$work/nfq-cfg-actual"
+            for ((n=1; n<=24; ++n)); do printf 'PASS NFQ-CFG-T%02d\n' "$n"; done \
+                > "$work/nfq-cfg-expected"
+            cmp "$work/nfq-cfg-expected" "$work/nfq-cfg-actual"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/pcap-termination-contract.c -Wl,--wrap=usleep -o "$work/pcap-termination-contract"
             "$work/pcap-termination-contract"

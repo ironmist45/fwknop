@@ -138,6 +138,106 @@ free_configs(fko_srv_options_t *opts)
             free(opts->config[i]);
 }
 
+#if USE_LIBNETFILTER_QUEUE
+/* Only modes that validate the full configuration or use its backend. */
+static int
+nfq_numeric_config_required(enum fwknopd_cli_mode mode)
+{
+    return mode == CLI_MODE_RUN || mode == CLI_MODE_DUMP_CONFIG ||
+        mode == CLI_MODE_VALIDATE_CONFIG || mode == CLI_MODE_FW_LIST ||
+        mode == CLI_MODE_FW_FLUSH;
+}
+
+/* The generic numeric converter handles representation and range; enforce
+ * the unsigned decimal token contract locally for these two options. */
+static int
+nfq_decimal_value(const char *text, int low, int high, int *out)
+{
+    const unsigned char *p = (const unsigned char *)text;
+    int err, value;
+
+    if(text == NULL)
+        return 0;
+    while(isspace(*p))
+        ++p;
+    if(*p < '0' || *p > '9')
+        return 0;
+    while(*p >= '0' && *p <= '9')
+        ++p;
+    while(isspace(*p))
+        ++p;
+    if(*p != '\0')
+        return 0;
+    value = strtol_wrapper(text, low, high, NO_EXIT_UPON_ERR, &err);
+    if(err != FKO_SUCCESS)
+        return 0;
+    *out = value;
+    return 1;
+}
+
+static void
+set_nfq_numeric_defaults(fko_srv_options_t *opts)
+{
+    if(opts->config[CONF_NFQ_QUEUE_NUMBER] == NULL)
+        set_config_entry(opts, CONF_NFQ_QUEUE_NUMBER, DEF_NFQ_QUEUE_NUMBER);
+    if(opts->config[CONF_NFQ_LOOP_SLEEP] == NULL)
+        set_config_entry(opts, CONF_NFQ_LOOP_SLEEP, DEF_CONF_NFQ_LOOP_SLEEP);
+}
+
+/* Check both fields before publishing the derived configuration. The
+ * canonical queue text also serves the existing firewall/reload consumers. */
+static void
+validate_nfq_numeric_options(fko_srv_options_t *opts)
+{
+    int queue, delay, len;
+    char canonical[6]; /* UINT16_MAX plus the terminating NUL. */
+
+    if(!nfq_numeric_config_required(opts->cli_mode))
+        return;
+
+    if(!nfq_decimal_value(opts->config[CONF_NFQ_QUEUE_NUMBER],
+            0, RCHK_MAX_NFQ_QUEUE_NUMBER, &queue))
+    {
+        log_msg(LOG_ERR, "Invalid NFQ_QUEUE_NUMBER (expected decimal 0-%d)",
+                RCHK_MAX_NFQ_QUEUE_NUMBER);
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        return;
+    }
+    if(!nfq_decimal_value(opts->config[CONF_NFQ_LOOP_SLEEP],
+            1, RCHK_MAX_NFQ_LOOP_SLEEP, &delay))
+    {
+        log_msg(LOG_ERR, "Invalid NFQ_LOOP_SLEEP (expected decimal 1-%d microseconds)",
+                RCHK_MAX_NFQ_LOOP_SLEEP);
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        return;
+    }
+
+    len = snprintf(canonical, sizeof(canonical), "%d", queue);
+    if(len < 0 || (size_t)len >= sizeof(canonical))
+    {
+        log_msg(LOG_ERR, "Cannot normalize NFQ_QUEUE_NUMBER");
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+        return;
+    }
+
+    if(strcmp(opts->config[CONF_NFQ_QUEUE_NUMBER], canonical) != 0)
+        set_config_entry(opts, CONF_NFQ_QUEUE_NUMBER, canonical);
+    opts->nfq_queue_number = (uint16_t)queue;
+    opts->nfq_loop_sleep_us = (uint32_t)delay;
+}
+
+/* Recognize a named directive with no value, including an attached
+ * terminator. Keep the existing parser behavior for all other names. */
+static int
+nfq_numeric_name(const char *name)
+{
+    return CONF_VAR_IS(name, "NFQ_QUEUE_NUMBER") ||
+        CONF_VAR_IS(name, "NFQ_LOOP_SLEEP") ||
+        CONF_VAR_IS(name, "NFQ_QUEUE_NUMBER;") ||
+        CONF_VAR_IS(name, "NFQ_LOOP_SLEEP;");
+}
+#endif
+
 static void
 validate_int_var_ranges(fko_srv_options_t *opts)
 {
@@ -169,6 +269,10 @@ validate_int_var_ranges(fko_srv_options_t *opts)
     opts->udpserv_select_timeout = range_check(opts,
             "UDPSERV_SELECT_TIMEOUT", opts->config[CONF_UDPSERV_SELECT_TIMEOUT],
             1, RCHK_MAX_UDPSERV_SELECT_TIMEOUT);
+
+#if USE_LIBNETFILTER_QUEUE
+    validate_nfq_numeric_options(opts);
+#endif
 
 #if FIREWALL_IPFW
     range_check(opts, "IPFW_START_RULE_NUM", opts->config[CONF_IPFW_START_RULE_NUM],
@@ -450,8 +554,20 @@ parse_config_file(fko_srv_options_t *opts, const char *filename)
         if(IS_EMPTY_LINE(conf_line_buf[0]))
             continue;
 
+        var[0] = '\0';
         if(sscanf(conf_line_buf, "%s %[^;\n\r]", var, val) != 2)
         {
+#if USE_LIBNETFILTER_QUEUE
+            if(nfq_numeric_config_required(opts->cli_mode) && nfq_numeric_name(var))
+            {
+                log_msg(LOG_ERR, "Missing value for %s in %s at line %u",
+                        var, config_file, numLines);
+                fclose(cfile_ptr);
+                free(config_file);
+                clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+                return;
+            }
+#endif
             log_msg(LOG_ERR,
                 "*Invalid config file entry in %s at line %i.\n - '%s'",
                 config_file, numLines, conf_line_buf
@@ -499,6 +615,16 @@ parse_config_file(fko_srv_options_t *opts, const char *filename)
                             */
                             log_msg(LOG_ERR,
                                 "[*] Invalid embedded variable in: '%s'", val);
+#if USE_LIBNETFILTER_QUEUE
+                            if(nfq_numeric_config_required(opts->cli_mode) &&
+                                    (i == CONF_NFQ_QUEUE_NUMBER || i == CONF_NFQ_LOOP_SLEEP))
+                            {
+                                fclose(cfile_ptr);
+                                free(config_file);
+                                clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+                                return;
+                            }
+#endif
                             break;
                         }
                     }
@@ -1119,11 +1245,8 @@ validate_options(fko_srv_options_t *opts)
     if(opts->config[CONF_NFQ_PORT] == NULL)
         set_config_entry(opts, CONF_NFQ_PORT, DEF_NFQ_PORT);
 
-    /* NFQ Queue Number
-    */
-    if(opts->config[CONF_NFQ_QUEUE_NUMBER] == NULL)
-        set_config_entry(opts, CONF_NFQ_QUEUE_NUMBER,
-            DEF_NFQ_QUEUE_NUMBER);
+    /* NFQ numeric defaults, before validation of the effective values. */
+    set_nfq_numeric_defaults(opts);
 
     /* NFQ Chain
     */
@@ -1135,10 +1258,6 @@ validate_options(fko_srv_options_t *opts)
     if(opts->config[CONF_NFQ_TABLE] == NULL)
         set_config_entry(opts, CONF_NFQ_TABLE, DEF_NFQ_TABLE);
 
-    /* NFQ loop delay
-    */
-    if(opts->config[CONF_NFQ_LOOP_SLEEP] == NULL)
-        set_config_entry(opts, CONF_NFQ_LOOP_SLEEP, DEF_CONF_NFQ_LOOP_SLEEP);
 #endif
 
     /* Enable UDP server.

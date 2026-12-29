@@ -19,6 +19,9 @@ enum event_kind { IDLE, INTERRUPTED, EMPTY, DATA, DISPATCH_ERROR, RETRY_ERROR, F
 struct event { enum event_kind kind; size_t bytes; int packets; };
 static struct event events[MAX_NFQ_ERRORS_BEFORE_BAIL+8];
 static size_t count, next;
+static uint16_t expected_queue, observed_queue;
+static useconds_t expected_delay, observed_delay;
+static unsigned int sleep_calls;
 static struct nfq_handle handle;
 static struct nfq_q_handle queue;
 static struct nfnl_handle netlink;
@@ -64,7 +67,8 @@ int nfq_unbind_pf(struct nfq_handle *h,uint16_t pf)
 struct nfq_q_handle *nfq_create_queue(struct nfq_handle *h,uint16_t num,
         nfq_callback *cb,void *data)
 {
-    assert(h==&handle && num==1 && cb && data);
+    assert(h==&handle && num==expected_queue && cb && data);
+    observed_queue=num;
     ++create_calls;
     callback=cb;
     callback_arg=data;
@@ -152,7 +156,13 @@ ssize_t __wrap_recv(int fd,void *buf,size_t size,int flags)
             return (ssize_t)e->bytes;
     }
 }
-int __wrap_usleep(useconds_t delay) {(void)delay;return 0;}
+int __wrap_usleep(useconds_t delay)
+{
+    assert(delay==expected_delay);
+    observed_delay=delay;
+    ++sleep_calls;
+    return 0;
+}
 void process_packet(fko_srv_options_t *o,unsigned short len,const unsigned char *buf)
 {
     assert(callback_arg && o==((struct nfq_callback_context *)callback_arg)->opts);
@@ -179,8 +189,11 @@ int readiness_capture(struct readiness *r,enum rdy_capture mode,int stopping)
 static fko_srv_options_t reset(void)
 {
     fko_srv_options_t o={0};
-    o.config[CONF_NFQ_QUEUE_NUMBER]="1";
-    o.config[CONF_NFQ_LOOP_SLEEP]="1";
+    o.nfq_queue_number=expected_queue=1;
+    o.nfq_loop_sleep_us=expected_delay=1;
+    observed_queue=0;
+    observed_delay=0;
+    sleep_calls=0;
     count=next=0;
     open_calls=bind_calls=create_calls=destroy_calls=close_calls=0;
     dispatch_calls=processed=verdict_calls=serviced=readied=0;
@@ -370,5 +383,23 @@ int main(void)
     o=reset();fail_destroy=1;assert(nfq_capture(&o)==-1 && destroy_calls==1 && close_calls==1);
     o=reset();fail_close=1;assert(nfq_capture(&o)==-1 && destroy_calls==1 && close_calls==1);pass(28);
     callback_contract();
+    /* Only valid, already checked values are supplied to inert NFQ doubles. */
+    o=reset();
+    o.nfq_queue_number=expected_queue=UINT16_MAX;
+    assert(nfq_capture(&o)==0 && create_calls==1 && observed_queue==UINT16_MAX);
+    o=reset();
+    o.nfq_queue_number=expected_queue=0;
+    assert(nfq_capture(&o)==0 && create_calls==1 && observed_queue==0);
+    puts("PASS NFQ-CFG-T16");
+    o=reset();
+    o.nfq_loop_sleep_us=expected_delay=UINT32_C(500000);
+    add(IDLE,0,0); add(IDLE,0,0);
+    assert(nfq_capture(&o)==0 && sleep_calls==1 && observed_delay==500000);
+    puts("PASS NFQ-CFG-T17");
+    o=reset();
+    o.nfq_loop_sleep_us=expected_delay=RCHK_MAX_NFQ_LOOP_SLEEP;
+    add(IDLE,0,0); add(IDLE,0,0);
+    assert(nfq_capture(&o)==0 && sleep_calls==1 && observed_delay==RCHK_MAX_NFQ_LOOP_SLEEP);
+    puts("PASS NFQ-CFG-T18");
     return 0;
 }

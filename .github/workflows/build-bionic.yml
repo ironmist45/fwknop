@@ -131,7 +131,7 @@ jobs:
               b368b694eb5edbec395d9b689341577404251f38dcac90fa7e6885581f843880)
           git show HEAD:server/nfq_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              33af447308f81dae64eab031590823fa3035c374ddce373d8254413eac121925)
+              f1d45a587fb1a4cc834ba8f8a33abcbcfa9562cbcbf81a18c7db07a51d197f0d)
           test "$(git ls-tree "$frozen" -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/pcap_capture.c" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              acc72c1a80f81d0c7720813c1fa93b43c3a6cfd74bc60a1fc6be1618894eac90)
+              3bbb151b22d414ecd1d6b01567683c09e5e2143c928080a794319133ea53e665)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -190,7 +190,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
           git show HEAD:server/fwknopd_common.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              aba7bff2aa1f563cb0fbeabf8941bdf2f89e3fca4babcf87eda78dd745a03b30)
+              ce50d9eeaba775e9e370141e1a3dbf09d8eff9a9e10c7645badedc33ad89542a)
           test "$(git ls-tree "$frozen" -- server/utils.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/utils.c" |
             sha256sum --strict -c <(printf '%s  -\n' \
@@ -213,7 +213,7 @@ jobs:
               37a1dc16f3de7c93ee70ab068bf30ce3ee1c0e46c10a3ec516ffadb14a28e01e)
           git show HEAD:server/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              56d5a054d1bf08a80c31164374bdcc49ed718c05a32980b80a0bf90099656adf)
+              f964468ed4b3830dff86f7bca1a7c6adc3b73f2cd371ba104171e14dac2c1047)
           test -z "$(git ls-tree "$frozen" -- test/pid-fd-contract.c)"
           test "$(git ls-tree HEAD -- test/pid-fd-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pid-fd-contract.c |
@@ -254,7 +254,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/capture-backend-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/capture-backend-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              660ccf97649ca6b44ba449f515407f0c34d4a2c6758a6be5cc2360d700e54fd2)
+              f676f842b337fa91015dd7be1316ee9ee5113c55972087e66e3c0edd06f721ff)
           printf "%s\n" "PASS B5-OBS-20 approved capture backend contract"
           # OBS-21: exact reviewed readiness build, package, and regression inputs.
           test "$(git ls-tree "$frozen" -- ci/check-bionic-packages.sh | cut -d" " -f1)" = 100644
@@ -324,7 +324,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/nfq-event-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/nfq-event-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              341e474605d808e1b3aef1fd5e7536c5c6721429b119ce97fc2aaba9fce4e938)
+              6419b64f9b9c9bbc6ef7eb6a5c5a490cc50095c2a68acf3ca563fe77906bc3f9)
           test -z "$(git ls-tree "$frozen" -- test/nfq-model/libnetfilter_queue/libnetfilter_queue.h)"
           test "$(git ls-tree HEAD -- test/nfq-model/libnetfilter_queue/libnetfilter_queue.h | cut -d" " -f1)" = 100644
           git show HEAD:test/nfq-model/libnetfilter_queue/libnetfilter_queue.h |
@@ -393,12 +393,29 @@ jobs:
               50aeb60ea9820b7a645899f869adcf93575ffcb0fb5ea8c11cca003f8cbd04b9)
           printf "%s\n" "PASS B5-OBS-27 approved destination validation"
           printf "%s\n" "PASS B5-OBS-28 approved private file permission policy"
+          # OBS-31: pin the reviewed NFQ numeric configuration and harness.
+          test "$(git ls-tree "$frozen" -- server/fwknopd.conf | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- server/fwknopd.conf | cut -d" " -f1)" = 100644
+          git show "$frozen:server/fwknopd.conf" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              9318c9f42811b0371fd520b2b6f7cada464e71d82a63170406ded06c8983ea6b)
+          git show HEAD:server/fwknopd.conf |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              718dda24fb77b0395ee1f0bbb9ff4ad9350db460c7e4250dc3267e66734cd10a)
+          test -z "$(git ls-tree "$frozen" -- test/nfq-config-contract.c)"
+          test "$(git ls-tree HEAD -- test/nfq-config-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/nfq-config-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              62eb3f56b6a653bb4a9eac5879f1a145625cfe2d4e6b0dc47ee290a9ebcb587d)
+          printf "%s\n" "PASS B5-OBS-31 approved NFQ numeric configuration"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)test/readiness-contract.c' \
             ':(exclude)test/key-output-contract.c' \
             ':(exclude)test/udp-receive-contract.c' \
             ':(exclude)test/nfq-event-contract.c' \
+            ':(exclude)test/nfq-config-contract.c' \
+            ':(exclude)server/fwknopd.conf' \
             ':(exclude)test/pcap-termination-contract.c' \
             ':(exclude)client/config_init.c' \
             ':(exclude)client/fwknop.8.in' \
@@ -463,6 +480,7 @@ jobs:
             test/tcp-child-isolation.c \
             test/restart-contract.c \
             test/capture-backend-contract.c \
+            test/nfq-config-contract.c test/nfq-event-contract.c server/fwknopd.conf \
             test/pcap-termination-contract.c \
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
@@ -511,6 +529,7 @@ jobs:
             test/tcp-child-isolation.c \
             test/restart-contract.c \
             test/capture-backend-contract.c \
+            test/nfq-config-contract.c test/nfq-event-contract.c server/fwknopd.conf \
             test/pcap-termination-contract.c \
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
