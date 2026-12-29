@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              904d5a405552fb6cb802362385fe5400bfe6ed1604573cfb05f96d4ccef900c2)
+              88f2470bf537c21ec389f08ecc49f6191521e33f9c0fc185131c96be42d119c0)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -338,6 +338,37 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               fe217e217eab7fb097dee4c5741c367739b0eebee8084ffe4d8ebc2b52cea4fa)
           printf "%s\n" "PASS B5-OBS-25 approved PCAP termination contract"
+          # OBS-26: exact reviewed client direct key-output revisions.
+          test "$(git ls-tree "$frozen" -- client/config_init.c | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- client/config_init.c | cut -d" " -f1)" = 100644
+          git show "$frozen:client/config_init.c" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              723f4a6ee0e7384d9cf0a7c8ca06dcc48f4a97e10ac05aca8cf5101422d6ac38)
+          git show HEAD:client/config_init.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              06a2a27a4f4adf077cd65cb03060368110cbf54d0773ac0d167e36a2998f05f9)
+          test "$(git ls-tree "$frozen" -- client/fwknop.8.in | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- client/fwknop.8.in | cut -d" " -f1)" = 100644
+          git show "$frozen:client/fwknop.8.in" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              2d01519f8060b58e2a91637347d4fa1383298465cb0819789c99547f58ace563)
+          git show HEAD:client/fwknop.8.in |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              d3b62472dff233ea896fd4d29fbeedd7547e6b96ab2be397af1a09d588875103)
+          test "$(git ls-tree "$frozen" -- doc/fwknop.man.asciidoc | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- doc/fwknop.man.asciidoc | cut -d" " -f1)" = 100644
+          git show "$frozen:doc/fwknop.man.asciidoc" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              90dfb5008b1fce2dc395821d526a2aa1a342e740699a97e9bf81f7e0bab1bc91)
+          git show HEAD:doc/fwknop.man.asciidoc |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              e715c649cfd6a3aae95dada01d7548698fd4e2267a4ff8e96ecb10d818206b05)
+          test -z "$(git ls-tree "$frozen" -- test/client-key-output-contract.c)"
+          test "$(git ls-tree HEAD -- test/client-key-output-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/client-key-output-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              8729ac03f636115912bb8453f4b2363c13b6c95c5908415e1bae58f6f64e23c4)
+          printf "%s\n" "PASS B5-OBS-26 approved client key output contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)test/readiness-contract.c' \
@@ -345,6 +376,10 @@ jobs:
             ':(exclude)test/udp-receive-contract.c' \
             ':(exclude)test/nfq-event-contract.c' \
             ':(exclude)test/pcap-termination-contract.c' \
+            ':(exclude)client/config_init.c' \
+            ':(exclude)client/fwknop.8.in' \
+            ':(exclude)doc/fwknop.man.asciidoc' \
+            ':(exclude)test/client-key-output-contract.c' \
             ':(exclude)test/nfq-model/libnetfilter_queue/libnetfilter_queue.h' \
             ':(exclude)server/readiness.h' \
             ':(exclude)server/readiness.c' \
@@ -404,6 +439,7 @@ jobs:
             test/pcap-termination-contract.c \
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
+            test/client-key-output-contract.c \
             server/Makefile.am debian/fwknop-server.service \
             debian/changelog debian/libfko3.symbols \
             debian/control \
@@ -450,6 +486,7 @@ jobs:
             test/pcap-termination-contract.c \
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
+            test/client-key-output-contract.c \
             server/Makefile.am debian/fwknop-server.service \
             test/replay-v2.c \
             test/replay-wire.c \

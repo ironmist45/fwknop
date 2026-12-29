@@ -725,48 +725,161 @@ set_rc_file(char *rcfile, fko_cli_options_t *options)
     return;
 }
 
+/* Direct terminal key output has a primary data result and, for files,
+ * a secondary status message. Keep the first meaningful IO error.
+ */
+static int
+client_key_output_error(void)
+{
+    return errno != 0 ? errno : EIO;
+}
+
+static int
+client_key_output_finish(FILE *stream, int owned, int error,
+        const char **failed_stage)
+{
+    if(owned)
+    {
+        errno = 0;
+        if(fclose(stream) != 0 && error == 0)
+        {
+            error = client_key_output_error();
+            *failed_stage = "close";
+        }
+    }
+    else if(error == 0)
+    {
+        errno = 0;
+        if(fflush(stream) != 0)
+        {
+            error = client_key_output_error();
+            *failed_stage = "flush";
+        }
+        else if(ferror(stream))
+        {
+            error = EIO;
+            *failed_stage = "flush";
+        }
+    }
+    return error;
+}
+
+static int
+client_write_generated_keys(FILE *stream, int owned,
+        const fko_cli_options_t *options, const char **failed_stage)
+{
+    int error = 0;
+
+    *failed_stage = "write";
+    errno = 0;
+    /* The former stdout log path appended an additional newline. */
+    if(fprintf(stream, "KEY_BASE64: %s\nHMAC_KEY_BASE64: %s\n%s",
+            options->key_base64, options->hmac_key_base64, owned ? "" : "\n") < 0)
+        error = client_key_output_error();
+    else if(ferror(stream))
+        error = EIO;
+
+    return client_key_output_finish(stream, owned, error, failed_stage);
+}
+
+static int
+client_prepare_key_output(void)
+{
+#if !defined(WIN32) && defined(SIGPIPE)
+    struct sigaction action = {0};
+
+    /* The direct output operation terminates the client; do not change
+     * the signal policy of normal client or RC-only operations. */
+    action.sa_handler = SIG_IGN;
+    errno = 0;
+    if(sigemptyset(&action.sa_mask) < 0 || sigaction(SIGPIPE, &action, NULL) < 0)
+        return client_key_output_error();
+#endif
+    return 0;
+}
+
+static void
+client_report_key_file_written(const char *path)
+{
+    const char *stage = "write";
+    int error = 0;
+
+    errno = 0;
+    if(fprintf(stdout, "[+] Wrote Rijndael and HMAC keys to: %s\n", path) < 0)
+        error = client_key_output_error();
+    else if(ferror(stdout))
+        error = EIO;
+    error = client_key_output_finish(stdout, 0, error, &stage);
+    if(error != 0)
+        log_msg(LOG_VERBOSITY_WARNING,
+                "Key file written, but status output failed: %s",
+                strerror(error));
+}
+
 static void
 keys_status(fko_cli_options_t *options)
 {
     FILE  *key_gen_file_ptr = NULL;
     char   rcfile[MAX_PATH_LEN] = {0};
+    const char *failed_stage;
+    int error;
 
-    if(options->key_gen == 1)
+    if(options->key_gen != 1)
+        return;
+
+    /* RC-only status is not a direct output operation. */
+    if(options->key_gen_file[0] == '\0' && options->save_rc_stanza == 1)
     {
-        if(options->key_gen_file[0] != '\0')
-        {
-            if ((key_gen_file_ptr = fopen(options->key_gen_file, "w")) == NULL)
-            {
-                log_msg(LOG_VERBOSITY_ERROR, "Unable to create key gen file: %s: %s",
-                    options->key_gen_file, strerror(errno));
-                exit(EXIT_FAILURE);
-            }
-            fprintf(key_gen_file_ptr, "KEY_BASE64: %s\nHMAC_KEY_BASE64: %s\n",
-                options->key_base64, options->hmac_key_base64);
-            fclose(key_gen_file_ptr);
-            log_msg(LOG_VERBOSITY_NORMAL,
-                    "[+] Wrote Rijndael and HMAC keys to: %s",
-                options->key_gen_file);
-        }
-        else
-        {
-            if(options->save_rc_stanza == 1)
-            {
-                set_rc_file(rcfile, options);
-                log_msg(LOG_VERBOSITY_NORMAL,
-                    "[+] Wrote Rijndael and HMAC keys to rc file: %s", rcfile);
-            }
-            else
-                log_msg(LOG_VERBOSITY_NORMAL,
-                        "KEY_BASE64: %s\nHMAC_KEY_BASE64: %s",
-                        options->key_base64, options->hmac_key_base64);
-        }
-
-        /* Always exit out in --key-gen mode since the fwknopd server
-         * has no way to know what the new keys are
-        */
+        set_rc_file(rcfile, options);
+        log_msg(LOG_VERBOSITY_NORMAL,
+                "[+] Wrote Rijndael and HMAC keys to rc file: %s", rcfile);
         exit(EXIT_SUCCESS);
     }
+
+    error = client_prepare_key_output();
+    if(error != 0)
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to prepare key output: %s",
+                strerror(error));
+        exit(EXIT_FAILURE);
+    }
+
+    if(options->key_gen_file[0] != '\0')
+    {
+        errno = 0;
+        key_gen_file_ptr = fopen(options->key_gen_file, "w");
+        if(key_gen_file_ptr == NULL)
+        {
+            error = client_key_output_error();
+            log_msg(LOG_VERBOSITY_ERROR, "Unable to create key gen file: %s: %s",
+                    options->key_gen_file, strerror(error));
+            exit(EXIT_FAILURE);
+        }
+
+        error = client_write_generated_keys(key_gen_file_ptr, 1, options,
+                &failed_stage);
+        if(error != 0)
+        {
+            log_msg(LOG_VERBOSITY_ERROR, "Unable to %s key gen file: %s: %s",
+                    failed_stage, options->key_gen_file, strerror(error));
+            exit(EXIT_FAILURE);
+        }
+        client_report_key_file_written(options->key_gen_file);
+    }
+    else
+    {
+        error = client_write_generated_keys(stdout, 0, options, &failed_stage);
+        if(error != 0)
+        {
+            log_msg(LOG_VERBOSITY_ERROR,
+                    "Unable to %s generated keys to stdout: %s",
+                    failed_stage, strerror(error));
+            exit(EXIT_FAILURE);
+        }
+    }
+
+    /* The terminal generation operation does not enter normal SPA processing. */
+    exit(EXIT_SUCCESS);
 }
 
 

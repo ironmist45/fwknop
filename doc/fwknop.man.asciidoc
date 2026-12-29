@@ -203,7 +203,10 @@ GENERAL OPTIONS
 *--key-gen-file*='<file>'::
     Write generated keys to the specified file. Note that the file is
     overwritten if it already exists. If this option is not given, then
-    *--key-gen* writes the keys to stdout.
+    *--key-gen* writes the keys to stdout unless saving to an rc stanza.
+    Errors completing direct key output to a file or stdout cause a nonzero
+    exit status. Failure of the informational message after a completed file
+    write does not invalidate that write.
 
 *--key-len*='<length>'::
     Specify the number of bytes for a generated Rijndael key. The maximum size
