@@ -16,7 +16,8 @@
 static struct {
     int absent, fail_lookup, fail_open, fail_stat, fail_stream, fail_truncate;
     int fail_close, native, opens, closes, streams, truncates, stats, lookups;
-    mode_t before_mode, actual_mode;
+    mode_t before_mode, actual_mode, requested_mode;
+    uid_t actual_uid;
     nlink_t before_links, actual_links;
     const char *path;
 } m;
@@ -45,6 +46,12 @@ static int model_open(const char *path, int flags, ...)
         return open(path,flags);
     }
     assert(strcmp(path,m.path)==0 && !(flags & O_TRUNC));
+    if(flags & O_CREAT) {
+        va_list ap;
+        va_start(ap,flags);
+        m.requested_mode=(mode_t)va_arg(ap,int);
+        va_end(ap);
+    }
     ++m.opens;
     if(m.fail_open) {errno=EACCES;return -1;}
     return 42;
@@ -56,6 +63,7 @@ static int model_stat(int fd, struct stat *info)
     if(m.fail_stat) {errno=EIO;return -1;}
     memset(info,0,sizeof(*info));
     info->st_mode=m.actual_mode; info->st_nlink=m.actual_links;
+    info->st_uid=m.actual_uid;
     info->st_dev=1; info->st_ino=2;
     return 0;
 }
@@ -116,7 +124,8 @@ static void reset(void)
 {
     memset(&m,0,sizeof(m));
     m.path="fixture";
-    m.before_mode=m.actual_mode=S_IFREG;
+    m.before_mode=m.actual_mode=S_IFREG|S_IRUSR|S_IWUSR;
+    m.actual_uid=geteuid();
     m.before_links=m.actual_links=1;
 }
 static int prepare(void)
@@ -127,6 +136,121 @@ static int prepare(void)
     return rc;
 }
 static void pass(int n) {printf("PASS KEY-DST-T%02d\n",n);}
+static void perm_pass(int n) {printf("PASS KEY-PERM-T%02d\n",n);}
+
+/* Permission checks exercise only private ordinary files with inert text,
+ * or synthetic metadata. Never use real key material or external paths.
+ */
+static void permission_contract(void)
+{
+    char dir[]="/tmp/fwknop-key-perm.XXXXXXXX";
+    char path[256], restricted[256], contents[32];
+    struct stat created, after;
+    FILE *stream=NULL, *readback;
+    mode_t saved, observed;
+    uid_t other=geteuid()==0 ? 1 : 0;
+    int i;
+
+    reset(); m.absent=1;
+    assert(prepare()==0 && m.requested_mode==0600 && m.truncates==0);
+    perm_pass(1);
+
+    saved=umask(077);
+    reset();m.native=1;
+    assert(mkdtemp(dir)!=NULL);
+    assert(snprintf(path,sizeof(path),"%s/file",dir)>0);
+    assert(snprintf(restricted,sizeof(restricted),"%s/restricted",dir)>0);
+    assert(key_destination_open(path,&stream)==0 && stream);
+    assert(fstat(fileno(stream),&created)==0 && (created.st_mode & 07777)==0600);
+    perm_pass(2);
+
+    /* A restrictive mask is honored; the rejected new fixture stays empty. */
+    assert(umask(0200)==077);
+    {
+        FILE *rejected=NULL;
+        int rc=key_destination_open(restricted,&rejected);
+        observed=umask(077);
+        assert(rc==EACCES && rejected==NULL);
+        assert(stat(restricted,&after)==0 &&
+                (after.st_mode & 07777)==0400 && after.st_size==0);
+        assert(unlink(restricted)==0);
+    }
+    perm_pass(3);
+    assert(observed==0200);
+    perm_pass(4);
+
+    assert(created.st_uid==geteuid());
+    perm_pass(5);
+    assert(fputs("first literal",stream)>=0 && fclose(stream)==0);
+    readback=fopen(path,"r");
+    assert(readback && fgets(contents,sizeof(contents),readback));
+    assert(strcmp(contents,"first literal")==0 && fclose(readback)==0);
+    perm_pass(6);
+
+    assert(key_destination_open(path,&stream)==0 && stream);
+    assert(fputs("second",stream)>=0 && fclose(stream)==0);
+    readback=fopen(path,"r");
+    assert(readback && fgets(contents,sizeof(contents),readback));
+    assert(strcmp(contents,"second")==0 && fclose(readback)==0);
+    perm_pass(7);
+    assert(stat(path,&after)==0 && (after.st_mode & 07777)==(created.st_mode & 07777));
+    perm_pass(8);
+    assert(after.st_uid==created.st_uid && after.st_gid==created.st_gid);
+    assert(unlink(path)==0 && rmdir(dir)==0);
+    assert(umask(saved)==077);
+    perm_pass(9);
+
+    reset();m.actual_mode|=S_IRGRP;
+    assert(prepare()==EACCES && !m.truncates && !m.streams);
+    reset();m.actual_mode|=S_IWOTH;
+    assert(prepare()==EACCES && !m.truncates && !m.streams);
+    reset();m.actual_mode=S_IFREG|S_IRUSR;
+    assert(prepare()==EACCES && !m.truncates && !m.streams);
+    perm_pass(10);
+
+    reset();m.actual_uid=other;
+    assert(prepare()==EACCES && !m.streams && !m.truncates);
+    reset();m.absent=1;m.actual_uid=other;
+    assert(prepare()==EACCES && !m.streams && !m.truncates);
+    perm_pass(11);
+
+    reset();m.actual_mode|=S_ISUID;
+    assert(prepare()==EACCES && !m.truncates && !m.streams);
+    reset();m.actual_mode|=S_ISGID;
+    assert(prepare()==EACCES && !m.truncates && !m.streams);
+    reset();m.actual_mode|=S_IXUSR;
+    assert(prepare()==EACCES && !m.truncates && !m.streams);
+    perm_pass(12);
+
+    reset();m.fail_stat=1;
+    assert(prepare()==EIO && m.closes==1 && !m.streams && !m.truncates);
+    perm_pass(13);
+
+    reset();m.before_mode=m.actual_mode=S_IFREG|S_IRUSR;
+    assert(prepare()==EACCES && !m.truncates && !m.streams);
+    perm_pass(14);
+
+    reset();m.actual_uid=other;
+    assert(prepare()==EACCES && !m.streams);
+    perm_pass(15); /* prepare() also verifies that the output pointer is NULL. */
+
+    reset();m.actual_mode|=S_IRGRP;
+    assert(prepare()==EACCES && m.opens==1 && m.closes==1);
+    perm_pass(16);
+
+    reset();m.actual_uid=other;m.fail_close=1;
+    assert(prepare()==EACCES && m.closes==1);
+    reset();m.fail_stat=1;m.fail_close=1;
+    assert(prepare()==EIO && m.closes==1);
+    perm_pass(17);
+
+    for(i=0;i<32;++i) {
+        reset();m.actual_uid=other;
+        assert(prepare()==EACCES && m.opens==1 && m.closes==1 &&
+                !m.streams && !m.truncates);
+    }
+    perm_pass(18);
+}
 int main(void)
 {
     char dst[8]={0}, dir[]="/tmp/fwknop-key-dst.XXXXXXXX", path[256];
@@ -173,5 +297,7 @@ int main(void)
     reset();m.fail_lookup=1;assert(prepare()==EIO && !m.opens && !m.closes);pass(22);
     reset();m.fail_stat=1;m.fail_close=1;assert(prepare()==EIO && m.closes==1);pass(23);
     reset();m.absent=1;assert(prepare()==0 && m.streams==1 && m.truncates==0 && !m.closes);pass(24);
+
+    permission_contract();
     return 0;
 }

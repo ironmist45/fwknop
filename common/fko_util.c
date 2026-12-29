@@ -47,8 +47,9 @@
   #include <arpa/inet.h>
 #endif
 
-/* Prepare only an approved ordinary file. Preserve the existing creation
- * permission policy; permission hardening belongs to a separate contract.
+/* Prepare only an approved private ordinary file.
+ * Require owner-only read/write permissions and the effective user as owner.
+ * Do not change the process umask or repair permissions of existing files.
  * Check the actual opened object before changing existing contents.
  */
 int
@@ -76,7 +77,7 @@ key_destination_open(const char *path, FILE **stream)
 
         errno = 0;
         fd = existed ? open(path, flags) :
-            open(path, flags | O_CREAT | O_EXCL, 0666);
+            open(path, flags | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
         if(fd < 0)
             return errno ? errno : EIO;
 
@@ -93,6 +94,16 @@ key_destination_open(const char *path, FILE **stream)
         {
             close(fd);
             return EINVAL;
+        }
+
+        /* Reject an unsuitable owner or mode before handing off the stream
+         * or modifying an existing file. Never widen a restrictive umask.
+         */
+        if(actual.st_uid != geteuid() ||
+                (actual.st_mode & 07777) != (S_IRUSR | S_IWUSR))
+        {
+            close(fd);
+            return EACCES;
         }
 
         errno = 0;

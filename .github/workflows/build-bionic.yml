@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              969bcda62e94754f8039ae1933b99e544f43a3d60b4ccd6821aefa83ea95eb12)
+              a4692b1875e78c96b07f0264bf836a682140fa084a8509ecd97b275ec3fb4f02)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,7 +115,7 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              c102fef98bfa32ad4e0cf6f60607e417e472a4378c419882bfe89bbb7a1f1cc9)
+              8f212bb62928db944bc262a79f8d89eb877c21012370085387d80fc1dac073c2)
           test "$(git ls-tree "$frozen" -- server/extcmd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/extcmd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/extcmd.c" |
@@ -354,7 +354,7 @@ jobs:
               2d01519f8060b58e2a91637347d4fa1383298465cb0819789c99547f58ace563)
           git show HEAD:client/fwknop.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              35d665a565f3ed167fda27e60a984c57f5571f7479bc789b8305cc2f3a8aef68)
+              a4ff88c5bdc13a0bfd0fed674332cfbdbbddfbe62bf751668fc9c3fccd684a8a)
           test "$(git ls-tree "$frozen" -- doc/fwknop.man.asciidoc | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- doc/fwknop.man.asciidoc | cut -d" " -f1)" = 100644
           git show "$frozen:doc/fwknop.man.asciidoc" |
@@ -362,7 +362,7 @@ jobs:
               90dfb5008b1fce2dc395821d526a2aa1a342e740699a97e9bf81f7e0bab1bc91)
           git show HEAD:doc/fwknop.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              447b27e4f929021eae27010779a7eecf2672cbc1459004a5041bd694963e4711)
+              c7db3cf2a01c879a35ce156855469c774d0f6087afde0efaf501d6a73e7d2ba7)
           test -z "$(git ls-tree "$frozen" -- test/client-key-output-contract.c)"
           test "$(git ls-tree HEAD -- test/client-key-output-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/client-key-output-contract.c |
@@ -377,7 +377,7 @@ jobs:
               3642a3f4f2482e3945e4d5199a39079cf574e5d528028650c1e64831c92fba58)
           git show HEAD:common/fko_util.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              e57361909217412164f15fd8d0aa7e744d47b21ea00b2a0086d6f5a7dcb9108f)
+              dc1d714883c37d4faef5c33c66ce453205af3aec4adee88c4633b420e4cde038)
           test "$(git ls-tree "$frozen" -- common/fko_util.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- common/fko_util.h | cut -d" " -f1)" = 100644
           git show "$frozen:common/fko_util.h" |
@@ -390,8 +390,9 @@ jobs:
           test "$(git ls-tree HEAD -- test/key-destination-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/key-destination-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              d53d8e3e705bced7c47898cc5f7f8bc5e3db7d9647cf6e53da48f40ae319b139)
+              50aeb60ea9820b7a645899f869adcf93575ffcb0fb5ea8c11cca003f8cbd04b9)
           printf "%s\n" "PASS B5-OBS-27 approved destination validation"
+          printf "%s\n" "PASS B5-OBS-28 approved private file permission policy"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)test/readiness-contract.c' \

@@ -181,6 +181,10 @@ do not create the daemon runtime directory.
     On Linux, write generated keys to one explicitly specified regular file.
     An existing eligible file is overwritten. Empty or repeated destinations,
     final symbolic links, multiply linked files and special objects are rejected.
+    New files are requested with mode 0600; the actual file must have mode 0600
+    and belong to the effective user. The process umask is respected.
+    An unsuitable existing file is rejected without changing its contents,
+    permissions or owner. Failure may leave an empty newly created file.
     Explicit file output is unavailable on other platforms pending qualification.
     If this option is not given, then
     *--key-gen* writes the keys to stdout.
