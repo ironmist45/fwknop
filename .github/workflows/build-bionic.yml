@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              c017554aca9a9eaf544632439ab8493c33f7756c22e48bad053702b8acf895da)
+              4daae80e6c970d69bf11df542b9a303d93265552d6f09cd87de45bd4900d986f)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,7 +115,7 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              fb1ecf853ae63017445df2e02b36b308f0c680e8b3b9dbb135dfd2159f7c0cd0)
+              9830c8c98bd7bdd8ae50275624c62ec7bd496e563b2144d996a8359789fa0fd2)
           test "$(git ls-tree "$frozen" -- server/extcmd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/extcmd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/extcmd.c" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              9ce8e42e0780ae5c90fb49c76bc4b113f5fc09dd5d640804842173716ff744b6)
+              ee23de5c2b57b0e30377e45543c9544dcbd28bd75262f50a6d42768910f0abc1)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -249,7 +249,7 @@ jobs:
               9ca981ed99657316a16b34ac4dfacea3932ec7fe0e69ff9e563a78a0c9ecd024)
           git show HEAD:server/udp_server.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              fee19c6477c287043980b8f1af860ddd40bad5356505b22abc81d05c75bb9c4b)
+              5bd5014053e3aaf91f254b0f6f1cb1f2c74e7e423a44e2e610f730667a0aad62)
           test -z "$(git ls-tree "$frozen" -- test/capture-backend-contract.c)"
           test "$(git ls-tree HEAD -- test/capture-backend-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/capture-backend-contract.c |
@@ -312,10 +312,18 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               7594c54141c90fd6c70bf0a8267db04ffb1da701bcb42701ee00dfb69be8561d)
           printf "%s\n" "PASS B5-OBS-22 approved key output source identity"
+          # OBS-23: pin the reviewed UDP receive regression.
+          test -z "$(git ls-tree "$frozen" -- test/udp-receive-contract.c)"
+          test "$(git ls-tree HEAD -- test/udp-receive-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/udp-receive-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              742c6451ca2e309df9b463c6758e501275a461d29bf86f380e747fbc42ca37f0)
+          printf "%s\n" "PASS B5-OBS-23 approved UDP receive contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)test/readiness-contract.c' \
             ':(exclude)test/key-output-contract.c' \
+            ':(exclude)test/udp-receive-contract.c' \
             ':(exclude)server/readiness.h' \
             ':(exclude)server/readiness.c' \
             ':(exclude)server/Makefile.am' \

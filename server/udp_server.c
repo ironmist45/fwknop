@@ -50,16 +50,73 @@
 #include <fcntl.h>
 #include <sys/select.h>
 
+/* Classify the receive result before interpreting any payload or metadata.
+ * The receive buffer has room for one byte beyond the accepted payload.
+ */
+enum udp_receive_result {
+    UDP_RX_RETRY, UDP_RX_ERROR, UDP_RX_EMPTY, UDP_RX_DISCARD, UDP_RX_DATA
+};
+
+static enum udp_receive_result
+udp_classify_receive(ssize_t received, int error)
+{
+    if(received < 0)
+    {
+        if(error == EINTR || error == EAGAIN || error == EWOULDBLOCK)
+            return UDP_RX_RETRY;
+        return UDP_RX_ERROR;
+    }
+    if(received == 0)
+        return UDP_RX_EMPTY;
+    if((size_t)received > MAX_SPA_PACKET_LEN)
+        return UDP_RX_DISCARD;
+    return UDP_RX_DATA;
+}
+
+/* Publish complete text and its metadata only after all checks succeed. */
+static int
+udp_prepare_packet(spa_pkt_info_t *packet, const char *data, size_t length,
+        const struct sockaddr_in *peer, socklen_t peer_len,
+        const struct sockaddr_in *local)
+{
+    if(length < MIN_SPA_DATA_SIZE || length > MAX_SPA_PACKET_LEN)
+        return 0;
+    if(length >= sizeof(packet->packet_data) ||
+            memchr(data, '\0', length) != NULL)
+        return 0;
+    if(peer_len != sizeof(*peer) || peer->sin_family != AF_INET)
+        return 0;
+
+    memcpy(packet->packet_data, data, length);
+    packet->packet_data[length] = '\0';
+    packet->packet_data_len = (unsigned int)length;
+    packet->packet_proto = IPPROTO_UDP;
+    packet->packet_src_ip = peer->sin_addr.s_addr;
+    packet->packet_dst_ip = local->sin_addr.s_addr;
+    packet->packet_src_port = ntohs(peer->sin_port);
+    packet->packet_dst_port = ntohs(local->sin_port);
+    return 1;
+}
+
+static const char *
+udp_source_text(const struct sockaddr_in *peer, char *buffer, socklen_t capacity)
+{
+    const char *text = inet_ntop(AF_INET, &peer->sin_addr, buffer, capacity);
+    return text != NULL ? text : "unknown";
+}
+
 int
 run_udp_server(fko_srv_options_t *opts)
 {
-    int                 s_sock, sfd_flags, selval, pkt_len;
+    int                 s_sock, sfd_flags, selval;
+    ssize_t             pkt_len;
+    enum udp_receive_result received;
     int                 rv=0, chk_rm_all=0;
     fd_set              sfd_set;
     struct sockaddr_in  saddr, caddr;
     struct timeval      tv;
     char                sipbuf[MAX_IPV4_STR_LEN] = {0};
-    char                dgram_msg[MAX_SPA_PACKET_LEN+1] = {0};
+    char                dgram_msg[MAX_SPA_PACKET_LEN+1];
     socklen_t           clen;
 
     log_msg(LOG_INFO, "Kicking off UDP server to listen on port %i.",
@@ -198,51 +255,47 @@ run_udp_server(fko_srv_options_t *opts)
         if(! FD_ISSET(s_sock, &sfd_set))
             continue;
 
-        /* If we make it here then there is a datagram to process
-        */
+        /* Receive into the full buffer so that oversized input is discarded
+         * rather than interpreted as a complete candidate.
+         */
+        memset(&caddr, 0, sizeof(caddr));
         clen = sizeof(caddr);
-
-        pkt_len = recvfrom(s_sock, dgram_msg, MAX_SPA_PACKET_LEN,
+        pkt_len = recvfrom(s_sock, dgram_msg, sizeof(dgram_msg),
                 0, (struct sockaddr *)&caddr, &clen);
-
-        dgram_msg[pkt_len] = 0x0;
-
-        if(opts->verbose)
         {
-            memset(sipbuf, 0x0, MAX_IPV4_STR_LEN);
-            inet_ntop(AF_INET, &(caddr.sin_addr.s_addr), sipbuf, MAX_IPV4_STR_LEN);
-            log_msg(LOG_INFO, "udp_server: Got UDP datagram (%d bytes) from: %s",
-                    pkt_len, sipbuf);
+            const int receive_errno = pkt_len < 0 ? errno : 0;
+            received = udp_classify_receive(pkt_len, receive_errno);
+            if(received == UDP_RX_RETRY || received == UDP_RX_EMPTY)
+                continue;
+            if(received == UDP_RX_ERROR)
+            {
+                log_msg(LOG_ERR, "run_udp_server: receive failed: %s",
+                        strerror(receive_errno));
+                rv = -1;
+                break;
+            }
         }
 
-        /* Expect the data to not be too large
-        */
-        if(pkt_len <= MAX_SPA_PACKET_LEN)
+        if(received == UDP_RX_DATA &&
+                udp_prepare_packet(&opts->spa_pkt, dgram_msg, (size_t)pkt_len,
+                    &caddr, clen, &saddr))
         {
-            /* Copy the packet for SPA processing
-            */
-            strlcpy((char *)opts->spa_pkt.packet_data, dgram_msg, pkt_len+1);
-            opts->spa_pkt.packet_data_len = pkt_len;
-            opts->spa_pkt.packet_proto    = IPPROTO_UDP;
-            opts->spa_pkt.packet_src_ip   = caddr.sin_addr.s_addr;
-            opts->spa_pkt.packet_dst_ip   = saddr.sin_addr.s_addr;
-            opts->spa_pkt.packet_src_port = ntohs(caddr.sin_port);
-            opts->spa_pkt.packet_dst_port = ntohs(saddr.sin_port);
-
+            if(opts->verbose)
+                log_msg(LOG_INFO, "udp_server: Got UDP datagram (%zd bytes) from: %s",
+                        pkt_len, udp_source_text(&caddr, sipbuf, sizeof(sipbuf)));
             incoming_spa(opts);
         }
 
-        memset(dgram_msg, 0x0, sizeof(dgram_msg));
-
+        /* Count nonempty received datagrams, not successful authorizations. */
         opts->packet_ctr += 1;
         if(opts->foreground == 1 && opts->verbose > 2)
-            log_msg(LOG_DEBUG, "run_udp_server() processed: %d packets",
+            log_msg(LOG_DEBUG, "run_udp_server() received: %u packets",
                     opts->packet_ctr);
 
         if (opts->packet_ctr_limit && opts->packet_ctr >= opts->packet_ctr_limit)
         {
             log_msg(LOG_WARNING,
-                "* Incoming packet count limit of %i reached",
+                "* Incoming packet count limit of %u reached",
                 opts->packet_ctr_limit
             );
             break;

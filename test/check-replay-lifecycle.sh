@@ -106,6 +106,11 @@ if [[ $suite != dc2 ]]; then
                 -o "$work/capture-udp-contract"
             "$work/capture-udp-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/udp-receive-contract.c \
+                "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=select,--wrap=recvfrom,--wrap=inet_ntop" \
+                -o "$work/udp-receive-contract"
+            "$work/udp-receive-contract"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/readiness-contract.c server/readiness.c -o "$work/readiness-contract"
             "$work/readiness-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
