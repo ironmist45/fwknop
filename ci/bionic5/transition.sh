@@ -28,6 +28,7 @@ work=$(mktemp -d /tmp/fwknop-transition.XXXXXXXX)
 cd "$work"
 lock_expected=0
 lock_identity=
+dist_payload=
 check_lock() {
     [[ ! -e /etc/fwknop/dc2.required ]]
     if (( lock_expected )); then
@@ -67,9 +68,59 @@ abi() {
     grep -E '^fko_new(@[^ ]+)? FUNC ' "exports-$v"
     dpkg-deb -e "/input/t22/libfko3_${v}_amd64.deb" "control-$v"
 }
+# Only a changed package-supplied conffile may produce a side copy.
+# Select the current payload, not the locally modified conffile.
+select_conf_dist_payload() {
+    local previous=$1 current=$2 rc=0
+    [[ -f $previous && ! -L $previous && -f $current && ! -L $current ]] || {
+        printf '[FAIL] Missing or invalid conffile payload for transition\n' >&2
+        return 1
+    }
+    cmp -s -- "$previous" "$current" || rc=$?
+    case $rc in
+        0) dist_payload= ;;
+        1) dist_payload=$current ;;
+        *) printf '[FAIL] Cannot compare package conffile payloads\n' >&2; return 1 ;;
+    esac
+}
+
+# The initial install (or unchanged package conffile) must leave no side
+# copy. For a changed conffile, dpkg --force-confold retains the local file
+# and the side copy must be exactly the selected package's protected file.
+check_conf_dist() {
+    local artifact=$1 expected=$2 owner=$3 meta
+    if [[ -z $expected ]]; then
+        [[ ! -e $artifact && ! -L $artifact ]] || {
+            printf '[FAIL] Unexpected conffile side copy: %s\n' "$artifact" >&2
+            return 1
+        }
+        printf '[PASS] No conffile side copy expected: %s\n' "$artifact"
+        return 0
+    fi
+    [[ -f $artifact && ! -L $artifact && -f $expected && ! -L $expected ]] || {
+        printf '[FAIL] Missing or invalid conffile side copy/payload: %s\n' "$artifact" >&2
+        return 1
+    }
+    meta=$(stat -c '%a:%u:%g' -- "$artifact") || return 1
+    [[ $meta == "600:$owner" ]] || {
+        printf '[FAIL] Conffile side copy metadata: %s (%s)\n' "$artifact" "$meta" >&2
+        return 1
+    }
+    cmp -s -- "$artifact" "$expected" || {
+        printf '[FAIL] Conffile side copy does not match package payload: %s\n' "$artifact" >&2
+        return 1
+    }
+    printf '[PASS] Conffile side copy matches package payload: %s (%s)\n' "$artifact" "$meta"
+    sha256sum -- "$artifact" "$expected"
+}
+
 check_preserved() {
     sha256sum -c --strict protected.sha256
-    [[ ! -e $conf.dpkg-dist && ! -e $access.dpkg-dist ]]
+    [[ ! -e $access.dpkg-dist && ! -L $access.dpkg-dist ]] || {
+        printf '[FAIL] Unexpected access.conf side copy\n' >&2
+        return 1
+    }
+    check_conf_dist "$conf.dpkg-dist" "$dist_payload" 0:0
     [[ $(stat -c '%a:%u:%g' "$cache") == 600:0:0 ]]
     [[ $(stat -c '%a:%u:%g' "$conf") == 600:0:0 ]]
     [[ $(stat -c '%a:%u:%g' "$access") == 600:0:0 ]]
@@ -100,6 +151,7 @@ check_legacy 1
 
 umask 022
 transaction "$new"
+select_conf_dist_payload "payload-$old$conf" "payload-$new$conf"
 check_preserved
 "$daemon" --exit-parse-digest-cache >parse.log 2>&1
 grep -F 'Digest cache parsed, exiting.' parse.log
@@ -123,6 +175,7 @@ check_preserved
 install -m 0600 exported "$cache"
 sha256sum "$unit" "$access" "$conf" "$cache" >protected.sha256
 transaction "$old"
+select_conf_dist_payload "payload-$new$conf" "payload-$old$conf"
 check_preserved
 check_legacy 2
 ./probe

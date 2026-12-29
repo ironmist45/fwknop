@@ -408,6 +408,12 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               62eb3f56b6a653bb4a9eac5879f1a145625cfe2d4e6b0dc47ee290a9ebcb587d)
           printf "%s\n" "PASS B5-OBS-31 approved NFQ numeric configuration"
+          # OBS-31-CI-01: pin the reviewed conffile transition qualification.
+          test "$(git ls-tree HEAD -- ci/bionic5/transition.sh | cut -d" " -f1)" = 100644
+          git show HEAD:ci/bionic5/transition.sh |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              9f09195b250088500ab63527a7532e6235e07797d1744bfeb34f1fc50dcf555f)
+          printf "%s\n" "PASS B5-OBS-31-CI-01 approved transition contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)test/readiness-contract.c' \
