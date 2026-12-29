@@ -221,6 +221,29 @@ capture_backend_for_config(const fko_srv_options_t *opts)
             nfq_available, pcap_available);
 }
 
+/* The source and operational policy are validated once per startup. */
+static const char *offline_profile_error(fko_srv_options_t *opts,
+        enum capture_backend selected, int reload)
+{
+    const char *file = opts->config[CONF_PCAP_FILE];
+    opts->offline_pcap = 0;
+    if(opts->cli_mode != CLI_MODE_RUN || file == NULL)
+        return NULL;
+    if(!file[0] || selected != CAPTURE_PCAP)
+        return "PCAP_FILE requires a nonempty file and the PCAP backend";
+    if(reload)
+        return "Offline PCAP requires a separate process";
+    if(!opts->test || !opts->foreground || opts->afl_fuzzing ||
+            opts->rotate_digest_cache)
+        return "Offline PCAP requires foreground test mode without rotation";
+#if !USE_FILE_CACHE || defined(NO_DIGEST_CACHE)
+    return "Offline PCAP requires a file-cache build";
+#else
+    opts->offline_pcap = 1;
+    return NULL;
+#endif
+}
+
 struct capture_operations {
     int (*pcap_run)(fko_srv_options_t *);
     int (*nfq_run)(fko_srv_options_t *);
@@ -242,7 +265,7 @@ run_selected_capture(fko_srv_options_t *opts, enum capture_backend selected,
         case CAPTURE_PCAP:
             if(!ops->pcap_run)
                 break;
-            if(opts->config[CONF_ENABLE_TCP_SERVER] != NULL &&
+            if(!opts->offline_pcap && opts->config[CONF_ENABLE_TCP_SERVER] != NULL &&
                     strncasecmp(opts->config[CONF_ENABLE_TCP_SERVER], "Y", 1) == 0)
             {
                 if(!ops->tcp_run || ops->tcp_run(opts) < 0)
@@ -283,6 +306,7 @@ main(int argc, char **argv)
 #endif
     struct readiness startup = READINESS_INIT;
     int pid_owner = -1; /* Process lifetime, independent of config_init(). */
+    int run_started = 0;
     const struct capture_operations capture_ops = {
 #if USE_LIBPCAP
         .pcap_run = pcap_capture,
@@ -402,16 +426,24 @@ main(int argc, char **argv)
          * policy; terminal CLI modes do not require a capture backend. */
         if(opts.cli_mode == CLI_MODE_RUN)
         {
+            const char *profile_error;
             selected = capture_backend_for_config(&opts);
+            profile_error = offline_profile_error(&opts, selected, run_started);
+            if(profile_error != NULL)
+            {
+                log_msg(LOG_ERR, "%s", profile_error);
+                clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
+            }
             if(selected == CAPTURE_NONE)
             {
                 log_msg(LOG_ERR, "No available capture mode specified. Aborting.");
                 clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
             }
+            run_started = 1;
         }
 
         /* Check the runtime path without creating it for terminal modes. */
-        if(!opts.afl_fuzzing
+        if(!opts.offline_pcap && !opts.afl_fuzzing
                 && ! check_dir_path((const char *)opts.config[CONF_FWKNOP_RUN_DIR],
                     "Run", 0, opts.cli_mode == CLI_MODE_RUN))
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
@@ -520,10 +552,8 @@ main(int argc, char **argv)
          * or subsequent passes through the reload loop.
         */
         {
-            int live = !opts.test && !opts.afl_fuzzing &&
-                !(selected == CAPTURE_PCAP && opts.config[CONF_PCAP_FILE] &&
-                  opts.config[CONF_PCAP_FILE][0] != '\0');
-            const int tcp = selected == CAPTURE_PCAP &&
+            int live = !opts.test && !opts.afl_fuzzing && !opts.offline_pcap;
+            const int tcp = !opts.offline_pcap && selected == CAPTURE_PCAP &&
                 opts.config[CONF_ENABLE_TCP_SERVER] &&
                 strncasecmp(opts.config[CONF_ENABLE_TCP_SERVER], "Y", 1) == 0;
             const enum rdy_capture capture = selected == CAPTURE_PCAP ? RDY_PCAP :
@@ -542,8 +572,11 @@ main(int argc, char **argv)
         /* Acquire the PID file lock on initial startup or retain the existing
          * lock across configuration reloads, except in AFL fuzzing mode.
         */
-        pid_owner = retain_pid(&opts, pid_owner);
-        readiness_mark(&startup, RDY_PID);
+        if(!opts.offline_pcap)
+        {
+            pid_owner = retain_pid(&opts, pid_owner);
+            readiness_mark(&startup, RDY_PID);
+        }
 
         if(opts.verbose > 1 && opts.foreground)
         {
@@ -589,13 +622,14 @@ main(int argc, char **argv)
 #endif
 
 #if FIREWALL_IPTABLES
-        if(!start_backend(&opts, &backend))
+        if(!opts.offline_pcap && !start_backend(&opts, &backend))
         {
             log_msg(LOG_ERR, "Firewall mode changed on reload, controlled restart required");
             clean_exit(&opts, NO_FW_CLEANUP, EXIT_FAILURE);
         }
 #else
-        initialize_firewall_or_exit(&opts);
+        if(!opts.offline_pcap)
+            initialize_firewall_or_exit(&opts);
 #endif
 
         readiness_mark(&startup, RDY_FIREWALL);
@@ -604,7 +638,8 @@ main(int argc, char **argv)
         {
             const int signal_result = run_selected_capture(&opts, selected, &capture_ops);
             if(signal_result < 0)
-                clean_exit(&opts, FW_CLEANUP, EXIT_FAILURE);
+                clean_exit(&opts, opts.offline_pcap ? NO_FW_CLEANUP : FW_CLEANUP,
+                        EXIT_FAILURE);
             if(signal_result == 1)
                 break;
         }
@@ -616,7 +651,7 @@ main(int argc, char **argv)
 
     log_msg(LOG_INFO, "Shutting Down fwknopd.");
 
-    clean_exit(&opts, FW_CLEANUP, EXIT_SUCCESS);
+    clean_exit(&opts, opts.offline_pcap ? NO_FW_CLEANUP : FW_CLEANUP, EXIT_SUCCESS);
 
     return(EXIT_SUCCESS);  /* This never gets called */
 }
@@ -889,6 +924,12 @@ static int handle_signals(fko_srv_options_t *opts)
         last_sig   = got_signal;
         got_signal = 0;
 
+        if(got_sighup && opts->offline_pcap)
+        {
+            got_sighup = got_sigint = got_sigterm = 0;
+            log_msg(LOG_INFO, "Offline PCAP session ended on reload request.");
+            return 1;
+        }
         if(got_sighup)
         {
             const struct tcp_stop_status stopped = tcp_child_stop(opts);

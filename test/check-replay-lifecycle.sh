@@ -75,6 +75,22 @@ if [[ $suite != dc2 ]]; then
             "-Wl,--start-group" lib/.libs/libfko.a common/libfko_util.a "-Wl,--end-group" \
             "${libs[@]}" -o "$work/reload"
         for opt in -O0 -O2; do
+            for model in supported OFFLINE_MODEL_DBM OFFLINE_MODEL_NO_CACHE; do
+                model_flags=()
+                if [[ $model != supported ]]; then model_flags=(-D"$model"); fi
+                gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror "${model_flags[@]}" \
+                    test/offline-pcap-contract.c -o "$work/offline-contract"
+                "$work/offline-contract"
+            done
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DOFFLINE_MODEL_COMMAND \
+                test/offline-pcap-contract.c server/cmd_cycle.c common/strlcpy.c \
+                -o "$work/offline-command"
+            "$work/offline-command"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DOFFLINE_MODEL_CACHE \
+                test/offline-pcap-contract.c server/replay_cache.c common/fko_util.c \
+                common/strlcpy.c common/strlcat.c "${dc_sources[@]}" \
+                lib/.libs/libfko.a -o "$work/offline-cache"
+            "$work/offline-cache" "$work/offline-cache-$opt"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/capture-maintenance-contract.c server/capture_maintenance.c -o "$work/maintenance-contract"
             "$work/maintenance-contract" > "$work/maint-common-results"

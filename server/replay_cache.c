@@ -1006,7 +1006,7 @@ again:
         created = 1;
     }
     if(fd < 0 && errno == ENOENT && opts->test &&
-            !opts->exit_parse_digest_cache && s->lock < 0)
+            !opts->offline_pcap && !opts->exit_parse_digest_cache && s->lock < 0)
     {
         /* Offline tests may start with no cache and never append. */
         opts->digest_cache = s;
@@ -1407,6 +1407,13 @@ add_replay_dbm_cache(fko_srv_options_t *opts, char *digest)
 int
 replay_cache_init(fko_srv_options_t *opts)
 {
+    if(opts->offline_pcap && (!opts->test || opts->rotate_digest_cache ||
+            opts->migrate_digest || opts->export_v1))
+        return -1;
+#if !USE_FILE_CACHE
+    if(opts->offline_pcap)
+        return -1;
+#endif
 #ifdef NO_DIGEST_CACHE
     (void)opts;
     return(-1);

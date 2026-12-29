@@ -263,6 +263,7 @@ This option instructs
 to read packet data from a pcap file instead of sniffing an interface directly\&. This mode is usually used for debugging purposes, and will disable SPA packet age checking unless it is manually enabled in the
 \fI@sysconfdir@/fwknop/fwknopd\&.conf\fR
 file\&.
+Offline PCAP requires explicit test and foreground modes and a file-cache build\&. It does not start live services, create daemon runtime state, change firewall rules or execute operational commands\&. Persistent cache access is diagnostic only\&. A reload request ends the session\&.
 .RE
 .PP
 \fB\-\-pcap\-any\-direction\fR

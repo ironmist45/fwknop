@@ -223,6 +223,12 @@ int main(void)
         assert(dispatch(modes[i])==1); counts(i==0,i==1,i==2,i==0);
     }
     pass(21);
+    reset(); opts.config[CONF_ENABLE_TCP_SERVER]="Y";opts.offline_pcap=1;
+    assert(dispatch(CAPTURE_PCAP)==1);counts(1,0,0,0);
+    puts("PASS OFFLINE-TCP-ISOLATION");
+    reset(); opts.offline_pcap=1;got_signal=got_sighup=1;
+    assert(dispatch(CAPTURE_PCAP)==1 && !stop_calls && !got_signal && !got_sighup);
+    puts("PASS OFFLINE-HUP-TERMINATES");
     reset(); opts.config[CONF_ENABLE_TCP_SERVER]="Y"; tcp_result=-1;
     assert(dispatch(CAPTURE_PCAP)==-1); counts(0,0,0,1);
     reset(); backend_result=1;

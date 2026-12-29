@@ -75,7 +75,9 @@ static void reset(int offline)
     firewall_checks=cycle_checks=deep_checks=0;
     diagnostic[0]=0;
     opts.config[CONF_ENABLE_PCAP_PROMISC]="N";
-    opts.config[CONF_PCAP_FILE]=offline?"empty.pcap":"";
+    opts.config[CONF_PCAP_FILE]=offline?"empty.pcap":NULL;
+    opts.offline_pcap=offline;
+    opts.foreground=1;
     opts.config[CONF_PCAP_INTF]="inert";
     opts.config[CONF_PCAP_FILTER]="";
     opts.config[CONF_EXIT_AT_INTF_DOWN]="N";
@@ -155,6 +157,21 @@ int main(void)
 {
     begin(1); append(0,0,0); run(0,PCAP_END_EOF,0);
     assert(offline_opens==1 && live_opens==0 && !direction && !nonblock); pass(1);
+    begin(1);opts.readiness=&ready;ready.state=RDY_DISABLED;append(1,0,0);append(0,0,0);
+    run(0,PCAP_END_EOF,1);
+    assert(!readied && !serviced && !maintained && !firewall_checks && !cycle_checks);
+    puts("PASS OFFLINE-PCAP-ISOLATION");
+    begin(1);opts.config[CONF_PCAP_FILE]="";
+    assert(pcap_capture(&opts)==-1 && opts.pcap_end==PCAP_END_ERROR);
+    assert(!offline_opens && !live_opens && !closed);
+    puts("PASS OFFLINE-PCAP-NO-FALLBACK");
+    begin(1);opts.packet_ctr_limit=1;append(1,0,0);
+    run(0,PCAP_END_LIMIT,1);assert(!serviced && !maintained && !slept);
+    begin(1);append(1,0,1);run(0,PCAP_END_SIGNAL,1);
+    assert(!serviced && !maintained && !slept);
+    begin(1);append(PCAP_ERROR_BREAK,0,0);run(0,PCAP_END_BREAK,0);
+    assert(!serviced && !maintained && !slept);
+    puts("PASS OFFLINE-PCAP-TERMINATION");
     begin(0); append(PCAP_ERROR_BREAK,0,0); run(0,PCAP_END_BREAK,0);
     assert(live_opens==1 && !offline_opens && direction==1 && nonblock==1); pass(2);
     for(int mode=0;mode<2;++mode) {begin(mode);failure=1;run(-1,PCAP_END_ERROR,0);}
@@ -201,11 +218,11 @@ int main(void)
     begin(0);append(-9,0,0);run(-1,PCAP_END_ERROR,0);pass(23);
     begin(0);failure=4;run(-1,PCAP_END_ERROR,0);
     begin(1);append(0,0,0);run(0,PCAP_END_EOF,0);assert(closed==1);pass(24);
-    begin(1);opts.readiness=&ready;ready.state=RDY_STARTING;append(0,0,0);
-    run(0,PCAP_END_EOF,0);assert(readied==1 && ready.state==RDY_READY);
-    begin(1);opts.readiness=&ready;ready.state=RDY_STARTING;readiness_failure=1;
+    begin(0);opts.readiness=&ready;ready.state=RDY_STARTING;append(PCAP_ERROR_BREAK,0,0);
+    run(0,PCAP_END_BREAK,0);assert(readied==1 && ready.state==RDY_READY);
+    begin(0);opts.readiness=&ready;ready.state=RDY_STARTING;readiness_failure=1;
     run(-1,PCAP_END_ERROR,0);assert(readied==1);
-    begin(1);opts.readiness=&ready;ready.state=RDY_STARTING;expect_tcp=1;child_pending=0;
+    begin(0);opts.readiness=&ready;ready.state=RDY_STARTING;expect_tcp=1;child_pending=0;
     run(-1,PCAP_END_ERROR,0);assert(!readied);pass(25);
     begin(0);opts.test=0;opts.enable_fw=1;append(1,0,0);append(PCAP_ERROR_BREAK,0,0);
     run(0,PCAP_END_BREAK,1);
@@ -222,8 +239,8 @@ int main(void)
     begin(0);opts.test=0;opts.enable_fw=1;append(PCAP_ERROR,EIO,0);append(PCAP_ERROR_BREAK,0,0);
     run(0,PCAP_END_BREAK,0);assert(firewall_checks==1 && cycle_checks==1);
     puts("PASS MAINT-T15");
-    begin(1);opts.test=0;opts.enable_fw=1;append(0,0,0);
-    run(0,PCAP_END_EOF,0);assert(!firewall_checks && !cycle_checks);
+    begin(1);opts.enable_fw=1;append(1,0,0);append(0,0,0);
+    run(0,PCAP_END_EOF,1);assert(!serviced && !maintained && !firewall_checks && !cycle_checks);
     begin(0);opts.test=0;opts.enable_fw=1;opts.packet_ctr_limit=1;append(1,0,0);
     run(0,PCAP_END_LIMIT,1);assert(!firewall_checks && !cycle_checks);
     begin(0);opts.test=0;opts.enable_fw=1;stopping=1;

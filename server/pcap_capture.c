@@ -67,7 +67,7 @@ pcap_capture(fko_srv_options_t *opts)
     int                 dispatch_errno;
     int                 promisc = 0;
     int                 set_direction = 1;
-    int                 pcap_file_mode = 0;
+    const int           pcap_file_mode = opts->offline_pcap;
     int                 tcp_child_error = 0;
     int                 capture_fds[3];
     FILE               *capture_file;
@@ -83,9 +83,15 @@ pcap_capture(fko_srv_options_t *opts)
     if(strncasecmp(opts->config[CONF_ENABLE_PCAP_PROMISC], "Y", 1) == 0)
         promisc = 1;
 
-    if(opts->config[CONF_PCAP_FILE] != NULL
-            && opts->config[CONF_PCAP_FILE][0] != '\0')
-        pcap_file_mode = 1;
+    /* Never fall back to live capture for an inconsistent file profile. */
+    if((pcap_file_mode && (!opts->config[CONF_PCAP_FILE] ||
+            !opts->config[CONF_PCAP_FILE][0] || !opts->test || !opts->foreground)) ||
+            (!pcap_file_mode && opts->config[CONF_PCAP_FILE]))
+    {
+        log_msg(LOG_ERR, "Invalid PCAP source policy");
+        opts->pcap_end = PCAP_END_ERROR;
+        return -1;
+    }
 
     if(pcap_file_mode == 1) {
         log_msg(LOG_INFO, "Reading pcap file: %s",
@@ -202,7 +208,7 @@ pcap_capture(fko_srv_options_t *opts)
     capture_fds[2] = capture_file ? fileno(capture_file) : -1;
 
     /* Publish initial readiness only after backend initialization succeeds. */
-    if(readiness_pending(opts->readiness))
+    if(!pcap_file_mode && readiness_pending(opts->readiness))
     {
         int confirmed;
         if(readiness_requires_tcp(opts->readiness) &&
@@ -239,11 +245,14 @@ pcap_capture(fko_srv_options_t *opts)
             break;
         }
 
+        if(!pcap_file_mode)
+        {
 #if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
-        replay_maintenance(opts);
+            replay_maintenance(opts);
 #endif
-        tcp_child_service(opts, &tcp_child_error, capture_fds,
-                sizeof(capture_fds) / sizeof(capture_fds[0]));
+            tcp_child_service(opts, &tcp_child_error, capture_fds,
+                    sizeof(capture_fds) / sizeof(capture_fds[0]));
+        }
 
         if(sig_do_stop())
         {
@@ -327,13 +336,14 @@ pcap_capture(fko_srv_options_t *opts)
             break;
         }
 
-        capture_maintenance_service(opts);
+        if(!pcap_file_mode)
+            capture_maintenance_service(opts);
 
 #if FIREWALL_IPFW
         /* Purge expired rules that no longer have any corresponding
          * dynamic rules.
         */
-        if(opts->fw_config->total_rules > 0)
+        if(!pcap_file_mode && opts->fw_config->total_rules > 0)
         {
             time(&now);
             if(opts->fw_config->last_purge < (now - opts->fw_config->purge_interval))

@@ -771,6 +771,13 @@ validate_options(fko_srv_options_t *opts)
     if(opts->config[CONF_PCAP_FILTER] == NULL)
         set_config_entry(opts, CONF_PCAP_FILTER, DEF_PCAP_FILTER);
 
+    if(opts->cli_mode == CLI_MODE_RUN && opts->config[CONF_PCAP_FILE] &&
+            !opts->config[CONF_PCAP_FILE][0])
+    {
+        log_msg(LOG_ERR, "PCAP_FILE must not be empty");
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
+
     /* Enable SPA packet aging unless we're getting packet data
      * directly from a pcap file
     */

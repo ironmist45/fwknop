@@ -1167,6 +1167,15 @@ incoming_spa(fko_srv_options_t *opts)
             continue;
         }
 
+        /* Diagnostic capture never dispatches operational commands. */
+        if(opts->offline_pcap && (acc->cmd_cycle_open != NULL ||
+                spadat.message_type == FKO_COMMAND_MSG))
+        {
+            log_msg(LOG_INFO, "Offline PCAP: operational command skipped");
+            acc = acc->next;
+            continue;
+        }
+
         /* Command messages.
         */
         if(acc->cmd_cycle_open != NULL)

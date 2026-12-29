@@ -154,6 +154,9 @@ cmd_cycle_open(fko_srv_options_t *opts, acc_stanza_t *acc,
     cmd_cycle_list_t *pending = NULL;
     (void)res;
 
+    if(opts->offline_pcap)
+        return 0;
+
     if (!build_cycle_command(open_cmd, spadat, acc->cmd_cycle_open, timeout,
                 "CMD_CYCLE_OPEN", stanza_num))
         return 0;
@@ -203,6 +206,9 @@ cmd_cycle_close(fko_srv_options_t *opts)
     cmd_cycle_list_t **link = &opts->cmd_cycle_list, *curr;
     time_t now;
     int res;
+
+    if(opts->offline_pcap)
+        return;
 
     time(&now);
     while((curr = *link) != NULL)

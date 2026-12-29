@@ -697,6 +697,7 @@ typedef struct fko_srv_options
     /* Operational flags
     */
     unsigned char   test;               /* Test mode flag */
+    unsigned char   offline_pcap;       /* Validated diagnostic capture policy */
     unsigned char   afl_fuzzing;        /* SPA pkts from stdin for AFL fuzzing */
     unsigned char   verbose;            /* Verbose mode flag */
     unsigned char   enable_udp_server;  /* Enable UDP server mode */
