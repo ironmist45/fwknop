@@ -33,6 +33,11 @@
 #include <ctype.h>
 #include <limits.h>
 #include <stdarg.h>
+#if defined(__linux__) && !defined(WIN32)
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #ifndef WIN32
   /* for inet_aton() IP validation
@@ -41,6 +46,80 @@
   #include <netinet/in.h>
   #include <arpa/inet.h>
 #endif
+
+/* Prepare only an approved ordinary file. Preserve the existing creation
+ * permission policy; permission hardening belongs to a separate contract.
+ * Check the actual opened object before changing existing contents.
+ */
+int
+key_destination_open(const char *path, FILE **stream)
+{
+    if(stream == NULL)
+        return EINVAL;
+    *stream = NULL;
+    if(path == NULL || path[0] == '\0' || !key_destination_supported())
+        return EINVAL;
+
+#if defined(__linux__) && !defined(WIN32)
+    {
+        struct stat before, actual;
+        int fd, existed, error;
+        FILE *out;
+        int flags = O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC;
+
+        errno = 0;
+        existed = lstat(path, &before) == 0;
+        if(!existed && errno != ENOENT)
+            return errno ? errno : EIO;
+        if(existed && (!S_ISREG(before.st_mode) || before.st_nlink != 1))
+            return EINVAL;
+
+        errno = 0;
+        fd = existed ? open(path, flags) :
+            open(path, flags | O_CREAT | O_EXCL, 0666);
+        if(fd < 0)
+            return errno ? errno : EIO;
+
+        errno = 0;
+        if(fstat(fd, &actual) != 0)
+        {
+            error = errno ? errno : EIO;
+            close(fd);
+            return error;
+        }
+        if(!S_ISREG(actual.st_mode) || actual.st_nlink != 1 ||
+                (existed && (before.st_dev != actual.st_dev ||
+                             before.st_ino != actual.st_ino)))
+        {
+            close(fd);
+            return EINVAL;
+        }
+
+        errno = 0;
+        out = fdopen(fd, "w");
+        if(out == NULL)
+        {
+            error = errno ? errno : EIO;
+            close(fd);
+            return error;
+        }
+        if(existed)
+        {
+            errno = 0;
+            if(ftruncate(fd, 0) != 0)
+            {
+                error = errno ? errno : EIO;
+                fclose(out);
+                return error;
+            }
+        }
+        *stream = out;
+        return 0;
+    }
+#else
+    return EINVAL;
+#endif
+}
 
 /* Check for a FKO error returned by a function an return the error code */
 #define RETURN_ON_FKO_ERROR(e, f)   do { if (((e)=(f)) != FKO_SUCCESS) { return (e); } } while(0);

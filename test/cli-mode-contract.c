@@ -48,6 +48,9 @@ int main(void)
     CHECK(CLI_MODE_KEY_GEN, "--key-gen");
     CHECK(CLI_MODE_KEY_GEN, "--key-len", "32", "--key-gen");
     CHECK(CLI_MODE_KEY_GEN, "--key-gen-file", "unused-fixture");
+    CHECK(CLI_MODE_KEY_GEN, "--key-gen", "--key-gen-file", "unused-fixture");
+    CHECK(CLI_MODE_UNSET, "--key-gen-file", "");
+    CHECK(CLI_MODE_UNSET, "--key-gen-file", "first", "--key-gen-file", "second");
     pass(4);
     CHECK(CLI_MODE_ERROR_CODES, "--dump-serv-err-codes");
     pass(5);

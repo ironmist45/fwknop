@@ -846,11 +846,9 @@ keys_status(fko_cli_options_t *options)
 
     if(options->key_gen_file[0] != '\0')
     {
-        errno = 0;
-        key_gen_file_ptr = fopen(options->key_gen_file, "w");
-        if(key_gen_file_ptr == NULL)
+        error = key_destination_open(options->key_gen_file, &key_gen_file_ptr);
+        if(error != 0)
         {
-            error = client_key_output_error();
             log_msg(LOG_VERBOSITY_ERROR, "Unable to create key gen file: %s: %s",
                     options->key_gen_file, strerror(error));
             exit(EXIT_FAILURE);
@@ -2165,6 +2163,16 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
             case NO_SAVE_ARGS:
                 options->no_save_args = 1;
                 break;
+            case 'K':
+                /* Validate the explicit destination before processing RC input. */
+                if(key_destination_set(options->key_gen_file,
+                            sizeof(options->key_gen_file), optarg) != 0)
+                {
+                    log_msg(LOG_VERBOSITY_ERROR,
+                        "Invalid, repeated or unsupported key output destination");
+                    exit(EXIT_FAILURE);
+                }
+                break;
             case 'n':
                 copy_cli_value(options->use_rc_stanza, optarg, sizeof(options->use_rc_stanza));
                 break;
@@ -2309,8 +2317,8 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
                 options->key_gen = 1;
                 break;
             case 'K':
+                /* The first pass accepted exactly one explicit destination. */
                 options->key_gen = 1;
-                copy_cli_value(options->key_gen_file, optarg, sizeof(options->key_gen_file));
                 break;
             case KEY_RIJNDAEL:
                 copy_cli_value(options->key, optarg, sizeof(options->key));
@@ -2756,8 +2764,8 @@ usage(void)
       "     --fd                    Specify the file descriptor to read the\n"
       "                             encryption key/password from.\n"
       " -k, --key-gen               Generate SPA Rijndael + HMAC keys.\n"
-      " -K, --key-gen-file          Write generated Rijndael + HMAC keys to a\n"
-      "                             file.\n"
+      " -K, --key-gen-file          Write generated keys to one regular file\n"
+      "                             (Linux only; no links or special files).\n"
       "     --key-rijndael          Specify the Rijndael key. Since the password is\n"
       "                             visible to utilities (like 'ps' under Unix)\n"
       "                             this form should only be used where security is\n"

@@ -33,6 +33,7 @@
 #include "fko.h"
 #include <string.h>
 #include <stdio.h>
+#include <errno.h>
 
 #define MAX_CMDLINE_ARGS   30    /*!< should be way more than enough */
 #define MAX_ARGS_LINE_LEN  1024
@@ -88,6 +89,34 @@ config_value_copy(char *dst, size_t capacity, const char *src)
     memmove(dst, src, len + 1);
     return 1;
 }
+
+/* The approved explicit-file contract is qualified for Linux only. */
+static inline int
+key_destination_supported(void)
+{
+#if defined(__linux__) && !defined(WIN32)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+/* The zero-initialized destination records whether an argument was seen.
+ * Reject a second occurrence or an invalid value without changing it.
+ */
+static inline int
+key_destination_set(char *dst, size_t capacity, const char *src)
+{
+    if(dst == NULL || capacity == 0 || src == NULL || src[0] == '\0' ||
+            dst[0] != '\0' || !key_destination_supported())
+        return EINVAL;
+    return config_value_copy(dst, capacity, src) ? 0 : EINVAL;
+}
+
+/* Return zero with an owned stream, or a positive error with no stream.
+ * This is an internal utility, not part of the public libfko API.
+ */
+int key_destination_open(const char *path, FILE **stream);
 
 static inline int
 config_value_join(char *dst, size_t capacity, const char *prefix,

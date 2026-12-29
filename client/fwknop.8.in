@@ -170,7 +170,7 @@ generate both Rijndael and HMAC keys that can be used for SPA packet encryption 
 .PP
 \fB\-\-key\-gen\-file\fR=\fI<file>\fR
 .RS 4
-Write generated keys to the specified file\&. Note that the file is overwritten if it already exists\&. If this option is not given, then
+On Linux, write generated keys to one explicitly specified regular file\&. An existing eligible file is overwritten\&. Empty or repeated destinations, final symbolic links, multiply linked files and special objects are rejected\&. Explicit file output is unavailable on other platforms pending qualification\&. If this option is not given, then
 \fB\-\-key\-gen\fR
 writes the keys to stdout unless saving to an rc stanza\&. Errors completing direct key output to a file or stdout cause a nonzero exit status\&. Failure of the informational message after a completed file write does not invalidate that write\&.
 .RE

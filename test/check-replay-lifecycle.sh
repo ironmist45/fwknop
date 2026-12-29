@@ -131,6 +131,9 @@ if [[ $suite != dc2 ]]; then
                 test/client-key-output-contract.c common/strlcat.c \
                 -o "$work/client-key-output-contract"
             "$work/client-key-output-contract"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/key-destination-contract.c -o "$work/key-destination-contract"
+            "$work/key-destination-contract"
         done
         gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-wire.c \
             server/replay_cache_policy.c "-Wl,--wrap=time" "-Wl,--start-group" \

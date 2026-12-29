@@ -11,7 +11,7 @@
 #include <string.h>
 #include "../server/fwknopd_common.h"
 
-static FILE *mock_fopen(const char *, const char *);
+static int mock_key_destination_open(const char *, FILE **);
 static int mock_fprintf(FILE *, const char *, ...);
 static int mock_ferror(FILE *);
 static int mock_fflush(FILE *);
@@ -22,19 +22,19 @@ static int mock_sigaction(int, const struct sigaction *, struct sigaction *);
  * Declarations above are independent of libc fortification or large-file
  * symbol aliases. Unused configuration paths are removed by gc-sections.
  */
-#undef fopen
+#undef key_destination_open
 #undef fprintf
 #undef ferror
 #undef fflush
 #undef fclose
-#define fopen mock_fopen
+#define key_destination_open mock_key_destination_open
 #define fprintf mock_fprintf
 #define ferror mock_ferror
 #define fflush mock_fflush
 #define fclose mock_fclose
 #define sigaction(...) mock_sigaction(__VA_ARGS__)
 #include "../server/config_init.c"
-#undef fopen
+#undef key_destination_open
 #undef fprintf
 #undef ferror
 #undef fflush
@@ -60,14 +60,16 @@ static struct {
 static fko_srv_options_t options;
 static jmp_buf terminal;
 
-static FILE *mock_fopen(const char *path, const char *mode)
+static int mock_key_destination_open(const char *path, FILE **stream)
 {
     assert(m.generates==1 && m.signals==1 && m.opens==0);
-    assert(strcmp(path,"private-fixture")==0 && strcmp(mode,"w")==0);
+    assert(strcmp(path,"private-fixture")==0);
+    *stream=NULL;
     ++m.opens;
-    if(m.open_error) { errno=m.open_error; return NULL; }
+    if(m.open_error) return m.open_error;
     /* stderr is only an identity token here; the doubles never write to it. */
-    return stderr;
+    *stream=stderr;
+    return 0;
 }
 static int mock_fprintf(FILE *stream, const char *format, ...)
 {

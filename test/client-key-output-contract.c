@@ -12,7 +12,7 @@
 #include <string.h>
 #include "../client/fwknop_common.h"
 
-static FILE *mock_fopen(const char *, const char *);
+static int mock_key_destination_open(const char *, FILE **);
 static int mock_fprintf(FILE *, const char *, ...);
 static int mock_ferror(FILE *);
 static int mock_fflush(FILE *);
@@ -20,13 +20,13 @@ static int mock_fclose(FILE *);
 static int mock_sigaction(int, const struct sigaction *, struct sigaction *);
 static _Noreturn void mock_exit(int);
 
-#undef fopen
+#undef key_destination_open
 #undef fprintf
 #undef ferror
 #undef fflush
 #undef fclose
 #undef exit
-#define fopen mock_fopen
+#define key_destination_open mock_key_destination_open
 #define fprintf mock_fprintf
 #define ferror mock_ferror
 #define fflush mock_fflush
@@ -34,7 +34,7 @@ static _Noreturn void mock_exit(int);
 #define sigaction(...) mock_sigaction(__VA_ARGS__)
 #define exit mock_exit
 #include "../client/config_init.c"
-#undef fopen
+#undef key_destination_open
 #undef fprintf
 #undef ferror
 #undef fflush
@@ -57,12 +57,14 @@ static struct {
 static fko_cli_options_t options;
 static jmp_buf terminal;
 
-static FILE *mock_fopen(const char *path,const char *mode)
+static int mock_key_destination_open(const char *path,FILE **stream)
 {
-    assert(strcmp(path,"private-fixture")==0 && strcmp(mode,"w")==0);
+    assert(strcmp(path,"private-fixture")==0);
+    *stream=NULL;
     assert(m.signals==1 && ++m.opens==1);
-    if(m.open_fail) {errno=m.open_errno;return NULL;}
-    return stderr;  /* Identity token only; no real output. */
+    if(m.open_fail) return m.open_errno ? m.open_errno : EIO;
+    *stream=stderr;
+    return 0;  /* Identity token only; no real output. */
 }
 static int mock_fprintf(FILE *stream,const char *format,...)
 {

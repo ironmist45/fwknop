@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              0984172e3ad75e1d471d560d04e3d661c08d4d4395f1e040d74c577a1cd5e61b)
+              969bcda62e94754f8039ae1933b99e544f43a3d60b4ccd6821aefa83ea95eb12)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,7 +115,7 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              c7fc882fc98664bbdad8a77816256141056f73ad0fe16461122a34ba4849e493)
+              c102fef98bfa32ad4e0cf6f60607e417e472a4378c419882bfe89bbb7a1f1cc9)
           test "$(git ls-tree "$frozen" -- server/extcmd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/extcmd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/extcmd.c" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              88f2470bf537c21ec389f08ecc49f6191521e33f9c0fc185131c96be42d119c0)
+              d74844463da347566710792d4dc7636d28c3c03764f22ac83d5a0833cd58d365)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -213,7 +213,7 @@ jobs:
               37a1dc16f3de7c93ee70ab068bf30ce3ee1c0e46c10a3ec516ffadb14a28e01e)
           git show HEAD:server/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              35aced31511b77c7cf71837e8fcd7744bd2dc00b0edac500c5633e09a0784088)
+              56d5a054d1bf08a80c31164374bdcc49ed718c05a32980b80a0bf90099656adf)
           test -z "$(git ls-tree "$frozen" -- test/pid-fd-contract.c)"
           test "$(git ls-tree HEAD -- test/pid-fd-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pid-fd-contract.c |
@@ -225,7 +225,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/cli-mode-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/cli-mode-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              3e71bd3f1cfceda811d5bc253123a883fecee6a4c2edb1e134176eb7a169afde)
+              1923e5964597f913305670fc68187dbf98db3affd7f730add27ea13fe751fa95)
           printf "%s\n" "PASS B5-OBS-17 approved CLI mode contract"
           # OBS-18: pin the reviewed TCP child resource isolation harness.
           test -z "$(git ls-tree "$frozen" -- test/tcp-child-isolation.c)"
@@ -310,7 +310,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/key-output-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/key-output-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              7594c54141c90fd6c70bf0a8267db04ffb1da701bcb42701ee00dfb69be8561d)
+              6ad8ec6ced60a1b4800d323f9ba70b24d3dd981f5af228906c8a7d3bbdc1356e)
           printf "%s\n" "PASS B5-OBS-22 approved key output source identity"
           # OBS-23: pin the reviewed UDP receive regression.
           test -z "$(git ls-tree "$frozen" -- test/udp-receive-contract.c)"
@@ -346,7 +346,7 @@ jobs:
               723f4a6ee0e7384d9cf0a7c8ca06dcc48f4a97e10ac05aca8cf5101422d6ac38)
           git show HEAD:client/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              06a2a27a4f4adf077cd65cb03060368110cbf54d0773ac0d167e36a2998f05f9)
+              69f6f6ffa3aa285a3d869b44725a092198953be552e7b6c984a9267fa9894101)
           test "$(git ls-tree "$frozen" -- client/fwknop.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- client/fwknop.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:client/fwknop.8.in" |
@@ -354,7 +354,7 @@ jobs:
               2d01519f8060b58e2a91637347d4fa1383298465cb0819789c99547f58ace563)
           git show HEAD:client/fwknop.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              d3b62472dff233ea896fd4d29fbeedd7547e6b96ab2be397af1a09d588875103)
+              35d665a565f3ed167fda27e60a984c57f5571f7479bc789b8305cc2f3a8aef68)
           test "$(git ls-tree "$frozen" -- doc/fwknop.man.asciidoc | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- doc/fwknop.man.asciidoc | cut -d" " -f1)" = 100644
           git show "$frozen:doc/fwknop.man.asciidoc" |
@@ -362,13 +362,36 @@ jobs:
               90dfb5008b1fce2dc395821d526a2aa1a342e740699a97e9bf81f7e0bab1bc91)
           git show HEAD:doc/fwknop.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              e715c649cfd6a3aae95dada01d7548698fd4e2267a4ff8e96ecb10d818206b05)
+              447b27e4f929021eae27010779a7eecf2672cbc1459004a5041bd694963e4711)
           test -z "$(git ls-tree "$frozen" -- test/client-key-output-contract.c)"
           test "$(git ls-tree HEAD -- test/client-key-output-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/client-key-output-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8729ac03f636115912bb8453f4b2363c13b6c95c5908415e1bae58f6f64e23c4)
+              c81b25140417e830db4c1ffac28cad247b4851f30480426bc1507fb5075184fa)
           printf "%s\n" "PASS B5-OBS-26 approved client key output contract"
+          # OBS-27: exact reviewed destination validation revisions.
+          test "$(git ls-tree "$frozen" -- common/fko_util.c | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- common/fko_util.c | cut -d" " -f1)" = 100644
+          git show "$frozen:common/fko_util.c" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              3642a3f4f2482e3945e4d5199a39079cf574e5d528028650c1e64831c92fba58)
+          git show HEAD:common/fko_util.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              e57361909217412164f15fd8d0aa7e744d47b21ea00b2a0086d6f5a7dcb9108f)
+          test "$(git ls-tree "$frozen" -- common/fko_util.h | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- common/fko_util.h | cut -d" " -f1)" = 100644
+          git show "$frozen:common/fko_util.h" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              4149c9052df0ae630fa201c80d5f773295aace9cb2ebeb5ac2a0ed52f56d47db)
+          git show HEAD:common/fko_util.h |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              c554e8f339059325dfbfb955f4a12b3ec54b5847211b2c3a9df3b16189c62ce5)
+          test -z "$(git ls-tree "$frozen" -- test/key-destination-contract.c)"
+          test "$(git ls-tree HEAD -- test/key-destination-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/key-destination-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              d53d8e3e705bced7c47898cc5f7f8bc5e3db7d9647cf6e53da48f40ae319b139)
+          printf "%s\n" "PASS B5-OBS-27 approved destination validation"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)test/readiness-contract.c' \
@@ -380,6 +403,9 @@ jobs:
             ':(exclude)client/fwknop.8.in' \
             ':(exclude)doc/fwknop.man.asciidoc' \
             ':(exclude)test/client-key-output-contract.c' \
+            ':(exclude)common/fko_util.c' \
+            ':(exclude)common/fko_util.h' \
+            ':(exclude)test/key-destination-contract.c' \
             ':(exclude)test/nfq-model/libnetfilter_queue/libnetfilter_queue.h' \
             ':(exclude)server/readiness.h' \
             ':(exclude)server/readiness.c' \
@@ -440,6 +466,7 @@ jobs:
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
             test/client-key-output-contract.c \
+            test/key-destination-contract.c \
             server/Makefile.am debian/fwknop-server.service \
             debian/changelog debian/libfko3.symbols \
             debian/control \
@@ -487,6 +514,7 @@ jobs:
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
             test/client-key-output-contract.c \
+            test/key-destination-contract.c \
             server/Makefile.am debian/fwknop-server.service \
             test/replay-v2.c \
             test/replay-wire.c \

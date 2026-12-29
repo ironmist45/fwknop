@@ -355,11 +355,9 @@ generate_keys(fko_srv_options_t *options)
 
     if(options->key_gen_file[0] != '\0')
     {
-        errno = 0;
-        key_gen_file_ptr = fopen(options->key_gen_file, "w");
-        if(key_gen_file_ptr == NULL)
+        res = key_destination_open(options->key_gen_file, &key_gen_file_ptr);
+        if(res != 0)
         {
-            res = key_output_error();
             log_msg(LOG_ERR, "Unable to create key gen file: %s: %s",
                 options->key_gen_file, strerror(res));
             clean_exit(options, NO_FW_CLEANUP, EXIT_FAILURE);
@@ -1230,6 +1228,7 @@ resolve_cli_mode(int argc, char **argv, enum fwknopd_cli_mode *selected)
     enum fwknopd_cli_mode mode = CLI_MODE_UNSET, next;
     const char *error = NULL;
     int arg, old_opterr = opterr;
+    char key_destination[MAX_PATH_LEN] = {0};
     int key_modifier = 0, config_modifier = 0;
     int test_mode = 0, rotate = 0, afl = 0, conversions = 0;
 
@@ -1246,7 +1245,16 @@ resolve_cli_mode(int argc, char **argv, enum fwknopd_cli_mode *selected)
                 goto done;
             case 'h': next = CLI_MODE_HELP; break;
             case 'V': next = CLI_MODE_VERSION; break;
-            case 'k': case KEY_GEN_FILE: next = CLI_MODE_KEY_GEN; break;
+            case KEY_GEN_FILE:
+                if(key_destination_set(key_destination, sizeof(key_destination),
+                            optarg) != 0)
+                {
+                    error = "Invalid, repeated or unsupported key output destination";
+                    goto done;
+                }
+                next = CLI_MODE_KEY_GEN;
+                break;
+            case 'k': next = CLI_MODE_KEY_GEN; break;
             case KEY_LEN: case HMAC_KEY_LEN: case HMAC_DIGEST_TYPE:
                 key_modifier = 1; break;
             case DUMP_SERVER_ERR_CODES: next = CLI_MODE_ERROR_CODES; break;
@@ -1374,9 +1382,10 @@ config_init(fko_srv_options_t *opts, int argc, char **argv)
                     break;
                 case KEY_GEN_FILE:
                     opts->key_gen = 1;
-                    if(!config_value_copy(opts->key_gen_file, sizeof(opts->key_gen_file), optarg))
+                    if(key_destination_set(opts->key_gen_file,
+                                sizeof(opts->key_gen_file), optarg) != 0)
                     {
-                        log_msg(LOG_ERR, "[*] Key generation path exceeds capacity");
+                        log_msg(LOG_ERR, "Invalid, repeated or unsupported key output destination");
                         clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
                     }
                     break;
@@ -1826,7 +1835,8 @@ usage(void)
       "                           that plaintext SPA packets are accepted via stdin.\n"
       " -h, --help              - Print this usage message and exit.\n"
       "     --key-gen           - Generate keys and exit.\n"
-      "     --key-gen-file PATH - Generate keys to the specified file and exit.\n"
+      "     --key-gen-file PATH - Generate keys to one regular file and exit\n"
+      "                          (Linux only; no links or special files).\n"
       "     --key-len N         - Key length in key generation mode.\n"
       "     --hmac-key-len N    - HMAC key length in key generation mode.\n"
       "     --hmac-digest-type TYPE - HMAC digest in key generation mode.\n"
