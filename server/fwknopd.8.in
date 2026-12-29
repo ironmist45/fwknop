@@ -480,7 +480,7 @@ Defines the number of times firewall rule expiration times must be checked befor
 to remove rules that contain a proper
 \fI\fIexp\fR\fR\fI<time>\fR
 even if a third party program added them instead of
-\fBfwknopd\fR\&. The default value for this variable is 20, and this typically results in this check being run every two seconds or so\&. To disable this type of checking altogether, set this variable to zero\&.
+\fBfwknopd\fR\&. The default value is 20\&. The count applies to eligible firewall maintenance checks in PCAP, UDP, and NFQ capture modes, not to seconds\&. Actual elapsed time depends on capture loop timing and maintenance work\&. Zero disables deep checks, not regular expiration checks\&.
 .RE
 .PP
 \fBENABLE_IPT_FORWARDING\fR \fI<Y/N>\fR

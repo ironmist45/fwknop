@@ -341,9 +341,10 @@ the '@sysconfdir@/fwknop/fwknopd.conf' file for additional details.
     Defines the number of times firewall rule expiration times must be checked
     before a "deep" check is run. This allows *fwknopd* to remove rules that
     contain a proper '_exp_<time>' even if a third party program added them
-    instead of *fwknopd*. The default value for this variable is 20, and this
-    typically results in this check being run every two seconds or so. To
-    disable this type of checking altogether, set this variable to zero.
+    instead of *fwknopd*. The default value is 20. The count applies to eligible firewall
+    maintenance checks in PCAP, UDP, and NFQ capture modes, not to seconds.
+    Actual elapsed time depends on capture loop timing and maintenance work.
+    Zero disables deep checks, not regular expiration checks.
 
 *ENABLE_IPT_FORWARDING* '<Y/N>'::
     Allow SPA clients to request access to services through an iptables

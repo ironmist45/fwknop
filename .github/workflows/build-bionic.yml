@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              a4692b1875e78c96b07f0264bf836a682140fa084a8509ecd97b275ec3fb4f02)
+              9ad72fa64f443d9aa658305139618af14814e0a3a767540b3f9862edc1060741)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,7 +115,7 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8f212bb62928db944bc262a79f8d89eb877c21012370085387d80fc1dac073c2)
+              5f2d90e2321b408f4fb4579f43c790c58b56e4f8c869b2572d1c9eec66fc8e95)
           test "$(git ls-tree "$frozen" -- server/extcmd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/extcmd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/extcmd.c" |
@@ -131,7 +131,7 @@ jobs:
               b368b694eb5edbec395d9b689341577404251f38dcac90fa7e6885581f843880)
           git show HEAD:server/nfq_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              f1d45a587fb1a4cc834ba8f8a33abcbcfa9562cbcbf81a18c7db07a51d197f0d)
+              7b6bd1dca0d134bcca0e973dc421ed4aa9bb0b78bffa5c904b249bba61ce95c0)
           test "$(git ls-tree "$frozen" -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/pcap_capture.c" |
@@ -139,7 +139,7 @@ jobs:
               d238b5f707dfb03a466078c6ad50a78b675575c4b2850b47ff4d7f78c22ee2e9)
           git show HEAD:server/pcap_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              432096371ea581030857b7657917fc8b7cd6565d7801caf0f583d60ef70fc8cb)
+              03d01877df931551512a611c72e61d60e1ccb90bd696a4878c2aa59151ae3e1b)
           test "$(git ls-tree "$frozen" -- server/sig_handler.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/sig_handler.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/sig_handler.c" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              3bbb151b22d414ecd1d6b01567683c09e5e2143c928080a794319133ea53e665)
+              690471e2d5b804d82078427d9f4002bd75343f54cb79d5ecf1568923fd16a59b)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -249,7 +249,7 @@ jobs:
               9ca981ed99657316a16b34ac4dfacea3932ec7fe0e69ff9e563a78a0c9ecd024)
           git show HEAD:server/udp_server.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              d08d31b8c0e80683d6f1ade27fa8221db2953b7b4942fe9855e61a9957bad795)
+              7008a3c371486fe8a3f99a20455726b5ef3b5d5e369b45df0c33f732c57bd154)
           test -z "$(git ls-tree "$frozen" -- test/capture-backend-contract.c)"
           test "$(git ls-tree HEAD -- test/capture-backend-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/capture-backend-contract.c |
@@ -288,7 +288,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/Makefile.am | cut -d" " -f1)" = 100644
           git show HEAD:server/Makefile.am |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8defbbdc12533947e72e1a5dfc606f2fe85255435b080a13494662423ad75cfa)
+              3741e5058885d7c5bba08c5cd443cfd567ae5519f11ccdc8c9f6619f7f7f985d)
           test -z "$(git ls-tree "$frozen" -- server/readiness.c)"
           test "$(git ls-tree HEAD -- server/readiness.c | cut -d" " -f1)" = 100644
           git show HEAD:server/readiness.c |
@@ -317,14 +317,14 @@ jobs:
           test "$(git ls-tree HEAD -- test/udp-receive-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/udp-receive-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              9d9dfac16593e96d7771c6e80796ad46b4b5f61b323f413a65b914909cef07f1)
+              a90134697717e4916fea643cbb13bb9c7a3504bd7ad76b57ff090e5a980588c9)
           printf "%s\n" "PASS B5-OBS-23 approved UDP receive contract"
           # OBS-24: pin the reviewed NFQ event contract and test-only interface.
           test -z "$(git ls-tree "$frozen" -- test/nfq-event-contract.c)"
           test "$(git ls-tree HEAD -- test/nfq-event-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/nfq-event-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              6419b64f9b9c9bbc6ef7eb6a5c5a490cc50095c2a68acf3ca563fe77906bc3f9)
+              4ccc5530af0c56b92ee81502a46b0ec7397081679629835e972f079075fc50a2)
           test -z "$(git ls-tree "$frozen" -- test/nfq-model/libnetfilter_queue/libnetfilter_queue.h)"
           test "$(git ls-tree HEAD -- test/nfq-model/libnetfilter_queue/libnetfilter_queue.h | cut -d" " -f1)" = 100644
           git show HEAD:test/nfq-model/libnetfilter_queue/libnetfilter_queue.h |
@@ -336,7 +336,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/pcap-termination-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pcap-termination-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              fe217e217eab7fb097dee4c5741c367739b0eebee8084ffe4d8ebc2b52cea4fa)
+              0738b88d62324789c78feb59d7aabaf3fe8a1337e6a38871bd78c060b800d6d9)
           printf "%s\n" "PASS B5-OBS-25 approved PCAP termination contract"
           # OBS-26: exact reviewed client direct key-output revisions.
           test "$(git ls-tree "$frozen" -- client/config_init.c | cut -d" " -f1)" = 100644
@@ -414,8 +414,37 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               9f09195b250088500ab63527a7532e6235e07797d1744bfeb34f1fc50dcf555f)
           printf "%s\n" "PASS B5-OBS-31-CI-01 approved transition contract"
+          # OBS-32: pin the common maintenance policy and reload contract.
+          test -z "$(git ls-tree "$frozen" -- server/capture_maintenance.c)"
+          test "$(git ls-tree HEAD -- server/capture_maintenance.c | cut -d" " -f1)" = 100644
+          git show HEAD:server/capture_maintenance.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              e0ddd0140233191c036da1fd21415998fba697a6cab1f149604a133c76938a10)
+          test -z "$(git ls-tree "$frozen" -- server/capture_maintenance.h)"
+          test "$(git ls-tree HEAD -- server/capture_maintenance.h | cut -d" " -f1)" = 100644
+          git show HEAD:server/capture_maintenance.h |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              338f2e94fc043699c98730ad536107085c8f50f4a6d0c6460fbf7ff7d7702473)
+          test -z "$(git ls-tree "$frozen" -- test/capture-maintenance-contract.c)"
+          test "$(git ls-tree HEAD -- test/capture-maintenance-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/capture-maintenance-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              9ff5ddb59627be833905d3450bb40b0f72b67f2d310e2813f9fdcce2ed546570)
+          test "$(git ls-tree "$frozen" -- test/replay-reload.c | cut -d" " -f1)" = 100644
+          git show "$frozen:test/replay-reload.c" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              5f15da8e862e8e92e613e8ab7ba9f61ed7fa18eaed6333900c369ba90b65056a)
+          test "$(git ls-tree HEAD -- test/replay-reload.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/replay-reload.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              f24e9daccd75c1ca3af25a92b5bc9fb4390e3c61013e28fe2af274e72e160214)
+          printf "%s\n" "PASS B5-OBS-32 approved capture maintenance source identity"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
+            ':(exclude)server/capture_maintenance.c' \
+            ':(exclude)server/capture_maintenance.h' \
+            ':(exclude)test/capture-maintenance-contract.c' \
+            ':(exclude)test/replay-reload.c' \
             ':(exclude)test/readiness-contract.c' \
             ':(exclude)test/key-output-contract.c' \
             ':(exclude)test/udp-receive-contract.c' \
@@ -488,6 +517,8 @@ jobs:
             test/capture-backend-contract.c \
             test/nfq-config-contract.c test/nfq-event-contract.c server/fwknopd.conf \
             test/pcap-termination-contract.c \
+            test/udp-receive-contract.c test/capture-maintenance-contract.c \
+            server/capture_maintenance.c server/capture_maintenance.h \
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
             test/client-key-output-contract.c \
@@ -537,6 +568,8 @@ jobs:
             test/capture-backend-contract.c \
             test/nfq-config-contract.c test/nfq-event-contract.c server/fwknopd.conf \
             test/pcap-termination-contract.c \
+            test/udp-receive-contract.c test/capture-maintenance-contract.c \
+            server/capture_maintenance.c server/capture_maintenance.h \
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
             test/client-key-output-contract.c \

@@ -16,7 +16,8 @@ BASE_SOURCE_FILES   = fwknopd.h config_init.c config_init.h \
                       fwk_budget.c fwk_budget.h \
                       fwk_scalar.c fwk_scalar.h \
                       fwk_clock.c fwk_clock.h \
-                      readiness.c readiness.h
+                      readiness.c readiness.h \
+                      capture_maintenance.c capture_maintenance.h
 
 if CONFIG_FILE_CACHE
 # libfko exports only fko_* symbols. Link its private checksum code locally.

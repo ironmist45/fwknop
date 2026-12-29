@@ -34,6 +34,7 @@
 #include "process_packet.h"
 #include "sig_handler.h"
 #include "fw_util.h"
+#include "capture_maintenance.h"
 #include "log_msg.h"
 #include "fwknopd_errors.h"
 #include "sig_handler.h"
@@ -182,7 +183,6 @@ nfq_capture(fko_srv_options_t *opts)
     ssize_t             received;
     int                 tcp_child_error = 0;
     char                nfq_buf[1500];
-    int                 chk_rm_all = 0;
     struct nfq_callback_context callback_ctx = {opts, 0};
 
     /* Netfilter-related handles
@@ -318,8 +318,7 @@ nfq_capture(fko_srv_options_t *opts)
         if(nfq_should_finish(opts))
             break;
 
-        /* Check for any expired firewall rules and deal with them. */
-        check_firewall_rules(opts, chk_rm_all);
+        capture_maintenance_service(opts);
 
         usleep((useconds_t)opts->nfq_loop_sleep_us);
     }

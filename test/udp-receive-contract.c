@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include "../server/udp_server.c"
+#include "../server/capture_maintenance.c"
 
 enum event { WAIT_TIMEOUT, WAIT_INTERRUPT, WAIT_ERROR, RECEIVE_TEXT, RECEIVE_EMPTY,
              RECEIVE_SHORT, RECEIVE_RETRY, RECEIVE_INTERRUPTED, RECEIVE_FATAL,
@@ -15,7 +16,7 @@ static int opened, bound, closed, calls, fail_close, address_failure;
 static int descriptor, setup_failure, expected_timeout, readiness_failure;
 static int waits, receives, get_flags, set_flags;
 static unsigned int last_length;
-static int readied;
+static int readied, firewall_checks, cycle_checks, deep_checks;
 static struct sockaddr_in peer, local;
 
 void log_msg(int level, char *format, ...) {(void)level; (void)format;}
@@ -124,8 +125,8 @@ void incoming_spa(fko_srv_options_t *o)
     o->spa_pkt.packet_data_len = 0;
 }
 void check_firewall_rules(const fko_srv_options_t * const o,const int all)
-{(void)o;(void)all;assert(0);}
-void cmd_cycle_close(fko_srv_options_t *o) {(void)o;assert(0);}
+{assert(o && !o->test && o->enable_fw);deep_checks+=all;++firewall_checks;}
+void cmd_cycle_close(fko_srv_options_t *o) {assert(o && !o->test);++cycle_checks;}
 int readiness_pending(const struct readiness *r)
 {return r != NULL && r->state == RDY_STARTING;}
 int readiness_capture(struct readiness *r, enum rdy_capture backend, int stopping)
@@ -150,6 +151,7 @@ static fko_srv_options_t reset(void)
     waits=receives=get_flags=set_flags=0;
     o.verbose = 1;
     opened = bound = closed = calls = fail_close = address_failure = readied = 0;
+    firewall_checks=cycle_checks=deep_checks=0;
     last_length = 0;
     event_count = event_index = 0;
     memset(&peer,0,sizeof(peer));
@@ -303,5 +305,17 @@ int main(void)
     o=reset(); r.state=RDY_STARTING; o.readiness=&r; add(RECEIVE_TEXT);
     assert(run_udp_server(&o)==0 && readied==1 && r.state==RDY_READY && closed==1); pass(24);
     descriptor_contract();
+    o=reset();o.test=0;o.enable_fw=1;add(RECEIVE_TEXT);
+    assert(run_udp_server(&o)==0 && firewall_checks==1 && cycle_checks==1 && closed==1);
+    puts("PASS MAINT-T17");
+    o=reset();o.test=0;o.enable_fw=1;o.rules_chk_threshold=2;add(WAIT_TIMEOUT);add(WAIT_TIMEOUT);
+    assert(run_udp_server(&o)==0 && firewall_checks==2 && cycle_checks==2 && deep_checks==1 && !o.check_rules_ctr);
+    puts("PASS MAINT-T18"); puts("PASS MAINT-PARITY-UDP");
+    o=reset();o.test=0;o.enable_fw=0;add(WAIT_INTERRUPT);add(WAIT_TIMEOUT);
+    assert(run_udp_server(&o)==0 && !firewall_checks && cycle_checks==2 && closed==1);
+    puts("PASS MAINT-T19");
+    o=reset();o.test=0;o.enable_fw=1;
+    assert(run_udp_server(&o)==0 && !firewall_checks && !cycle_checks && closed==1);
+    puts("PASS MAINT-T20");
     return 0;
 }

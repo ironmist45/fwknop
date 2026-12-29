@@ -75,6 +75,7 @@ main(int argc, char **argv)
         if(n)
             assert(!sigwait(&signals, &sig) && sig == SIGHUP);
         config_init(&opts, 3, args);
+        assert(opts.check_rules_ctr == 0);
         opts.foreground = 1;
         assert(prepare_backend(&opts, &backend));
         opts.enable_fw = 1;
@@ -122,6 +123,7 @@ main(int argc, char **argv)
             assert(handle_signals(&opts) == 0 && !got_sighup && !got_signal);
         }
         save_backend(&opts, &backend);
+        opts.check_rules_ctr = 7;
         free_configs(&opts);
     }
     config_init(&opts, 3, args);
@@ -136,5 +138,6 @@ main(int argc, char **argv)
     free_replay_list(&opts);
     puts("[PASS] PID lock retained across 100 signal-driven config resets");
     puts("[PASS] 100 config reloads with attempted path and policy changes");
+    puts("PASS MAINT-T27");
     return 0;
 }

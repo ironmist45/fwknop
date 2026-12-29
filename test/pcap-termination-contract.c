@@ -9,10 +9,11 @@
 #define USE_LIBPCAP 1
 #endif
 #include "../server/pcap_capture.c"
+#include "../server/capture_maintenance.c"
 
 static int stopping, readied, serviced, slept, maintained, processed;
 static int expect_tcp, child_pending, readiness_failure, stop_in_service;
-static int firewall_checks, cycle_checks;
+static int firewall_checks, cycle_checks, deep_checks;
 static char diagnostic[256];
 
 void log_msg(int level, char *format, ...)
@@ -31,7 +32,7 @@ void process_packet(unsigned char *o, const struct pcap_pkthdr *h,
 }
 void replay_maintenance(fko_srv_options_t *o) {assert(o); ++maintained;}
 void check_firewall_rules(const fko_srv_options_t * const o, const int all)
-{assert(o);(void)all;++firewall_checks;}
+{assert(o);deep_checks+=all;++firewall_checks;}
 void cmd_cycle_close(fko_srv_options_t *o) {assert(o);++cycle_checks;}
 int sig_do_stop(void) {return stopping;}
 int __wrap_usleep(useconds_t delay) {(void)delay;++slept;return 0;}
@@ -71,7 +72,7 @@ static void reset(int offline)
     stopping=readied=serviced=slept=maintained=processed=0;
     expect_tcp=readiness_failure=stop_in_service=0;
     child_pending=1;
-    firewall_checks=cycle_checks=0;
+    firewall_checks=cycle_checks=deep_checks=0;
     diagnostic[0]=0;
     opts.config[CONF_ENABLE_PCAP_PROMISC]="N";
     opts.config[CONF_PCAP_FILE]=offline?"empty.pcap":"";
@@ -210,6 +211,24 @@ int main(void)
     run(0,PCAP_END_BREAK,1);
     assert(serviced==2 && maintained==2 && firewall_checks==1 && cycle_checks==1 && slept==1);
     pass(26);
+    puts("PASS MAINT-T13");
+    puts("PASS MAINT-T25");
+    puts("PASS MAINT-T26");
+    begin(0);opts.test=0;opts.enable_fw=1;opts.rules_chk_threshold=2;
+    append(0,0,0);append(0,0,0);append(PCAP_ERROR_BREAK,0,0);
+    run(0,PCAP_END_BREAK,0);
+    assert(firewall_checks==2 && cycle_checks==2 && deep_checks==1 && !opts.check_rules_ctr);
+    puts("PASS MAINT-T14"); puts("PASS MAINT-PARITY-PCAP");
+    begin(0);opts.test=0;opts.enable_fw=1;append(PCAP_ERROR,EIO,0);append(PCAP_ERROR_BREAK,0,0);
+    run(0,PCAP_END_BREAK,0);assert(firewall_checks==1 && cycle_checks==1);
+    puts("PASS MAINT-T15");
+    begin(1);opts.test=0;opts.enable_fw=1;append(0,0,0);
+    run(0,PCAP_END_EOF,0);assert(!firewall_checks && !cycle_checks);
+    begin(0);opts.test=0;opts.enable_fw=1;opts.packet_ctr_limit=1;append(1,0,0);
+    run(0,PCAP_END_LIMIT,1);assert(!firewall_checks && !cycle_checks);
+    begin(0);opts.test=0;opts.enable_fw=1;stopping=1;
+    run(0,PCAP_END_SIGNAL,0);assert(!firewall_checks && !cycle_checks);
+    puts("PASS MAINT-T16");
     return 0;
 }
 #else

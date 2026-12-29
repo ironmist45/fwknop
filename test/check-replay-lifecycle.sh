@@ -76,6 +76,10 @@ if [[ $suite != dc2 ]]; then
             "${libs[@]}" -o "$work/reload"
         for opt in -O0 -O2; do
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/capture-maintenance-contract.c server/capture_maintenance.c -o "$work/maintenance-contract"
+            "$work/maintenance-contract" > "$work/maint-common-results"
+            cat "$work/maint-common-results"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/tcp-child-stop.c server/{tcp_server,sig_handler,utils,readiness}.c \
                 "-Wl,--wrap=waitpid,--wrap=kill,--wrap=clock_gettime,--wrap=nanosleep,--wrap=exit,--wrap=fork,--wrap=socket,--wrap=usleep" \
                 "${libs[@]}" -o "$work/tcp-child-stop"
@@ -101,7 +105,7 @@ if [[ $suite != dc2 ]]; then
                 test/capture-backend-contract.c server/readiness.c -o "$work/capture-contract"
             "$work/capture-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DCAP_TEST_UDP \
-                test/capture-backend-contract.c common/strlcpy.c server/readiness.c \
+                test/capture-backend-contract.c common/strlcpy.c server/readiness.c server/capture_maintenance.c \
                 "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=ppoll,--wrap=recvfrom" \
                 -o "$work/capture-udp-contract"
             "$work/capture-udp-contract"
@@ -109,7 +113,8 @@ if [[ $suite != dc2 ]]; then
                 test/udp-receive-contract.c \
                 "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=ppoll,--wrap=recvfrom,--wrap=inet_ntop" \
                 -o "$work/udp-receive-contract"
-            "$work/udp-receive-contract"
+            "$work/udp-receive-contract" > "$work/maint-udp-results"
+            cat "$work/maint-udp-results"
             gcc "-Itest/nfq-model" "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/nfq-event-contract.c \
                 "-Wl,--wrap=recv,--wrap=fcntl,--wrap=usleep" \
@@ -147,7 +152,20 @@ if [[ $suite != dc2 ]]; then
             cmp "$work/nfq-cfg-expected" "$work/nfq-cfg-actual"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/pcap-termination-contract.c -Wl,--wrap=usleep -o "$work/pcap-termination-contract"
-            "$work/pcap-termination-contract"
+            "$work/pcap-termination-contract" > "$work/maint-pcap-results"
+            cat "$work/maint-pcap-results"
+            grep -Fxq 'PASS MAINT-PARITY-PCAP' "$work/maint-pcap-results"
+            grep -Fxq 'PASS MAINT-PARITY-UDP' "$work/maint-udp-results"
+            grep -Fxq 'PASS MAINT-PARITY-NFQ' "$work/nfq-event-results"
+            printf 'PASS MAINT-T28\n'
+            {
+                grep -hE '^PASS MAINT-T[0-9][0-9]$' "$work/maint-common-results" \
+                    "$work/maint-udp-results" "$work/nfq-event-results" "$work/maint-pcap-results"
+                printf 'PASS MAINT-T28\n'
+            } | sort > "$work/maint-actual"
+            { for ((n=1; n<=26; ++n)); do printf 'PASS MAINT-T%02d\n' "$n"; done
+              printf 'PASS MAINT-T28\n'; } > "$work/maint-expected"
+            cmp "$work/maint-expected" "$work/maint-actual"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DPCAP_TEST_NATIVE_EOF \
                 test/pcap-termination-contract.c -Wl,--wrap=usleep -lpcap -o "$work/pcap-native-eof"
             "$work/pcap-native-eof" "$work/empty-$opt.pcap"
@@ -199,6 +217,7 @@ if [[ $suite != dc2 ]]; then
         grep -Fx '[PASS] F01 retained iptables counters and deadlines, rejected changed chain' reload.log
         grep -Fx '[PASS] PID lock retained across 100 signal-driven config resets' reload.log
         grep -Fx '[PASS] 100 config reloads with attempted path and policy changes' reload.log
+        grep -Fx 'PASS MAINT-T27' reload.log
         if [[ -n $libdir ]]; then
             printf '%s\n' 'PASS B5-03.5 packaged CLI and replay lifecycle'
         fi

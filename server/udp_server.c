@@ -33,6 +33,7 @@
 #include "incoming_spa.h"
 #include "log_msg.h"
 #include "fw_util.h"
+#include "capture_maintenance.h"
 #include "cmd_cycle.h"
 #include "utils.h"
 #include <errno.h>
@@ -116,7 +117,7 @@ run_udp_server(fko_srv_options_t *opts)
     int                 s_sock, sfd_flags, wait_result;
     ssize_t             pkt_len;
     enum udp_receive_result received;
-    int                 rv=0, chk_rm_all=0;
+    int                 rv=0;
 #if !defined(__linux__)
     fd_set              sfd_set;
     struct timeval      tv;
@@ -215,29 +216,7 @@ run_udp_server(fko_srv_options_t *opts)
             break;
         }
 
-        if(!opts->test)
-        {
-            /* Check for any expired firewall rules and deal with them.
-            */
-            if(opts->enable_fw)
-            {
-                if(opts->rules_chk_threshold > 0)
-                {
-                    opts->check_rules_ctr++;
-                    if ((opts->check_rules_ctr % opts->rules_chk_threshold) == 0)
-                    {
-                        chk_rm_all = 1;
-                        opts->check_rules_ctr = 0;
-                    }
-                }
-                check_firewall_rules(opts, chk_rm_all);
-                chk_rm_all = 0;
-            }
-
-            /* See if any CMD_CYCLE_CLOSE commands need to be executed.
-            */
-            cmd_cycle_close(opts);
-        }
+        capture_maintenance_service(opts);
 
 #if defined(__linux__)
         /* A fresh wait state for the single socket on every iteration.

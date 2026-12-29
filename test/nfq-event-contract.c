@@ -9,6 +9,7 @@
 #undef USE_LIBNETFILTER_QUEUE
 #define USE_LIBNETFILTER_QUEUE 1
 #include "../server/nfq_capture.c"
+#include "../server/capture_maintenance.c"
 
 struct nfq_handle { int unused; };
 struct nfq_q_handle { int unused; };
@@ -29,6 +30,7 @@ static nfq_callback *callback;
 static void *callback_arg;
 static int open_calls, bind_calls, create_calls, destroy_calls, close_calls;
 static int dispatch_calls, processed, verdict_calls, serviced, readied;
+static int firewall_checks, cycle_checks, deep_checks;
 static int fail_stage, finish, reload, fail_destroy, fail_close;
 enum payload_mode { PAYLOAD_PRESENT, PAYLOAD_EMPTY, PAYLOAD_ABSENT,
                     PAYLOAD_INCONSISTENT, PAYLOAD_OUTSIDE_INTERFACE };
@@ -172,7 +174,8 @@ void process_packet(fko_srv_options_t *o,unsigned short len,const unsigned char 
 void tcp_child_service(fko_srv_options_t *o,int *error,const int *fds,size_t n)
 {assert(o && error && fds && n==1 && fds[0]==7);++serviced;}
 void check_firewall_rules(const fko_srv_options_t * const o,const int all)
-{assert(o);(void)all;}
+{assert(o && !o->test && o->enable_fw);deep_checks+=all;++firewall_checks;}
+void cmd_cycle_close(fko_srv_options_t *o) {assert(o && !o->test);++cycle_checks;}
 int sig_do_stop(void) {return finish || reload || next>=count;}
 int readiness_pending(const struct readiness *r)
 {return r && r->state==RDY_STARTING;}
@@ -197,6 +200,7 @@ static fko_srv_options_t reset(void)
     count=next=0;
     open_calls=bind_calls=create_calls=destroy_calls=close_calls=0;
     dispatch_calls=processed=verdict_calls=serviced=readied=0;
+    firewall_checks=cycle_checks=deep_checks=0;
     fail_stage=finish=reload=fail_destroy=fail_close=0;
     payload_mode=PAYLOAD_PRESENT;
     header_missing=header_calls=payload_calls=verdict_status=0;
@@ -401,5 +405,19 @@ int main(void)
     add(IDLE,0,0); add(IDLE,0,0);
     assert(nfq_capture(&o)==0 && sleep_calls==1 && observed_delay==RCHK_MAX_NFQ_LOOP_SLEEP);
     puts("PASS NFQ-CFG-T18");
+    o=reset();o.enable_fw=1;add(DATA,16,1);add(IDLE,0,0);
+    assert(nfq_capture(&o)==0 && firewall_checks==1 && cycle_checks==1 && serviced==2);
+    puts("PASS MAINT-T21");
+    o=reset();o.enable_fw=1;o.rules_chk_threshold=2;add(IDLE,0,0);add(IDLE,0,0);add(IDLE,0,0);
+    assert(nfq_capture(&o)==0 && firewall_checks==2 && cycle_checks==2 && deep_checks==1 && !o.check_rules_ctr);
+    puts("PASS MAINT-T22"); puts("PASS MAINT-PARITY-NFQ");
+    o=reset();o.test=1;o.enable_fw=1;add(IDLE,0,0);add(IDLE,0,0);
+    assert(nfq_capture(&o)==0 && !firewall_checks && !cycle_checks);
+    o=reset();add(IDLE,0,0);add(IDLE,0,0);
+    assert(nfq_capture(&o)==0 && !firewall_checks && cycle_checks==1);
+    puts("PASS MAINT-T23");
+    o=reset();o.enable_fw=1;finish=1;add(IDLE,0,0);
+    assert(nfq_capture(&o)==0 && !firewall_checks && !cycle_checks && close_calls==1);
+    puts("PASS MAINT-T24");
     return 0;
 }
