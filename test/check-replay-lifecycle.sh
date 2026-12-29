@@ -102,12 +102,12 @@ if [[ $suite != dc2 ]]; then
             "$work/capture-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DCAP_TEST_UDP \
                 test/capture-backend-contract.c common/strlcpy.c server/readiness.c \
-                "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=select,--wrap=recvfrom" \
+                "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=ppoll,--wrap=recvfrom" \
                 -o "$work/capture-udp-contract"
             "$work/capture-udp-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/udp-receive-contract.c \
-                "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=select,--wrap=recvfrom,--wrap=inet_ntop" \
+                "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=ppoll,--wrap=recvfrom,--wrap=inet_ntop" \
                 -o "$work/udp-receive-contract"
             "$work/udp-receive-contract"
             gcc "-Itest/nfq-model" "${flags[@]}" "$opt" -Wall -Wextra -Werror \

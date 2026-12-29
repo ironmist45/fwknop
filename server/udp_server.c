@@ -48,7 +48,12 @@
 #endif
 
 #include <fcntl.h>
-#include <sys/select.h>
+#if defined(__linux__)
+  #include <poll.h>
+  #include <time.h>
+#else
+  #include <sys/select.h>
+#endif
 
 /* Classify the receive result before interpreting any payload or metadata.
  * The receive buffer has room for one byte beyond the accepted payload.
@@ -108,19 +113,31 @@ udp_source_text(const struct sockaddr_in *peer, char *buffer, socklen_t capacity
 int
 run_udp_server(fko_srv_options_t *opts)
 {
-    int                 s_sock, sfd_flags, selval;
+    int                 s_sock, sfd_flags, wait_result;
     ssize_t             pkt_len;
     enum udp_receive_result received;
     int                 rv=0, chk_rm_all=0;
+#if !defined(__linux__)
     fd_set              sfd_set;
-    struct sockaddr_in  saddr, caddr;
     struct timeval      tv;
+#endif
+    struct sockaddr_in  saddr, caddr;
     char                sipbuf[MAX_IPV4_STR_LEN] = {0};
     char                dgram_msg[MAX_SPA_PACKET_LEN+1];
     socklen_t           clen;
 
     log_msg(LOG_INFO, "Kicking off UDP server to listen on port %i.",
             opts->udpserv_port);
+
+#if defined(__linux__)
+    /* Preserve the configured interval in microseconds. */
+    if(opts->udpserv_select_timeout < 1 ||
+            opts->udpserv_select_timeout > RCHK_MAX_UDPSERV_SELECT_TIMEOUT)
+    {
+        log_msg(LOG_ERR, "run_udp_server: invalid wait interval");
+        return -1;
+    }
+#endif
 
     /* Now, let's make a UDP server
     */
@@ -182,7 +199,9 @@ run_udp_server(fko_srv_options_t *opts)
             log_msg(LOG_INFO, "Initial service readiness confirmed.");
     }
 
+#if !defined(__linux__)
     FD_ZERO(&sfd_set);
+#endif
 
     /* Now loop and receive SPA packets
     */
@@ -220,18 +239,26 @@ run_udp_server(fko_srv_options_t *opts)
             cmd_cycle_close(opts);
         }
 
-        /* Initialize and setup the socket for select.
-        */
-        FD_SET(s_sock, &sfd_set);
+#if defined(__linux__)
+        /* A fresh wait state for the single socket on every iteration.
+         * The configured interval remains in microseconds.
+         */
+        struct pollfd watch = {s_sock, POLLIN, 0};
+        struct timespec timeout = {
+            opts->udpserv_select_timeout / 1000000,
+            (long)(opts->udpserv_select_timeout % 1000000) * 1000L
+        };
 
-        /* Set our select timeout to (500ms by default).
-        */
+        wait_result = ppoll(&watch, 1, &timeout, NULL);
+#else
+        /* Preserve the existing non-Linux wait implementation. */
+        FD_SET(s_sock, &sfd_set);
         tv.tv_sec = 0;
         tv.tv_usec = opts->udpserv_select_timeout;
+        wait_result = select(s_sock+1, &sfd_set, NULL, NULL, &tv);
+#endif
 
-        selval = select(s_sock+1, &sfd_set, NULL, NULL, &tv);
-
-        if(selval == -1)
+        if(wait_result == -1)
         {
             if(errno == EINTR)
             {
@@ -242,18 +269,30 @@ run_udp_server(fko_srv_options_t *opts)
             }
             else
             {
-                log_msg(LOG_ERR, "run_udp_server: select error socket: %s",
+                log_msg(LOG_ERR, "run_udp_server: socket wait failed: %s",
                     strerror(errno));
                 rv = -1;
                 break;
             }
         }
 
-        if(selval == 0)
+        if(wait_result == 0)
             continue;
 
-        if(! FD_ISSET(s_sock, &sfd_set))
+#if defined(__linux__)
+        /* Only the requested read event permits reception. Report an
+         * unexpected event as a backend failure, not a received datagram.
+         */
+        if(wait_result != 1 || watch.revents != POLLIN)
+        {
+            log_msg(LOG_ERR, "run_udp_server: unexpected socket wait event");
+            rv = -1;
+            break;
+        }
+#else
+        if(!FD_ISSET(s_sock, &sfd_set))
             continue;
+#endif
 
         /* Receive into the full buffer so that oversized input is discarded
          * rather than interpreted as a complete candidate.

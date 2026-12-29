@@ -14,8 +14,9 @@ int __wrap_bind(int fd,const struct sockaddr *a,socklen_t n)
 {assert(fd==7 && a && n>0);return phase==4?-1:0;}
 int __wrap_close(int fd)
 {assert(fd==7);++close_calls;return close_failure?-1:0;}
-int __wrap_select(int n,fd_set *r,fd_set *w,fd_set *e,struct timeval *tv)
-{(void)n;(void)r;(void)w;(void)e;(void)tv;assert(phase==5);errno=EIO;return -1;}
+int __wrap_ppoll(struct pollfd *r,nfds_t n,const struct timespec *tv,const sigset_t *mask)
+{assert(n==1 && r && r->fd==7 && r->events==POLLIN && r->revents==0 && tv && !mask);
+ assert(phase==5);errno=EIO;return -1;}
 ssize_t __wrap_recvfrom(int fd,void *b,size_t l,int f,struct sockaddr *a,socklen_t *n)
 {(void)fd;(void)b;(void)l;(void)f;(void)a;(void)n;assert(0);return -1;}
 int sig_do_stop(void) {return phase!=5;}
@@ -27,6 +28,7 @@ int main(void)
 {
     fko_srv_options_t o={0};
     o.test=1;
+    o.udpserv_select_timeout=1000;
     for(phase=1; phase<=5; ++phase)
     {
         close_calls=0;

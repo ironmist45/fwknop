@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              d74844463da347566710792d4dc7636d28c3c03764f22ac83d5a0833cd58d365)
+              acc72c1a80f81d0c7720813c1fa93b43c3a6cfd74bc60a1fc6be1618894eac90)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -249,12 +249,12 @@ jobs:
               9ca981ed99657316a16b34ac4dfacea3932ec7fe0e69ff9e563a78a0c9ecd024)
           git show HEAD:server/udp_server.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              5bd5014053e3aaf91f254b0f6f1cb1f2c74e7e423a44e2e610f730667a0aad62)
+              d08d31b8c0e80683d6f1ade27fa8221db2953b7b4942fe9855e61a9957bad795)
           test -z "$(git ls-tree "$frozen" -- test/capture-backend-contract.c)"
           test "$(git ls-tree HEAD -- test/capture-backend-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/capture-backend-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              eed276799efeb88f94b027348bd5404540134197c48ae49809053b4a58b14a7d)
+              660ccf97649ca6b44ba449f515407f0c34d4a2c6758a6be5cc2360d700e54fd2)
           printf "%s\n" "PASS B5-OBS-20 approved capture backend contract"
           # OBS-21: exact reviewed readiness build, package, and regression inputs.
           test "$(git ls-tree "$frozen" -- ci/check-bionic-packages.sh | cut -d" " -f1)" = 100644
@@ -317,7 +317,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/udp-receive-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/udp-receive-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              742c6451ca2e309df9b463c6758e501275a461d29bf86f380e747fbc42ca37f0)
+              9d9dfac16593e96d7771c6e80796ad46b4b5f61b323f413a65b914909cef07f1)
           printf "%s\n" "PASS B5-OBS-23 approved UDP receive contract"
           # OBS-24: pin the reviewed NFQ event contract and test-only interface.
           test -z "$(git ls-tree "$frozen" -- test/nfq-event-contract.c)"

@@ -3,13 +3,17 @@
  */
 #include <assert.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include "../server/udp_server.c"
 
 enum event { WAIT_TIMEOUT, WAIT_INTERRUPT, WAIT_ERROR, RECEIVE_TEXT, RECEIVE_EMPTY,
-             RECEIVE_SHORT, RECEIVE_RETRY, RECEIVE_INTERRUPTED, RECEIVE_FATAL };
+             RECEIVE_SHORT, RECEIVE_RETRY, RECEIVE_INTERRUPTED, RECEIVE_FATAL,
+             WAIT_NOT_READABLE, WAIT_TERMINAL };
 static enum event events[8];
 static size_t event_count, event_index;
 static int opened, bound, closed, calls, fail_close, address_failure;
+static int descriptor, setup_failure, expected_timeout, readiness_failure;
+static int waits, receives, get_flags, set_flags;
 static unsigned int last_length;
 static int readied;
 static struct sockaddr_in peer, local;
@@ -19,22 +23,37 @@ int __wrap_socket(int domain, int type, int protocol)
 {
     assert(domain == AF_INET && type == SOCK_DGRAM && protocol == 0);
     ++opened;
-    return 7;
+    if(setup_failure == 1) {errno=EIO; return -1;}
+    return descriptor;
 }
 int __wrap_fcntl(int fd, int cmd, ...)
 {
-    assert(fd == 7 && (cmd == F_GETFL || cmd == F_SETFL));
+    assert(fd == descriptor && (cmd == F_GETFL || cmd == F_SETFL));
+    if(cmd == F_GETFL) {
+        ++get_flags;
+        if(setup_failure == 2) {errno=EIO; return -1;}
+    } else {
+        va_list ap;
+        int flags;
+        ++set_flags;
+        va_start(ap,cmd);
+        flags=va_arg(ap,int);
+        va_end(ap);
+        assert(flags & O_NONBLOCK);
+        if(setup_failure == 3) {errno=EIO; return -1;}
+    }
     return 0;
 }
 int __wrap_bind(int fd, const struct sockaddr *a, socklen_t n)
 {
-    assert(fd == 7 && a && n == sizeof(local));
+    assert(fd == descriptor && a && n == sizeof(local));
     ++bound;
+    if(setup_failure == 4) {errno=EIO; return -1;}
     return 0;
 }
 int __wrap_close(int fd)
 {
-    assert(fd == 7);
+    assert(fd == descriptor);
     ++closed;
     if(fail_close)
     {
@@ -43,23 +62,31 @@ int __wrap_close(int fd)
     }
     return 0;
 }
-int __wrap_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv)
+int __wrap_ppoll(struct pollfd *r, nfds_t n, const struct timespec *tv,
+        const sigset_t *mask)
 {
-    assert(n == 8 && FD_ISSET(7,r) && !w && !e && tv);
+    assert(n == 1 && r && r->fd == descriptor && r->events == POLLIN &&
+            r->revents == 0 && tv && !mask);
+    assert(tv->tv_sec == expected_timeout / 1000000 &&
+            tv->tv_nsec == (long)(expected_timeout % 1000000) * 1000L);
     assert(event_index < event_count);
+    ++waits;
     switch(events[event_index++])
     {
-        case WAIT_TIMEOUT: FD_ZERO(r); return 0;
+        case WAIT_TIMEOUT: return 0;
         case WAIT_INTERRUPT: errno = EINTR; return -1;
         case WAIT_ERROR: errno = EIO; return -1;
-        default: return 1;
+        case WAIT_NOT_READABLE: return 1;
+        case WAIT_TERMINAL: r->revents=POLLERR; return 1;
+        default: r->revents=POLLIN; return 1;
     }
 }
 ssize_t __wrap_recvfrom(int fd, void *b, size_t n, int flags,
         struct sockaddr *a, socklen_t *len)
 {
     size_t size = MIN_SPA_DATA_SIZE;
-    assert(fd == 7 && n == MAX_SPA_PACKET_LEN + 1u && flags == 0);
+    ++receives;
+    assert(fd == descriptor && n == MAX_SPA_PACKET_LEN + 1u && flags == 0);
     assert(a && len && *len == sizeof(peer) && event_index > 0);
     switch(events[event_index-1])
     {
@@ -106,6 +133,8 @@ int readiness_capture(struct readiness *r, enum rdy_capture backend, int stoppin
     assert(r && backend == RDY_UDP && opened == 1 && bound == 1 && !closed);
     assert(!stopping);
     ++readied;
+    assert(!waits);
+    if(readiness_failure) {errno=EIO; return -1;}
     r->state = RDY_READY;
     return 1;
 }
@@ -115,7 +144,10 @@ static fko_srv_options_t reset(void)
     fko_srv_options_t o = {0};
     o.test = 1;
     o.udpserv_port = 10000;
-    o.udpserv_select_timeout = 1000;
+    o.udpserv_select_timeout = expected_timeout = 1000;
+    descriptor=7;
+    setup_failure=readiness_failure=0;
+    waits=receives=get_flags=set_flags=0;
     o.verbose = 1;
     opened = bound = closed = calls = fail_close = address_failure = readied = 0;
     last_length = 0;
@@ -134,6 +166,74 @@ static void add(enum event e)
     events[event_count++] = e;
 }
 static void pass(int n) {printf("PASS UDP-T%02d\n",n);}
+
+static void fd_pass(int n) {printf("PASS UDP-FD-T%02d\n",n);}
+
+/* Only inert syscall doubles exercise this wait contract. */
+static void descriptor_contract(void)
+{
+    fko_srv_options_t o;
+    struct readiness r = READINESS_INIT;
+    int i;
+
+    o=reset();
+    assert(run_udp_server(&o)==0 && opened==1 && bound==1 &&
+            get_flags==1 && set_flags==1 && closed==1); fd_pass(1);
+    for(i=1;i<=4;++i)
+    {
+        o=reset(); setup_failure=i;
+        assert(run_udp_server(&o)==-1 && opened==1 &&
+                closed==(i!=1) && waits==0 && receives==0);
+        fd_pass(i+1);
+    }
+
+    o=reset(); descriptor=37; add(RECEIVE_TEXT);
+    assert(run_udp_server(&o)==0 && waits==1 && receives==1 &&
+            calls==1 && closed==1); fd_pass(6);
+
+    o=reset(); o.udpserv_select_timeout=expected_timeout=1; add(WAIT_TIMEOUT);
+    assert(run_udp_server(&o)==0 && waits==1 && receives==0); fd_pass(7);
+    o=reset(); o.udpserv_select_timeout=expected_timeout=500000; add(WAIT_TIMEOUT);
+    assert(run_udp_server(&o)==0 && waits==1 && receives==0); fd_pass(8);
+    o=reset(); o.udpserv_select_timeout=expected_timeout=RCHK_MAX_UDPSERV_SELECT_TIMEOUT;
+    add(WAIT_TIMEOUT);
+    assert(run_udp_server(&o)==0 && waits==1 && receives==0); fd_pass(9);
+    o=reset(); o.udpserv_select_timeout=expected_timeout=1000123; add(WAIT_TIMEOUT);
+    assert(run_udp_server(&o)==0 && waits==1);
+    o=reset(); o.udpserv_select_timeout=0;
+    assert(run_udp_server(&o)==-1 && opened==0 && closed==0);
+    fd_pass(10);
+
+    o=reset(); add(WAIT_TIMEOUT);
+    assert(run_udp_server(&o)==0 && waits==1 && !receives && !o.packet_ctr); fd_pass(11);
+    o=reset(); add(WAIT_INTERRUPT); add(RECEIVE_TEXT);
+    assert(run_udp_server(&o)==0 && waits==2 && receives==1 && calls==1); fd_pass(12);
+    o=reset(); add(WAIT_INTERRUPT);
+    assert(run_udp_server(&o)==0 && waits==1 && !receives && closed==1); fd_pass(13);
+    o=reset(); add(RECEIVE_TEXT);
+    assert(run_udp_server(&o)==0 && waits==1 && receives==1 && calls==1); fd_pass(14);
+    o=reset(); add(WAIT_ERROR);
+    assert(run_udp_server(&o)==-1 && waits==1 && !receives && closed==1); fd_pass(15);
+    o=reset(); add(WAIT_NOT_READABLE);
+    assert(run_udp_server(&o)==-1 && !receives && !calls && closed==1);
+    o=reset(); add(WAIT_TERMINAL);
+    assert(run_udp_server(&o)==-1 && !receives && !calls && closed==1); fd_pass(16);
+    o=reset(); add(RECEIVE_TEXT); add(WAIT_TIMEOUT); add(RECEIVE_TEXT);
+    assert(run_udp_server(&o)==0 && waits==3 && receives==2 && calls==2); fd_pass(17);
+
+    o=reset(); add(RECEIVE_RETRY); add(RECEIVE_EMPTY); add(RECEIVE_TEXT);
+    assert(run_udp_server(&o)==0 && receives==3 && calls==1); fd_pass(18);
+    o=reset(); add(RECEIVE_SHORT); add(RECEIVE_TEXT);
+    assert(run_udp_server(&o)==0 && o.packet_ctr==2 && calls==1); fd_pass(19);
+    o=reset(); r.state=RDY_STARTING; o.readiness=&r; add(RECEIVE_TEXT);
+    assert(run_udp_server(&o)==0 && readied==1 && r.state==RDY_READY);
+    o=reset(); r.state=RDY_STARTING; o.readiness=&r; readiness_failure=1; add(WAIT_TIMEOUT);
+    assert(run_udp_server(&o)==-1 && readied==1 && waits==0 && closed==1); fd_pass(20);
+    o=reset(); add(WAIT_ERROR);
+    assert(run_udp_server(&o)==-1 && closed==1); fd_pass(21);
+    o=reset(); fail_close=1;
+    assert(run_udp_server(&o)==-1 && closed==1); fd_pass(22);
+}
 
 int main(void)
 {
@@ -202,5 +302,6 @@ int main(void)
     o=reset(); fail_close=1; assert(run_udp_server(&o)==-1 && closed==1); pass(23);
     o=reset(); r.state=RDY_STARTING; o.readiness=&r; add(RECEIVE_TEXT);
     assert(run_udp_server(&o)==0 && readied==1 && r.state==RDY_READY && closed==1); pass(24);
+    descriptor_contract();
     return 0;
 }
