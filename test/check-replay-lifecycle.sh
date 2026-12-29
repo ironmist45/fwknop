@@ -116,6 +116,12 @@ if [[ $suite != dc2 ]]; then
                 -o "$work/nfq-event-contract"
             "$work/nfq-event-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
+                test/pcap-termination-contract.c -Wl,--wrap=usleep -o "$work/pcap-termination-contract"
+            "$work/pcap-termination-contract"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DPCAP_TEST_NATIVE_EOF \
+                test/pcap-termination-contract.c -Wl,--wrap=usleep -lpcap -o "$work/pcap-native-eof"
+            "$work/pcap-native-eof" "$work/empty-$opt.pcap"
+            gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/readiness-contract.c server/readiness.c -o "$work/readiness-contract"
             "$work/readiness-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \

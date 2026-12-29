@@ -236,6 +236,7 @@ run_selected_capture(fko_srv_options_t *opts, enum capture_backend selected,
 {
     int result = -1;
 
+    opts->pcap_end = PCAP_END_NONE;
     switch(selected)
     {
         case CAPTURE_PCAP:
@@ -926,6 +927,14 @@ static int handle_signals(fko_srv_options_t *opts)
         log_msg(LOG_INFO,
             "Packet count limit (%d) reached. Exiting...",
             opts->packet_ctr_limit);
+    }
+    else if(opts->pcap_end == PCAP_END_EOF)
+    {
+        log_msg(LOG_INFO, "End of pcap file. Exiting...");
+    }
+    else if(opts->pcap_end == PCAP_END_BREAK)
+    {
+        log_msg(LOG_INFO, "PCAP capture interrupted. Exiting...");
     }
     else    /* Capture ended without a signal or a reached packet limit. */
     {

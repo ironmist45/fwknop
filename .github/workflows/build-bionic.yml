@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              ca987d3f498bb817987c3a5a028369f7688fb3ecddfd9211d3f54f822ac0e56c)
+              6dc17a0db9a3c1d42d016eaecaaebcc5cc26f28b449046362e8a3c2a16472369)
           test "$(git ls-tree "$frozen" -- server/fwknopd.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.h" |
@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              01b4aee5bcdc44d04183a84cd2ae66ed42a1e256790217b4e9dd19539b9b9a2e)
+              0984172e3ad75e1d471d560d04e3d661c08d4d4395f1e040d74c577a1cd5e61b)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,7 +115,7 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              e0c976b591635ba513376eef30b621d23d1f90e1be41bcd621dc1f3b9da7b283)
+              c7fc882fc98664bbdad8a77816256141056f73ad0fe16461122a34ba4849e493)
           test "$(git ls-tree "$frozen" -- server/extcmd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/extcmd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/extcmd.c" |
@@ -139,7 +139,7 @@ jobs:
               d238b5f707dfb03a466078c6ad50a78b675575c4b2850b47ff4d7f78c22ee2e9)
           git show HEAD:server/pcap_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              094163427d3ee5b97464955727ac14f2e69b70939532639925ddfb91273f9b24)
+              432096371ea581030857b7657917fc8b7cd6565d7801caf0f583d60ef70fc8cb)
           test "$(git ls-tree "$frozen" -- server/sig_handler.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/sig_handler.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/sig_handler.c" |
@@ -180,7 +180,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              0e516186f4548b5198997f22ac430ac73434d18a86e05a89bc4b5afd7bd61f8f)
+              904d5a405552fb6cb802362385fe5400bfe6ed1604573cfb05f96d4ccef900c2)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -190,7 +190,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
           git show HEAD:server/fwknopd_common.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              ddead0e47aa44beffb39dd42da4485b5a9a288565367f0f43e2da3c8d5cef453)
+              aba7bff2aa1f563cb0fbeabf8941bdf2f89e3fca4babcf87eda78dd745a03b30)
           test "$(git ls-tree "$frozen" -- server/utils.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/utils.c" |
             sha256sum --strict -c <(printf '%s  -\n' \
@@ -254,7 +254,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/capture-backend-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/capture-backend-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              aa83652c510f913969812419eb966529922fa42626d65d583d0422064cfc911b)
+              eed276799efeb88f94b027348bd5404540134197c48ae49809053b4a58b14a7d)
           printf "%s\n" "PASS B5-OBS-20 approved capture backend contract"
           # OBS-21: exact reviewed readiness build, package, and regression inputs.
           test "$(git ls-tree "$frozen" -- ci/check-bionic-packages.sh | cut -d" " -f1)" = 100644
@@ -331,12 +331,20 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               2d5d31d94a89936e79cb9f847431dcd05fd0ec6f475f811b1217906f30da1ef1)
           printf "%s\n" "PASS B5-OBS-24 approved NFQ event contract"
+          # OBS-25: pin the reviewed PCAP termination contract.
+          test -z "$(git ls-tree "$frozen" -- test/pcap-termination-contract.c)"
+          test "$(git ls-tree HEAD -- test/pcap-termination-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/pcap-termination-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              fe217e217eab7fb097dee4c5741c367739b0eebee8084ffe4d8ebc2b52cea4fa)
+          printf "%s\n" "PASS B5-OBS-25 approved PCAP termination contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)test/readiness-contract.c' \
             ':(exclude)test/key-output-contract.c' \
             ':(exclude)test/udp-receive-contract.c' \
             ':(exclude)test/nfq-event-contract.c' \
+            ':(exclude)test/pcap-termination-contract.c' \
             ':(exclude)test/nfq-model/libnetfilter_queue/libnetfilter_queue.h' \
             ':(exclude)server/readiness.h' \
             ':(exclude)server/readiness.c' \
@@ -393,6 +401,7 @@ jobs:
             test/tcp-child-isolation.c \
             test/restart-contract.c \
             test/capture-backend-contract.c \
+            test/pcap-termination-contract.c \
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
             server/Makefile.am debian/fwknop-server.service \
@@ -438,6 +447,7 @@ jobs:
             test/tcp-child-isolation.c \
             test/restart-contract.c \
             test/capture-backend-contract.c \
+            test/pcap-termination-contract.c \
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
             server/Makefile.am debian/fwknop-server.service \

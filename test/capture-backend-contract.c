@@ -63,12 +63,17 @@ int main(void)
 volatile sig_atomic_t got_signal, got_sighup, got_sigint, got_sigterm;
 static int calls[4], backend_result, tcp_result, stop_calls;
 static enum tcp_stop_result stop_result;
+static enum pcap_end_reason worker_end;
+static char last_log[256];
 static fko_srv_options_t opts;
 
 void log_msg(int level, char *format, ...)
 {
     (void)level;
-    (void)format;
+    va_list ap;
+    va_start(ap, format);
+    vsnprintf(last_log, sizeof(last_log), format, ap);
+    va_end(ap);
 }
 struct tcp_stop_status tcp_child_stop(fko_srv_options_t *o)
 {
@@ -80,6 +85,8 @@ static int pcap_worker(fko_srv_options_t *o)
 {
     assert(o == &opts);
     ++calls[0];
+    assert(o->pcap_end == PCAP_END_NONE);
+    o->pcap_end = worker_end;
     return backend_result;
 }
 static int nfq_worker(fko_srv_options_t *o)
@@ -110,6 +117,8 @@ static void reset(void)
     got_signal = got_sighup = got_sigint = got_sigterm = 0;
     backend_result = stop_calls = 0;
     tcp_result = 23;
+    worker_end = PCAP_END_NONE;
+    last_log[0] = 0;
     stop_result = STOP_CONFIRMED;
 }
 static void counts(int p, int n, int u, int t)
@@ -146,7 +155,14 @@ int main(void)
 #endif
     pass(6);
     reset(); assert(dispatch(CAPTURE_NONE)==-1); counts(0,0,0,0); pass(8);
-    reset(); assert(dispatch(CAPTURE_PCAP)==1); counts(1,0,0,0); pass(9);
+    reset(); opts.pcap_end = PCAP_END_ERROR; worker_end = PCAP_END_EOF;
+    assert(dispatch(CAPTURE_PCAP)==1); counts(1,0,0,0);
+    assert(strstr(last_log, "End of pcap file") != NULL);
+    assert(dispatch(CAPTURE_UDP)==1 && opts.pcap_end==PCAP_END_NONE);
+    reset(); worker_end = PCAP_END_BREAK;
+    assert(dispatch(CAPTURE_PCAP)==1);
+    assert(strstr(last_log,"PCAP capture interrupted") != NULL);
+    pass(9);
     reset(); assert(dispatch(CAPTURE_UDP)==1); counts(0,0,1,0); pass(10);
     {
         struct readiness startup = READINESS_INIT;
@@ -187,6 +203,12 @@ int main(void)
         reset(); opts.packet_ctr=opts.packet_ctr_limit=5;
         assert(dispatch(modes[i])==1 && !stop_calls);
     }
+    reset(); worker_end=PCAP_END_EOF; opts.packet_ctr=opts.packet_ctr_limit=5;
+    assert(dispatch(CAPTURE_PCAP)==1);
+    assert(strstr(last_log,"Packet count limit") != NULL);
+    reset(); worker_end=PCAP_END_EOF; got_signal=got_sigterm=1;
+    assert(dispatch(CAPTURE_PCAP)==1);
+    assert(strstr(last_log,"SIGTERM") != NULL);
     pass(20);
     for(i=0; i<3; ++i)
     {

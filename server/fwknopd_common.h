@@ -658,6 +658,16 @@ enum fwknopd_cli_mode {
 */
 struct readiness;
 
+/* Internal PCAP completion reason, valid for one backend invocation. */
+enum pcap_end_reason {
+    PCAP_END_NONE = 0,
+    PCAP_END_EOF,
+    PCAP_END_LIMIT,
+    PCAP_END_SIGNAL,
+    PCAP_END_BREAK,
+    PCAP_END_ERROR
+};
+
 typedef struct fko_srv_options
 {
     enum fwknopd_cli_mode cli_mode;
@@ -723,7 +733,8 @@ typedef struct fko_srv_options
      * number of SPA packets are processed.
     */
     unsigned int    packet_ctr_limit;
-    unsigned int    packet_ctr;  /* counts packets with >0 payload bytes */
+    unsigned int    packet_ctr;  /* backend-specific candidate count */
+    enum pcap_end_reason pcap_end;
 
     /* This array holds all of the config file entry values as strings
      * indexed by their tag name.

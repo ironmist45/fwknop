@@ -51,6 +51,8 @@
 
 #if USE_LIBPCAP
 
+#include <limits.h>
+
 /* The pcap capture routine.
 */
 int
@@ -61,7 +63,7 @@ pcap_capture(fko_srv_options_t *opts)
     struct bpf_program  fp;
     int                 res, rv = -1;
     int                 pcap_errcnt = 0;
-    int                 pending_break = 0;
+    int                 dispatch_errno;
     int                 promisc = 0;
     int                 set_direction = 1;
     int                 pcap_file_mode = 0;
@@ -73,6 +75,8 @@ pcap_capture(fko_srv_options_t *opts)
 #if FIREWALL_IPFW
     time_t              now;
 #endif
+
+    opts->pcap_end = PCAP_END_NONE;
 
     /* Set promiscuous mode if ENABLE_PCAP_PROMISC is set to 'Y'.
     */
@@ -93,6 +97,7 @@ pcap_capture(fko_srv_options_t *opts)
         {
             log_msg(LOG_ERR, "[*] pcap_open_offline() error: %s",
                     errstr);
+            opts->pcap_end = PCAP_END_ERROR;
             return -1;
         }
     }
@@ -108,6 +113,7 @@ pcap_capture(fko_srv_options_t *opts)
         if(pcap == NULL)
         {
             log_msg(LOG_ERR, "[*] pcap_open_live() error: %s", errstr);
+            opts->pcap_end = PCAP_END_ERROR;
             return -1;
         }
     }
@@ -217,86 +223,109 @@ pcap_capture(fko_srv_options_t *opts)
 
     log_msg(LOG_INFO, "Starting fwknopd main event loop.");
 
-    /* Jump into our home-grown packet cature loop.
+    /* Stop before starting a new dispatch; complete any dispatch already
+     * in progress. A zero result is EOF only for an offline handle.
     */
     while(1)
     {
+        if(sig_do_stop())
+        {
+            opts->pcap_end = PCAP_END_SIGNAL;
+            break;
+        }
+        if(opts->packet_ctr_limit && opts->packet_ctr >= opts->packet_ctr_limit)
+        {
+            opts->pcap_end = PCAP_END_LIMIT;
+            break;
+        }
+
 #if USE_FILE_CACHE && !defined(NO_DIGEST_CACHE)
         replay_maintenance(opts);
 #endif
-        /* Observe the registered TCP child independently of notifications.
-        */
         tcp_child_service(opts, &tcp_child_error, capture_fds,
                 sizeof(capture_fds) / sizeof(capture_fds[0]));
 
         if(sig_do_stop())
         {
-            pcap_breakloop(pcap);
-            pending_break = 1;
+            opts->pcap_end = PCAP_END_SIGNAL;
+            break;
         }
 
+        errno = 0;
         res = pcap_dispatch(pcap, opts->pcap_dispatch_count,
             (pcap_handler)&process_packet, (unsigned char *)opts);
+        dispatch_errno = errno;
 
-        /* Count processed packets
-        */
         if(res > 0)
         {
             if(opts->foreground == 1 && opts->verbose > 2)
                 log_msg(LOG_DEBUG, "pcap_dispatch() processed: %d packets", res);
 
-            /* Count the set of processed packets (pcap_dispatch() return
-             * value) - we use this as a comparison for --packet-limit regardless
-             * of SPA packet validity at this point.
-            */
-            opts->packet_ctr += res;
-            if (opts->packet_ctr_limit && opts->packet_ctr >= opts->packet_ctr_limit)
-            {
-                log_msg(LOG_WARNING,
-                    "* Incoming packet count limit of %i reached",
-                    opts->packet_ctr_limit
-                );
-
-                pcap_breakloop(pcap);
-                pending_break = 1;
-            }
+            /* Count delivered candidates, independently of authorization. */
+            if((unsigned int)res > UINT_MAX - opts->packet_ctr)
+                opts->packet_ctr = UINT_MAX;
+            else
+                opts->packet_ctr += (unsigned int)res;
+            pcap_errcnt = 0;
         }
-        /* If there was an error, complain and go on (to an extent before
-         * giving up).
-        */
-        else if(res == -1)
+        else if(res == PCAP_ERROR)
         {
-            if((strncasecmp(opts->config[CONF_EXIT_AT_INTF_DOWN], "Y", 1) == 0)
-                    && errno == ENETDOWN)
+            if(pcap_file_mode)
+            {
+                log_msg(LOG_ERR, "[*] Error reading pcap file: %s",
+                    pcap_geterr(pcap));
+                goto out;
+            }
+
+            /* errno is advisory; libpcap need not set it on failure. */
+            if(strncasecmp(opts->config[CONF_EXIT_AT_INTF_DOWN], "Y", 1) == 0
+                    && dispatch_errno == ENETDOWN)
             {
                 log_msg(LOG_ERR, "[*] Fatal error from pcap_dispatch: %s",
-                    pcap_geterr(pcap)
-                );
+                    pcap_geterr(pcap));
                 goto out;
-            }
-            else
-            {
-                log_msg(LOG_ERR, "[*] Error from pcap_dispatch: %s",
-                    pcap_geterr(pcap)
-                );
             }
 
-            if(pcap_errcnt++ > MAX_PCAP_ERRORS_BEFORE_BAIL)
+            log_msg(LOG_ERR, "[*] Error from pcap_dispatch: %s",
+                pcap_geterr(pcap));
+
+            if(++pcap_errcnt >= MAX_PCAP_ERRORS_BEFORE_BAIL)
             {
-                log_msg(LOG_ERR, "[*] %i consecutive pcap errors.  Giving up",
-                    pcap_errcnt
-                );
+                log_msg(LOG_ERR, "[*] %i consecutive pcap errors. Giving up",
+                    pcap_errcnt);
                 goto out;
             }
         }
-        else if(pending_break == 1 || res == -2)
+        else if(res == PCAP_ERROR_BREAK)
         {
-            /* pcap_breakloop was called, so we bail. */
-            log_msg(LOG_INFO, "Gracefully leaving the fwknopd event loop.");
+            opts->pcap_end = PCAP_END_BREAK;
             break;
         }
+        else if(res == 0)
+        {
+            if(pcap_file_mode)
+            {
+                opts->pcap_end = PCAP_END_EOF;
+                break;
+            }
+            /* Live idle is neutral, including for the error streak. */
+        }
         else
-            pcap_errcnt = 0;
+        {
+            log_msg(LOG_ERR, "[*] Unexpected pcap_dispatch result: %d", res);
+            goto out;
+        }
+
+        if(sig_do_stop())
+        {
+            opts->pcap_end = PCAP_END_SIGNAL;
+            break;
+        }
+        if(opts->packet_ctr_limit && opts->packet_ctr >= opts->packet_ctr_limit)
+        {
+            opts->pcap_end = PCAP_END_LIMIT;
+            break;
+        }
 
         if(!opts->test)
         {
@@ -342,6 +371,8 @@ pcap_capture(fko_srv_options_t *opts)
 
     rv = 0;
 out:
+    if(rv != 0)
+        opts->pcap_end = PCAP_END_ERROR;
     pcap_close(pcap);
     return rv;
 }

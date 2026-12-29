@@ -91,8 +91,11 @@ do not create the daemon runtime directory.
     this limit is reached. In UDP server mode, the limit counts nonempty
     received datagrams, including rejected candidates, not successful SPA
     authorizations. In NFQ mode, the limit counts individual nonempty
-    received packets. The current dispatch completes before the limit is
-    checked again, so the final count can exceed the requested limit.
+    received packets. In PCAP mode, the limit counts packets delivered to
+    the callback, not successful authorizations. In NFQ and PCAP modes,
+    the current dispatch completes before the limit is checked again,
+    so the final count can exceed the requested limit. Offline PCAP
+    capture also exits normally at end of file.
 
 *-d, --digest-file*='<digest-file>'::
     Specify the location of the 'digest.cache' file. If this option is
