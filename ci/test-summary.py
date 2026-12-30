@@ -112,8 +112,10 @@ VARIANTS = (
     ("pid-fd-contract", span("PID-FD-LOCAL-", 1, 24)),
     ("cli-mode-contract",
      span("CLI-MODE-LOCAL-", 1, 24) + span("PCAP-INIT-T", 1, 8)),
-    ("restart-cli", span("RST-T", 1, 6)),
-    ("restart-report", span("RST-T", 9, 15)),
+    # restart-contract.c emits T01-T04 in the CLI build and T05-T06,
+    # T09-T15 in the report build. Preserve the actual profile boundary.
+    ("restart-cli", span("RST-T", 1, 4)),
+    ("restart-report", span("RST-T", 5, 6) + span("RST-T", 9, 15)),
     ("capture-contract", CAP_COMMON),
     ("capture-udp-contract", CAP_UDP),
     ("udp-receive-contract",
@@ -361,7 +363,7 @@ def container_report(out, build_status, full):
     selftest = status_value(out, "test-summary-selftest", "PASS")
     selftest_log = read(out / "summary-selftest.log") or ""
     if selftest == "PASS" and not (
-        re.search(r"^Ran 32 tests in ", selftest_log, re.M) and
+        re.search(r"^Ran 34 tests in ", selftest_log, re.M) and
         "OK" in selftest_log.splitlines()
     ):
         selftest = "INCOMPLETE"

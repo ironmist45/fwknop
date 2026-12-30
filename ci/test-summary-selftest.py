@@ -26,6 +26,28 @@ def complete_log():
     return "\n".join(lines + [S.REPLAY_REJECTION, S.COMPLETE]) + "\n"
 
 
+def restart_transcript(misassigned=False):
+    """Use literal RST frame contents observed in the Bionic CI log."""
+    cli = ("RST-T01", "RST-T02", "RST-T03", "RST-T04")
+    report = ("RST-T05", "RST-T06", "RST-T09", "RST-T10", "RST-T11",
+              "RST-T12", "RST-T13", "RST-T14", "RST-T15")
+    if misassigned:
+        cli += report[:2]
+        report = report[2:]
+
+    lines = []
+    for profile in S.PROFILES:
+        variant = profile.split("/", 1)[1]
+        if variant in ("restart-cli", "restart-report"):
+            markers = cli if variant == "restart-cli" else report
+            lines.append("FWKNOP-SUMMARY BEGIN " + profile)
+            lines.extend("PASS " + marker for marker in markers)
+            lines.append("FWKNOP-SUMMARY END " + profile)
+        else:
+            lines.extend(frame(profile))
+    return "\n".join(lines + [S.REPLAY_REJECTION, S.COMPLETE]) + "\n"
+
+
 class SummaryTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -45,7 +67,7 @@ class SummaryTests(unittest.TestCase):
             self.put(filename, " tests {0} {0} {0} 0 0\n asserts {1} {1} {1} 0 n/a\n".format(
                 tests, asserts))
         self.put("test-summary-selftest.status", "PASS\n")
-        self.put("summary-selftest.log", "Ran 32 tests in 0.1s\n\nOK\n")
+        self.put("summary-selftest.log", "Ran 34 tests in 0.1s\n\nOK\n")
         self.put("replay-lifecycle.log", complete_log())
         self.put("BUILD_EXIT_CODE", "0\n")
 
@@ -239,6 +261,26 @@ class SummaryTests(unittest.TestCase):
 
     def test_SUM_T32_deterministic(self):
         self.assertEqual(self.report(), self.report())
+
+
+    def test_SUM_T33_observed_restart_profiles(self):
+        self.put("replay-lifecycle.log", restart_transcript())
+        result, _ = self.report()
+        rst = self.group(result["groups"], "RST")
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(result["qualification_exit_code"], 0)
+        self.assertEqual((rst["cases"], rst["executions_expected"],
+                          rst["executions_passed"], rst["status"]),
+                         (13, 26, 26, "PASS"))
+
+    def test_SUM_T34_reject_misassigned_restart_profiles(self):
+        self.put("replay-lifecycle.log", restart_transcript(misassigned=True))
+        result, _ = self.report()
+        rst = self.group(result["groups"], "RST")
+        self.assertTrue(result["errors"])
+        self.assertEqual(result["qualification_exit_code"], 1)
+        self.assertEqual(rst["status"], "INCOMPLETE")
+        self.assertEqual(rst["executions_passed"], 0)
 
 
 if __name__ == "__main__":

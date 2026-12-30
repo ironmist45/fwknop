@@ -608,11 +608,11 @@ jobs:
           test "$(git ls-tree HEAD -- ci/test-summary.py | cut -d" " -f1)" = 100644
           git show HEAD:ci/test-summary.py |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8b2c0e4f85d834bb85725fa9585b0f9981d45a1aef1f3b48a00ac144fe339fb6)
+              95626c1a6a38ff3e324aa1d38f3b6e2e6c99fe51faf719ffe775295a9e43eae7)
           test "$(git ls-tree HEAD -- ci/test-summary-selftest.py | cut -d" " -f1)" = 100644
           git show HEAD:ci/test-summary-selftest.py |
             sha256sum --strict -c <(printf '%s  -\n' \
-              18d6386399cafe4f250028aa46979d0fec166044813e5bd854053bfbfc5cd43c)
+              84236446818aef2572c851e8e09390e37fdb058da9fbcf99599a9618277eea51)
           printf "%s\n" "PASS B5-TEST-SUMMARY-01 approved reporting sources"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/replay_cache.c' \
