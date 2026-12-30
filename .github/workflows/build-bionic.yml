@@ -422,7 +422,7 @@ jobs:
           test "$(git ls-tree HEAD -- ci/bionic5/transition.sh | cut -d" " -f1)" = 100644
           git show HEAD:ci/bionic5/transition.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              9f09195b250088500ab63527a7532e6235e07797d1744bfeb34f1fc50dcf555f)
+              80d185b45f6bb0b462e3ffa617846680182f84baf5d305a5865d56d311688d6b)
           printf "%s\n" "PASS B5-OBS-31-CI-01 approved transition contract"
           # OBS-32: pin the common maintenance policy and reload contract.
           test -z "$(git ls-tree "$frozen" -- server/capture_maintenance.c)"

@@ -68,6 +68,28 @@ abi() {
     grep -E '^fko_new(@[^ ]+)? FUNC ' "exports-$v"
     dpkg-deb -e "/input/t22/libfko3_${v}_amd64.deb" "control-$v"
 }
+# HEADERS-01: permit only the two reviewed public-header revisions.
+check_public_header() {
+    local previous=$1 current=$2
+    [[ -f $previous && ! -L $previous && -f $current && ! -L $current ]] || {
+        printf '[FAIL] Missing or invalid public header\n' >&2
+        return 1
+    }
+    printf '%s  %s\n' \
+        '58efbbf895e3b50ad6552292e341400641d11e86554802cd54899153a3460a3d' "$previous" \
+        '09a8b67cf4aa906aa6aab578ee18c9b2bf9a9b78ae4ee8beca5dea0b3bd839ad' "$current" |
+        sha256sum --strict -c - || return 1
+
+    # Compare the entire protected API region, including its whitespace.
+    sed -n '/^#ifndef FKO_H$/,$p' "$previous" > public-header-old.api || return 1
+    sed -n '/^#ifndef FKO_H$/,$p' "$current" > public-header-new.api || return 1
+    printf '%s  %s\n' \
+        '74ebc9aaef94d895cfee932cbaa94da930c2ab3fb92c73bab1d8f931b98afbaf' public-header-old.api \
+        '74ebc9aaef94d895cfee932cbaa94da930c2ab3fb92c73bab1d8f931b98afbaf' public-header-new.api |
+        sha256sum --strict -c - || return 1
+    cmp public-header-old.api public-header-new.api || return 1
+    printf '[PASS] Bionic4 and Bionic5 public header identities and API region\n'
+}
 # Only a changed package-supplied conffile may produce a side copy.
 # Select the current payload, not the locally modified conffile.
 select_conf_dist_payload() {
@@ -160,7 +182,7 @@ echo '[PASS] Bionic4 to Bionic5 preserved v1, configuration and local unit'
 abi "$new"
 diff -u "exports-$old" "exports-$new"
 cmp "control-$old/symbols" "control-$new/symbols"
-cmp "dev-$old/usr/include/fko.h" "dev-$new/usr/include/fko.h"
+check_public_header "dev-$old/usr/include/fko.h" "dev-$new/usr/include/fko.h"
 ./probe
 echo '[PASS] libfko3 SONAME, exports, symbols, public header and Bionic4 consumer'
 
