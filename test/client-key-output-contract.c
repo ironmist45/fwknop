@@ -182,7 +182,7 @@ static void reset(int file)
 }
 static void run(int expected)
 {
-    if(setjmp(terminal)==0) {keys_status(&options);assert(0);}
+    if(setjmp(terminal)==0) {keys_status(&options, RC_SAVE_OK, options.rc_file);assert(0);}
     assert(m.exit_calls==1 && m.exit_status==expected);
     if(expected==EXIT_FAILURE)
         assert(m.log_calls==1 && m.log_level==LOG_VERBOSITY_ERROR);
@@ -195,7 +195,7 @@ static void pass(int n) {printf("PASS KEY-CLI-T%02d\n",n);}
 
 int main(void)
 {
-    reset(0);options.key_gen=0;keys_status(&options);
+    reset(0);options.key_gen=0;keys_status(&options, RC_SAVE_OK, options.rc_file);
     assert(!m.exit_calls && !m.signals && !m.opens && !m.writes && !m.verifies);pass(1);
     reset(1);run(EXIT_SUCCESS);
     assert(m.opens==1 && m.writes==1 && m.closes==1 && m.file_errors==1);
@@ -235,7 +235,7 @@ int main(void)
     reset(1);m.post_flush_error=1;run(EXIT_SUCCESS);assert(m.log_level==LOG_VERBOSITY_WARNING);pass(20);
     reset(1);options.save_rc_stanza=1;run(EXIT_SUCCESS);assert(m.opens==1 && !m.verifies);pass(21);
     reset(0);options.save_rc_stanza=1;run(EXIT_SUCCESS);
-    assert(m.verifies==1 && !m.opens && !m.writes && !m.signals && !m.flushes);
+    assert(!m.verifies && !m.opens && !m.writes && !m.signals && !m.flushes);
     assert(m.log_level==LOG_VERBOSITY_NORMAL && strstr(m.last_log,"rc file: inert-rc-fixture"));pass(22);
     reset(1);m.generation_error=FKO_ERROR_INVALID_DATA_FUNCS_GEN_KEYLEN_VALIDFAIL;
     if(setjmp(terminal)==0) {generate_keys(&options);assert(0);}

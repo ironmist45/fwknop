@@ -372,14 +372,14 @@ ask_overwrite_var(const char *var, const char *stanza)
             "Variable '%s' found in stanza '%s'. Overwrite [N/y] ? ",
             var, stanza);
 
-    while ((c=getchar()) != LF_CHAR)
+    while ((c=getchar()) != LF_CHAR && c != EOF)
     {
         if (first_char)
             user_input = c;
         first_char = 0;
     }
 
-    if (user_input == 'y')
+    if (c != EOF && user_input == 'y')
         overwrite = 1;
 
     return overwrite;
@@ -816,21 +816,55 @@ client_report_key_file_written(const char *path)
                 strerror(error));
 }
 
+typedef enum
+{
+    RC_SAVE_OK,
+    RC_SAVE_RETAINED,
+    RC_SAVE_DECLINED,
+    RC_SAVE_ERROR,
+    RC_SAVE_COMMITTED_UNCONFIRMED
+} rc_save_result_t;
+
 static void
-keys_status(fko_cli_options_t *options)
+keys_status(fko_cli_options_t *options, rc_save_result_t rc_result,
+        const char *rcfile)
 {
     FILE  *key_gen_file_ptr = NULL;
-    char   rcfile[MAX_PATH_LEN] = {0};
     const char *failed_stage;
     int error;
+
+    if(options->save_rc_stanza)
+    {
+        switch(rc_result)
+        {
+            case RC_SAVE_OK:
+            case RC_SAVE_RETAINED:
+                if(rc_result == RC_SAVE_RETAINED)
+                    log_msg(LOG_VERBOSITY_NORMAL,
+                            "RC file saved; prior parameters retained.");
+                else if(!options->key_gen || options->key_gen_file[0] != '\0')
+                    log_msg(LOG_VERBOSITY_NORMAL, "RC file saved.");
+                break;
+            case RC_SAVE_DECLINED:
+                log_msg(LOG_VERBOSITY_ERROR, "RC save declined; no update published.");
+                exit(EXIT_FAILURE);
+            case RC_SAVE_COMMITTED_UNCONFIRMED:
+                log_msg(LOG_VERBOSITY_ERROR,
+                        "RC file updated, but persistence could not be confirmed.");
+                exit(EXIT_FAILURE);
+            case RC_SAVE_ERROR:
+            default:
+                log_msg(LOG_VERBOSITY_ERROR, "RC save failed before publication.");
+                exit(EXIT_FAILURE);
+        }
+    }
 
     if(options->key_gen != 1)
         return;
 
-    /* RC-only status is not a direct output operation. */
+    /* RC-only status is emitted only after the actual save result. */
     if(options->key_gen_file[0] == '\0' && options->save_rc_stanza == 1)
     {
-        set_rc_file(rcfile, options);
         log_msg(LOG_VERBOSITY_NORMAL,
                 "[+] Wrote Rijndael and HMAC keys to rc file: %s", rcfile);
         exit(EXIT_SUCCESS);
@@ -839,8 +873,8 @@ keys_status(fko_cli_options_t *options)
     error = client_prepare_key_output();
     if(error != 0)
     {
-        log_msg(LOG_VERBOSITY_ERROR, "Unable to prepare key output: %s",
-                strerror(error));
+        log_msg(LOG_VERBOSITY_ERROR, "%sUnable to prepare key output: %s",
+                options->save_rc_stanza ? "RC file saved; " : "", strerror(error));
         exit(EXIT_FAILURE);
     }
 
@@ -849,7 +883,8 @@ keys_status(fko_cli_options_t *options)
         error = key_destination_open(options->key_gen_file, &key_gen_file_ptr);
         if(error != 0)
         {
-            log_msg(LOG_VERBOSITY_ERROR, "Unable to create key gen file: %s: %s",
+            log_msg(LOG_VERBOSITY_ERROR, "%sUnable to create key gen file: %s: %s",
+                    options->save_rc_stanza ? "RC file saved; " : "",
                     options->key_gen_file, strerror(error));
             exit(EXIT_FAILURE);
         }
@@ -858,7 +893,8 @@ keys_status(fko_cli_options_t *options)
                 &failed_stage);
         if(error != 0)
         {
-            log_msg(LOG_VERBOSITY_ERROR, "Unable to %s key gen file: %s: %s",
+            log_msg(LOG_VERBOSITY_ERROR, "%sUnable to %s key gen file: %s: %s",
+                    options->save_rc_stanza ? "RC file saved; " : "",
                     failed_stage, options->key_gen_file, strerror(error));
             exit(EXIT_FAILURE);
         }
@@ -870,7 +906,8 @@ keys_status(fko_cli_options_t *options)
         if(error != 0)
         {
             log_msg(LOG_VERBOSITY_ERROR,
-                    "Unable to %s generated keys to stdout: %s",
+                    "%sUnable to %s generated keys to stdout: %s",
+                    options->save_rc_stanza ? "RC file saved; " : "",
                     failed_stage, strerror(error));
             exit(EXIT_FAILURE);
         }
@@ -930,35 +967,154 @@ parse_time_offset(const char *offset_str, int *offset)
     return 1;
 }
 
-static int
-create_fwknoprc(const char *rcfile)
+/* Own the temporary stream and its name until publication or cleanup.
+ * Linux uses a same-directory temporary file and confirms directory sync.
+ * Keep the existing non-Linux publication mechanism outside qualification.
+ */
+typedef struct
 {
-    FILE *rc = NULL;
-    int   rcfile_fd = -1;
+    FILE *stream;
+    char path[MAX_PATH_LEN];
+    int owned;
+#ifdef __linux__
+    int dirfd;
+#endif
+} rc_transaction_t;
 
-    log_msg(LOG_VERBOSITY_NORMAL, "[*] Creating initial rc file: %s.", rcfile);
+static int
+rc_transaction_open(rc_transaction_t *tx, const char *path)
+{
+    int fd = -1;
+#ifdef __linux__
+    char parent[MAX_PATH_LEN];
+    char *sep;
+    struct stat st;
+#endif
 
-    /* Create the initial rc file with owner-only access.
-     * Fail if the file already exists.
-     */
-    rcfile_fd = open(rcfile, FWKNOPRC_OFLAGS ,FWKNOPRC_MODE);
+    memset(tx, 0, sizeof(*tx));
+#ifdef __linux__
+    tx->dirfd = -1;
+    if(!config_value_copy(parent, sizeof(parent), path) ||
+            !config_value_join(tx->path, sizeof(tx->path), path, ".updated.XXXXXX"))
+        goto fail;
+    sep = strrchr(parent, PATH_SEP);
+    if(sep == NULL)
+        strcpy(parent, ".");
+    else if(sep == parent)
+        sep[1] = '\0';
+    else
+        *sep = '\0';
+    tx->dirfd = open(parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if(tx->dirfd < 0)
+        goto fail;
+    fd = mkstemp(tx->path);
+#else
+    if(!config_value_join(tx->path, sizeof(tx->path), path, ".updated"))
+        goto fail;
+    fd = open(tx->path, FWKNOPRC_OFLAGS, FWKNOPRC_MODE);
+#endif
+    if(fd < 0)
+        goto fail;
+    tx->owned = 1;
+#ifdef __linux__
+    if(fchmod(fd, FWKNOPRC_MODE) != 0 || fstat(fd, &st) != 0 ||
+            !S_ISREG(st.st_mode) || (st.st_mode & 07777) != FWKNOPRC_MODE ||
+            st.st_uid != geteuid())
+        goto fail;
+#endif
+    tx->stream = fdopen(fd, "w");
+    if(tx->stream != NULL)
+        return 0;
 
-    if (rcfile_fd == -1) {
-            log_msg(LOG_VERBOSITY_WARNING, "Unable to create initial rc file: %s: %s",
-                rcfile, strerror(errno));
-            return(-1);
-    }
+fail:
+    if(fd >= 0)
+        close(fd);
+    if(tx->owned && remove(tx->path) != 0)
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to remove temporary RC file.");
+#ifdef __linux__
+    if(tx->dirfd >= 0)
+        close(tx->dirfd);
+#endif
+    log_msg(LOG_VERBOSITY_ERROR, "Unable to prepare temporary RC file.");
+    return -1;
+}
 
-    close(rcfile_fd);
+static rc_save_result_t
+rc_transaction_finish(rc_transaction_t *tx, const char *path, int initial,
+        rc_save_result_t result)
+{
+    int published = 0;
+    int success = result == RC_SAVE_OK || result == RC_SAVE_RETAINED;
 
-    if ((rc = fopen(rcfile, "w")) == NULL)
+    if(success && (ferror(tx->stream) || fflush(tx->stream) != 0 ||
+            ferror(tx->stream)))
     {
-        log_msg(LOG_VERBOSITY_WARNING, "Unable to write default setup to rcfile: %s: %s",
-            rcfile, strerror(errno));
-        return(-1);
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to flush temporary RC file.");
+        result = RC_SAVE_ERROR;
     }
+#ifdef __linux__
+    if((result == RC_SAVE_OK || result == RC_SAVE_RETAINED) &&
+            fsync(fileno(tx->stream)) != 0)
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to sync temporary RC file.");
+        result = RC_SAVE_ERROR;
+    }
+#endif
+    if(fclose(tx->stream) != 0 &&
+            (result == RC_SAVE_OK || result == RC_SAVE_RETAINED))
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to close temporary RC file.");
+        result = RC_SAVE_ERROR;
+    }
+    tx->stream = NULL;
 
-    fprintf(rc,
+    if(result == RC_SAVE_OK || result == RC_SAVE_RETAINED)
+    {
+#ifdef __linux__
+        /* Initial publication must never replace a file that has appeared. */
+        if((initial ? link(tx->path, path) : rename(tx->path, path)) != 0)
+        {
+            log_msg(LOG_VERBOSITY_ERROR, "Unable to publish RC file.");
+            result = RC_SAVE_ERROR;
+        }
+        else
+        {
+            published = 1;
+            if(!initial)
+                tx->owned = 0;
+        }
+#else
+        (void)initial;
+        if(remove(path) != 0 || rename(tx->path, path) != 0)
+            result = RC_SAVE_ERROR;
+        else
+        {
+            published = 1;
+            tx->owned = 0;
+        }
+#endif
+    }
+    if(tx->owned && remove(tx->path) != 0)
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to remove temporary RC file.");
+        result = published ? RC_SAVE_COMMITTED_UNCONFIRMED : RC_SAVE_ERROR;
+    }
+#ifdef __linux__
+    if(published && fsync(tx->dirfd) != 0)
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to sync RC parent directory.");
+        result = RC_SAVE_COMMITTED_UNCONFIRMED;
+    }
+    if(close(tx->dirfd) != 0 && published)
+        result = RC_SAVE_COMMITTED_UNCONFIRMED;
+#endif
+    return result;
+}
+
+static int
+write_rc_template(FILE *rc)
+{
+    return fprintf(rc,
         "# .fwknoprc\n"
         "##############################################################################\n"
         "#\n"
@@ -1032,11 +1188,48 @@ create_fwknoprc(const char *rcfile)
         "#CLIENT_TIMEOUT      60\n"
         "#\n"
         "\n"
-    );
+    ) < 0 ? -1 : 0;
+}
 
-    fclose(rc);
+static rc_save_result_t
+create_fwknoprc(const char *rcfile)
+{
+    rc_save_result_t result = RC_SAVE_ERROR;
+#ifdef __linux__
+    rc_transaction_t tx;
 
-    return(0);
+    if(rc_transaction_open(&tx, rcfile) == 0)
+    {
+        if(write_rc_template(tx.stream) == 0)
+            result = RC_SAVE_OK;
+        result = rc_transaction_finish(&tx, rcfile, 1, result);
+    }
+#else
+    /* Keep exclusive initial creation on non-Linux platforms. */
+    int fd = open(rcfile, FWKNOPRC_OFLAGS, FWKNOPRC_MODE);
+    if(fd >= 0)
+    {
+        FILE *rc = fdopen(fd, "w");
+        if(rc != NULL)
+        {
+            if(write_rc_template(rc) == 0 && !ferror(rc) &&
+                    fflush(rc) == 0 && !ferror(rc))
+                result = RC_SAVE_OK;
+            if(fclose(rc) != 0)
+                result = RC_SAVE_ERROR;
+        }
+        else
+            close(fd);
+    }
+#endif
+    if(result == RC_SAVE_OK)
+        log_msg(LOG_VERBOSITY_NORMAL, "[*] Created initial rc file: %s.", rcfile);
+    else if(result == RC_SAVE_COMMITTED_UNCONFIRMED)
+        log_msg(LOG_VERBOSITY_ERROR,
+                "Initial RC file published, but persistence could not be confirmed.");
+    else
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to create initial RC file.");
+    return result;
 }
 
 static int
@@ -1458,7 +1651,13 @@ parse_rc_param(fko_cli_options_t *options, const char *var_name, char * val)
  * @param var_pos Variable position
  * @param options FKO command line option structure
  */
-static void
+static int
+rc_number_ok(int written, size_t capacity)
+{
+    return written >= 0 && (size_t)written < capacity;
+}
+
+static int
 add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
 {
     char        val[MAX_LINE_LEN] = {0};
@@ -1467,40 +1666,53 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
     var = lookup_var_by_position(var_pos);
 
     if (var == NULL)
-        return;
+        return -1;
 
     if (fhandle == NULL)
-        return;
+        return -1;
 
     /* Select the argument to add and store its string value into val */
     switch (var->pos)
     {
         case FWKNOP_CLI_ARG_DIGEST_TYPE :
-            digest_inttostr(options->digest_type, val, sizeof(val));
+            if(digest_inttostr(options->digest_type, val, sizeof(val)) != 0)
+                return -1;
             break;
         case FWKNOP_CLI_ARG_SPA_SERVER_PROTO :
-            proto_inttostr(options->spa_proto, val, sizeof(val));
+            if(proto_inttostr(options->spa_proto, val, sizeof(val)) != 0)
+                return -1;
             break;
         case FWKNOP_CLI_ARG_SPA_SERVER_PORT :
-            snprintf(val, sizeof(val)-1, "%d", options->spa_dst_port);
+            if(!rc_number_ok(snprintf(val, sizeof(val)-1, "%d", options->spa_dst_port), sizeof(val)-1))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_SPA_SOURCE_PORT :
-            snprintf(val, sizeof(val)-1, "%d", options->spa_src_port);
+            if(!rc_number_ok(snprintf(val, sizeof(val)-1, "%d", options->spa_src_port), sizeof(val)-1))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_FW_TIMEOUT :
-            snprintf(val, sizeof(val)-1, "%d", options->fw_timeout);
+            if(!rc_number_ok(snprintf(val, sizeof(val)-1, "%d", options->fw_timeout), sizeof(val)-1))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_ALLOW_IP :
-            copy_cli_value(val, options->allow_ip_str, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->allow_ip_str))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_TIME_OFFSET :
             if (options->time_offset_minus != 0)
-                snprintf(val, sizeof(val)-1, "-%d", options->time_offset_minus);
-            else if (options->time_offset_plus != 0)
-                snprintf(val, sizeof(val)-1, "%d", options->time_offset_plus);
+            {
+                if(!rc_number_ok(snprintf(val, sizeof(val)-1, "-%d", options->time_offset_minus), sizeof(val)-1))
+                    return -1;
+            }
+            else
+            {
+                if(!rc_number_ok(snprintf(val, sizeof(val)-1, "%d", options->time_offset_plus), sizeof(val)-1))
+                    return -1;
+            }
             break;
         case FWKNOP_CLI_ARG_ENCRYPTION_MODE :
-            enc_mode_inttostr(options->encryption_mode, val, sizeof(val));
+            if(enc_mode_inttostr(options->encryption_mode, val, sizeof(val)) != 0)
+                return -1;
             break;
         case FWKNOP_CLI_ARG_USE_GPG :
             bool_to_yesno(options->use_gpg, val, sizeof(val));
@@ -1509,55 +1721,70 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             bool_to_yesno(options->use_gpg_agent, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_GPG_RECIPIENT :
-            copy_cli_value(val, options->gpg_recipient_key, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->gpg_recipient_key))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_GPG_SIGNER :
-            copy_cli_value(val, options->gpg_signer_key, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->gpg_signer_key))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_GPG_HOMEDIR :
-            copy_cli_value(val, options->gpg_home_dir, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->gpg_home_dir))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_GPG_EXE_PATH :
-            copy_cli_value(val, options->gpg_exe, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->gpg_exe))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_GPG_NO_SIGNING_PW :
             bool_to_yesno(options->gpg_no_signing_pw, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_SPOOF_USER :
-            copy_cli_value(val, options->spoof_user, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->spoof_user))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_SPOOF_SOURCE_IP :
-            copy_cli_value(val, options->spoof_ip_src_str, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->spoof_ip_src_str))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_ACCESS :
-            copy_cli_value(val, options->access_str, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->access_str))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_SPA_SERVER :
-            copy_cli_value(val, options->spa_server_str, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->spa_server_str))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_RAND_PORT :
             bool_to_yesno(options->rand_port, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_KEY_FILE :
-            copy_cli_value(val, options->get_key_file, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->get_key_file))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_HMAC_KEY_FILE :
-            copy_cli_value(val, options->get_hmac_key_file, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->get_hmac_key_file))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_KEY_RIJNDAEL:
-            copy_cli_value(val, options->key, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->key))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_KEY_RIJNDAEL_BASE64:
-            copy_cli_value(val, options->key_base64, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->key_base64))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_KEY_HMAC_BASE64:
-            copy_cli_value(val, options->hmac_key_base64, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->hmac_key_base64))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_KEY_HMAC:
-            copy_cli_value(val, options->hmac_key, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->hmac_key))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_HMAC_DIGEST_TYPE :
-            hmac_digest_inttostr(options->hmac_type, val, sizeof(val));
+            if(hmac_digest_inttostr(options->hmac_type, val, sizeof(val)) != 0)
+                return -1;
             break;
         case FWKNOP_CLI_ARG_USE_HMAC :
             bool_to_yesno(options->use_hmac, val, sizeof(val));
@@ -1566,14 +1793,17 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             bool_to_yesno(options->use_wget_user_agent, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_NAT_ACCESS :
-            copy_cli_value(val, options->nat_access_str, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->nat_access_str))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_HTTP_USER_AGENT :
-            copy_cli_value(val, options->http_user_agent, sizeof(val));
+            if(!config_value_copy(val, sizeof(val), options->http_user_agent))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_RESOLVE_URL :
-            if (options->resolve_url != NULL)
-                copy_cli_value(val, options->resolve_url, sizeof(val));
+            if(options->resolve_url == NULL ||
+                    !config_value_copy(val, sizeof(val), options->resolve_url))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_SERVER_RESOLVE_IPV4:
             bool_to_yesno(options->spa_server_resolve_ipv4, val, sizeof(val));
@@ -1585,13 +1815,15 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             bool_to_yesno(options->nat_rand_port, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_NAT_PORT :
-            snprintf(val, sizeof(val)-1, "%d", options->nat_port);
+            if(!rc_number_ok(snprintf(val, sizeof(val)-1, "%d", options->nat_port), sizeof(val)-1))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_VERBOSE:
             if((options->verbose == 0) || (options->verbose == 1))
                 bool_to_yesno(options->verbose, val, sizeof(val));
             else
-                snprintf(val, sizeof(val)-1, "%d", options->verbose);
+                if(!rc_number_ok(snprintf(val, sizeof(val)-1, "%d", options->verbose), sizeof(val)-1))
+                    return -1;
             break;
         case FWKNOP_CLI_ARG_RESOLVE_IP_HTTPS:
             bool_to_yesno(options->resolve_ip_http_https, val, sizeof(val));
@@ -1603,8 +1835,9 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             bool_to_yesno(options->resolve_http_only, val, sizeof(val));
             break;
         case FWKNOP_CLI_ARG_WGET_CMD :
-            if (options->wget_bin != NULL)
-                copy_cli_value(val, options->wget_bin, sizeof(val));
+            if(options->wget_bin == NULL ||
+                    !config_value_copy(val, sizeof(val), options->wget_bin))
+                return -1;
             break;
         case FWKNOP_CLI_ARG_NO_SAVE_ARGS :
             bool_to_yesno(options->no_save_args, val, sizeof(val));
@@ -1613,28 +1846,23 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
             log_msg(LOG_VERBOSITY_WARNING,
                     "Warning from add_single_var_to_rc() : Bad variable position %u",
                     var->pos);
-            return;
+            return -1;
     }
 
-    log_msg(LOG_VERBOSITY_DEBUG,
-            "add_single_var_to_rc() : Updating param (%u) %s to %s",
-            var->pos, var->name, val);
-
     /* Do not serialize a nonempty value as a different token on reload. */
-    if(strcspn(val, " ;\t\n\r#") != strlen(val))
+    if(val[0] == '\0' || strcspn(val, " ;\t\n\r#") != strlen(val))
     {
         log_msg(LOG_VERBOSITY_ERROR, "RC output value cannot be represented as one token");
-        exit(EXIT_FAILURE);
+        return -1;
     }
     /* Template adds at least 24 name bytes, four spaces and LF. */
     if(strlen(val) > MAX_LINE_LEN - 1 - 4 - 1 -
             (strlen(var->name) > 24 ? strlen(var->name) : 24))
     {
         log_msg(LOG_VERBOSITY_ERROR, "RC output line exceeds capacity");
-        exit(EXIT_FAILURE);
+        return -1;
     }
-    fprintf(fhandle, RC_PARAM_TEMPLATE, var->name, val);
-    return;
+    return fprintf(fhandle, RC_PARAM_TEMPLATE, var->name, val) < 0 ? -1 : 0;
 }
 
 /**
@@ -1647,7 +1875,7 @@ add_single_var_to_rc(FILE* fhandle, short var_pos, fko_cli_options_t *options)
  * @param options   fko_cli_options_t structure containing the values of the parameters
  * @param bitmask   Bitmask used to select the parameters to add
  */
-static void
+static int
 add_multiple_vars_to_rc(FILE* rc, fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
 {
     size_t ndx;         /* Index of a configuration variable in fko_var_array table */
@@ -1656,9 +1884,11 @@ add_multiple_vars_to_rc(FILE* rc, fko_cli_options_t *options, fko_var_bitmask_t 
     for (ndx=0 ; ndx<ARRAY_SIZE(fko_var_array) ; ndx++)
     {
         position = fko_var_array[ndx].pos;
-        if (bitmask_has_var(position, bitmask))
-            add_single_var_to_rc(rc, position, options);
+        if(bitmask_has_var(position, bitmask) &&
+                add_single_var_to_rc(rc, position, options) != 0)
+            return -1;
     }
+    return 0;
 }
 
 /**
@@ -1693,15 +1923,10 @@ process_rc_section(char *section_name, fko_cli_options_t *options)
     */
     if ((rc = fopen(rcfile, "r")) == NULL)
     {
-        if(errno == ENOENT)
-        {
-            if(create_fwknoprc(rcfile) != 0)
-                return -1;
-        }
-        else
-            log_msg(LOG_VERBOSITY_WARNING, "Unable to open rc file: %s: %s",
+        if(errno == ENOENT && strcmp(section_name, RC_SECTION_DEFAULT) == 0)
+            return create_fwknoprc(rcfile) == RC_SAVE_OK ? 0 : -1;
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to open rc file: %s: %s",
                 rcfile, strerror(errno));
-
         return -1;
     }
 
@@ -1754,211 +1979,144 @@ process_rc_section(char *section_name, fko_cli_options_t *options)
         }
     }
 
-    fclose(rc);
+    if(fclose(rc) != 0)
+    {
+        log_msg(LOG_VERBOSITY_ERROR, "Unable to close RC input.");
+        do_exit = 1;
+    }
     if(line_status < 0)
     {
         log_msg(LOG_VERBOSITY_ERROR, "Incomplete or unreadable RC line");
         do_exit = 1;
     }
 
-    if (do_exit)
-        exit(EXIT_FAILURE);
-
-    return 0;
+    return do_exit ? -1 : 0;
 }
 
-/**
- * @brief Update the user rc file with the new parameters for a selected stanza.
- *
- * This function writes the new configuration in a temporary file and renames it
- * as the new rc file afterwards. All of the previous parameters for the
- * selected stanza are removed and replaced by the arguments from the command
- * line.
- *
- * @param options structure containing all of the fko settings
- * @param args_bitmask command line argument bitmask
+/* Update only the selected stanza. All output is checked before publication;
+ * a refused generated key replacement aborts the whole stanza transaction.
  */
-static void
-update_rc(fko_cli_options_t *options, fko_var_bitmask_t *bitmask)
+static int
+rc_generated_key_var(short position)
 {
-    FILE           *rc;
-    FILE           *rc_update;
-    int             rcfile_fd = -1;
-    int             stanza_found = 0;
-    int             stanza_updated = 0;
-    int line_status;
-    char            line[MAX_LINE_LEN]   = {0};
-    char            rcfile[MAX_PATH_LEN] = {0};
-    char            rcfile_update[MAX_PATH_LEN] = {0};
-    char            curr_stanza[MAX_LINE_LEN]   = {0};
-    rc_file_param_t param;                              /* Structure to contain a conf. variable name with its value  */
-    fko_var_t      *var;
+    return position == FWKNOP_CLI_ARG_KEY_RIJNDAEL ||
+        position == FWKNOP_CLI_ARG_KEY_RIJNDAEL_BASE64 ||
+        position == FWKNOP_CLI_ARG_KEY_HMAC ||
+        position == FWKNOP_CLI_ARG_KEY_HMAC_BASE64;
+}
+
+static rc_save_result_t
+update_rc(fko_cli_options_t *options, fko_var_bitmask_t *bitmask, char *rcfile)
+{
+    FILE *rc;
+    rc_transaction_t tx;
+    rc_save_result_t result = RC_SAVE_OK;
+    int selected = 0, seen = 0, line_status;
+    char line[MAX_LINE_LEN] = {0};
+    char curr_stanza[MAX_LINE_LEN] = {0};
+    rc_file_param_t param;
+    fko_var_t *var;
+#ifdef __linux__
+    int fd;
+    struct stat st;
+#endif
 
     set_rc_file(rcfile, options);
+    if(options->key_gen &&
+            (!bitmask_has_var(FWKNOP_CLI_ARG_KEY_RIJNDAEL_BASE64, bitmask) ||
+             !bitmask_has_var(FWKNOP_CLI_ARG_KEY_HMAC_BASE64, bitmask)))
+        return RC_SAVE_ERROR;
+    if(options->use_rc_stanza[0] == '\0' ||
+            strlen(options->use_rc_stanza) > MAX_LINE_LEN - sizeof("[]\n") ||
+            strpbrk(options->use_rc_stanza, "[]\r\n") != NULL)
+        return RC_SAVE_ERROR;
 
-    if(!config_value_join(rcfile_update, sizeof(rcfile_update), rcfile, ".updated"))
+#ifdef __linux__
+    fd = open(rcfile, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if(fd < 0)
+        return RC_SAVE_ERROR;
+    if(fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+            (st.st_mode & 07777) != FWKNOPRC_MODE || st.st_uid != geteuid())
     {
-        log_msg(LOG_VERBOSITY_ERROR, "RC update path exceeds capacity");
-        exit(EXIT_FAILURE);
+        close(fd);
+        return RC_SAVE_ERROR;
     }
-
-    /* Create a new temporary rc file */
-    rcfile_fd = open(rcfile_update, FWKNOPRC_OFLAGS, FWKNOPRC_MODE);
-    if (rcfile_fd == -1)
+    rc = fdopen(fd, "r");
+    if(rc == NULL)
     {
-        log_msg(LOG_VERBOSITY_WARNING,
-                "update_rc() : Unable to create temporary rc file: %s: %s",
-                rcfile_update, strerror(errno));
-        return;
+        close(fd);
+        return RC_SAVE_ERROR;
     }
-    close(rcfile_fd);
+#else
+    rc = fopen(rcfile, "r");
+    if(rc == NULL)
+        return RC_SAVE_ERROR;
+#endif
 
-    /* Open the current rcfile and a temporary one respectively in read and
-     * write mode */
-    if ((rc = fopen(rcfile, "r")) == NULL)
+    if(rc_transaction_open(&tx, rcfile) != 0)
     {
-        log_msg(LOG_VERBOSITY_WARNING,
-                "update_rc() : Unable to open rc file: %s: %s",
-                rcfile, strerror(errno));
-        return;
-    }
-
-    if ((rc_update = fopen(rcfile_update, "w")) == NULL)
-    {
-        log_msg(LOG_VERBOSITY_WARNING,
-                "update_rc() : Unable to open rc file: %s: %s",
-                rcfile_update, strerror(errno));
         fclose(rc);
-        return;
+        return RC_SAVE_ERROR;
     }
 
-    /* Go through the file line by line */
-    stanza_found = 0;
-    while ((line_status = read_complete_config_line(rc, line, sizeof(line))) > 0)
+    while((line_status = read_complete_config_line(rc, line, sizeof(line))) > 0)
     {
-        line[MAX_LINE_LEN-1] = '\0';
-
-        /* Get past comments and empty lines (note: we only look at the
-         * first character.
-        */
-        if(IS_EMPTY_LINE(line[0]))
-            continue;
-
-        /* If we find a section... */
-        if(is_rc_section(line, strlen(line), curr_stanza, sizeof(curr_stanza)) == 1)
+        if(is_rc_section(line, strlen(line), curr_stanza, sizeof(curr_stanza)))
         {
-            /* and we have already parsed the section we wanted to save, we
-             * can update our parameters */
-            if (stanza_found)
+            if(selected && (add_multiple_vars_to_rc(tx.stream, options, bitmask) != 0 ||
+                    fprintf(tx.stream, "\n") < 0))
+                goto fail;
+            selected = strcasecmp(curr_stanza, options->use_rc_stanza) == 0;
+            if(selected)
             {
-                log_msg(LOG_VERBOSITY_DEBUG, "update_rc() : Updating %s stanza", options->use_rc_stanza);
-                add_multiple_vars_to_rc(rc_update, options, bitmask);
-                fprintf(rc_update, "\n");
-                stanza_found   = 0;
-                stanza_updated = 1;
+                if(seen)
+                    goto fail; /* Do not silently update ambiguous duplicate stanzas. */
+                seen = 1;
             }
-
-            /* and this is the one we are looking for, we set the stanza
-             * as found */
-            else if (strncasecmp(curr_stanza, options->use_rc_stanza, MAX_LINE_LEN) == 0)
-                stanza_found = 1;
-
-            /* otherwise we disable the stanza */
-            else
-                stanza_found = 0;
         }
-
-        /* If we are processing a parameter for our stanza */
-        else if (stanza_found)
+        else if(selected && !IS_EMPTY_LINE(line[0]))
         {
-            /* and the user has specified a force option, there is no need to
-             * check for critical variables */
-            if (options->force_save_rc_stanza)
+            if(options->force_save_rc_stanza)
                 continue;
-
-            /* ask the user what to do with the critical var found in the
-             * rcfile */
-            else if (is_rc_param(line, &param))
+            if(!is_rc_param(line, &param))
+                goto fail;
+            var = lookup_var_by_name(param.name);
+            if(var == NULL || !var_is_critical(var->pos))
+                continue;
+            if(ask_overwrite_var(var->name, curr_stanza))
+                continue;
+            if(options->key_gen && rc_generated_key_var(var->pos))
             {
-                if (   ((var=lookup_var_by_name(param.name)) != NULL)
-                    && var_is_critical(var->pos) )
-                {
-                    if (ask_overwrite_var(var->name, curr_stanza))
-                        continue;
-                    else
-                        remove_var_from_bitmask(var->pos, bitmask);
-                }
-                else
-                    continue;
+                result = RC_SAVE_DECLINED;
+                goto finish;
             }
-            else
-            {
-                /* is_rc_param() returns false only when there is an
-                 * improperly formatted line - bail
-                */
-                fclose(rc);
-                fclose(rc_update);
-                return;
-            }
+            remove_var_from_bitmask(var->pos, bitmask);
+            result = RC_SAVE_RETAINED;
         }
-
-        /* Add the line to the new rcfile */
-        fprintf(rc_update, "%s", line);
+        if(fprintf(tx.stream, "%s", line) < 0)
+            goto fail;
+        /* A final line is allowed without LF. Separate any appended stanza
+         * or serialized parameters without joining two logical lines. */
+        if(selected && line[strlen(line)-1] != '\n' &&
+                fprintf(tx.stream, "\n") < 0)
+            goto fail;
     }
 
     if(line_status < 0)
-    {
-        log_msg(LOG_VERBOSITY_ERROR, "Incomplete or unreadable RC line");
-        fclose(rc);
-        fclose(rc_update);
-        exit(EXIT_FAILURE);
-    }
+        goto fail;
+    if(!seen && fprintf(tx.stream, "\n" RC_SECTION_TEMPLATE,
+                options->use_rc_stanza) < 0)
+        goto fail;
+    if((selected || !seen) && add_multiple_vars_to_rc(tx.stream, options, bitmask) != 0)
+        goto fail;
+    goto finish;
 
-    /* The configuration has not been updated yet */
-    if (stanza_updated == 0)
-    {
-        /* but the stanza has been found, We update it now. */
-        if (stanza_found == 1)
-            log_msg(LOG_VERBOSITY_DEBUG, "update_rc() : Updating %s stanza",
-                    options->use_rc_stanza);
-
-        /* otherwise we append the new settings to the file */
-        else
-        {
-            fprintf(rc_update, "\n");
-            log_msg(LOG_VERBOSITY_DEBUG, "update_rc() : Inserting new %s stanza",
-                    options->use_rc_stanza);
-            if(strlen(options->use_rc_stanza) > MAX_LINE_LEN - sizeof("[]\n"))
-            {
-                log_msg(LOG_VERBOSITY_ERROR, "RC stanza header exceeds capacity");
-                fclose(rc);
-                fclose(rc_update);
-                exit(EXIT_FAILURE);
-            }
-            fprintf(rc_update, RC_SECTION_TEMPLATE, options->use_rc_stanza);
-        }
-
-        add_multiple_vars_to_rc(rc_update, options, bitmask);
-    }
-
-    /* Close file handles */
-    fclose(rc);
-    fclose(rc_update);
-
-    /* Renamed the temporary file as the new rc file */
-    if (remove(rcfile) != 0)
-    {
-        log_msg(LOG_VERBOSITY_WARNING,
-                "update_rc() : Unable to remove %s to %s : %s",
-                rcfile_update, rcfile, strerror(errno));
-    }
-
-    if (rename(rcfile_update, rcfile) != 0)
-    {
-        log_msg(LOG_VERBOSITY_WARNING,
-                "update_rc() : Unable to rename %s to %s",
-                rcfile_update, rcfile);
-    }
+fail:
+    result = RC_SAVE_ERROR;
+finish:
+    if(fclose(rc) != 0)
+        result = RC_SAVE_ERROR;
+    return rc_transaction_finish(&tx, rcfile, 0, result);
 }
 
 /* Sanity and bounds checks for the various options.
@@ -2140,6 +2298,7 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
     int                 cmd_arg, index, is_err;
     size_t              rlen=0;
     fko_var_bitmask_t   var_bitmask;
+    rc_save_result_t    rc_result = RC_SAVE_OK;
     char                rcfile[MAX_PATH_LEN] = {0};
 
     /* Zero out options, opts_track and bitmask.
@@ -2236,11 +2395,13 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
 
         /* First process the .fwknoprc file.
         */
-        process_rc_section(RC_SECTION_DEFAULT, options);
+        if(process_rc_section(RC_SECTION_DEFAULT, options) != 0)
+            exit(EXIT_FAILURE);
 
         /* Load the user specified stanza from .fwknoprc file */
-        if ( (options->got_named_stanza) && (options->save_rc_stanza == 0) )
-            process_rc_section(options->use_rc_stanza, options);
+        if(options->got_named_stanza && !options->save_rc_stanza &&
+                process_rc_section(options->use_rc_stanza, options) != 0)
+            exit(EXIT_FAILURE);
     }
 
     /* Reset the options index so we can run through them again.
@@ -2679,10 +2840,10 @@ config_init(fko_cli_options_t *options, int argc, char **argv)
             add_var_to_bitmask(FWKNOP_CLI_ARG_KEY_HMAC_BASE64, &var_bitmask);
         }
 
-        update_rc(options, &var_bitmask);
+        rc_result = update_rc(options, &var_bitmask, rcfile);
     }
 
-    keys_status(options);
+    keys_status(options, rc_result, rcfile);
 
     return;
 }

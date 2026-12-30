@@ -190,7 +190,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              b271525a01c67c91f868e3622e028563368bf8ed5d9f9b4e0cc992bcf7da14ff)
+              369b959d2328f4c677dda114b969a217747a111487c385afffe51df0794c46f3)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -356,7 +356,7 @@ jobs:
               723f4a6ee0e7384d9cf0a7c8ca06dcc48f4a97e10ac05aca8cf5101422d6ac38)
           git show HEAD:client/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              69f6f6ffa3aa285a3d869b44725a092198953be552e7b6c984a9267fa9894101)
+              db78c43dd6a19d7a4389a194387acd35fc5f91ecd363cc0f57bed4bfd05747ff)
           test "$(git ls-tree "$frozen" -- client/fwknop.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- client/fwknop.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:client/fwknop.8.in" |
@@ -364,7 +364,7 @@ jobs:
               2d01519f8060b58e2a91637347d4fa1383298465cb0819789c99547f58ace563)
           git show HEAD:client/fwknop.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              a4ff88c5bdc13a0bfd0fed674332cfbdbbddfbe62bf751668fc9c3fccd684a8a)
+              7a032e190176a7427c9df792f3bb6e94bd5dc690093df06236847ef0562d24f3)
           test "$(git ls-tree "$frozen" -- doc/fwknop.man.asciidoc | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- doc/fwknop.man.asciidoc | cut -d" " -f1)" = 100644
           git show "$frozen:doc/fwknop.man.asciidoc" |
@@ -372,12 +372,12 @@ jobs:
               90dfb5008b1fce2dc395821d526a2aa1a342e740699a97e9bf81f7e0bab1bc91)
           git show HEAD:doc/fwknop.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              c7db3cf2a01c879a35ce156855469c774d0f6087afde0efaf501d6a73e7d2ba7)
+              828502808c22424c1b4e5a55ded0adbcbfc35a46dc5a31501263e3d3a30c923f)
           test -z "$(git ls-tree "$frozen" -- test/client-key-output-contract.c)"
           test "$(git ls-tree HEAD -- test/client-key-output-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/client-key-output-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              c81b25140417e830db4c1ffac28cad247b4851f30480426bc1507fb5075184fa)
+              b8fffe4966c120050ea2079790ebb69a91ee5408685ada31f38a57d2ff1756d3)
           printf "%s\n" "PASS B5-OBS-26 approved client key output contract"
           # OBS-27: exact reviewed destination validation revisions.
           test "$(git ls-tree "$frozen" -- common/fko_util.c | cut -d" " -f1)" = 100644
@@ -478,6 +478,13 @@ jobs:
             sha256sum --strict -c <(printf '%s  -\n' \
               df1eb37eab1d871f8ff39c137a3872783d1148c6c0b2370e2dc214e715368ec9)
           printf "%s\n" "PASS B5-OBS-32 approved capture maintenance source identity"
+          # OBS-35: exact reviewed client RC persistence contract.
+          test -z "$(git ls-tree "$frozen" -- test/client-rc-save-contract.c)"
+          test "$(git ls-tree HEAD -- test/client-rc-save-contract.c | cut -d" " -f1)" = 100644
+          git show HEAD:test/client-rc-save-contract.c |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              e832deb27e50bd8286f7ae2456031efd983d33ea83cbf89d14e0690e557903a4)
+          printf "%s\n" "PASS B5-OBS-35 approved client RC persistence contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/replay_cache.c' \
@@ -499,6 +506,7 @@ jobs:
             ':(exclude)client/fwknop.8.in' \
             ':(exclude)doc/fwknop.man.asciidoc' \
             ':(exclude)test/client-key-output-contract.c' \
+            ':(exclude)test/client-rc-save-contract.c' \
             ':(exclude)common/fko_util.c' \
             ':(exclude)common/fko_util.h' \
             ':(exclude)test/key-destination-contract.c' \
@@ -566,6 +574,7 @@ jobs:
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
             test/client-key-output-contract.c \
+            test/client-rc-save-contract.c \
             test/key-destination-contract.c \
             server/Makefile.am debian/fwknop-server.service \
             debian/changelog debian/libfko3.symbols \
@@ -618,6 +627,7 @@ jobs:
             test/readiness-contract.c server/readiness.c server/readiness.h \
             test/key-output-contract.c \
             test/client-key-output-contract.c \
+            test/client-rc-save-contract.c \
             test/key-destination-contract.c \
             server/Makefile.am debian/fwknop-server.service \
             test/replay-v2.c \

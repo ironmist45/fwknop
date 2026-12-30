@@ -203,6 +203,10 @@ if [[ $suite != dc2 ]]; then
                 test/client-key-output-contract.c common/strlcat.c \
                 -o "$work/client-key-output-contract"
             "$work/client-key-output-contract"
+            gcc "${flags[@]}" "$opt" -Iclient -Wall -Wextra -Werror \
+                test/client-rc-save-contract.c client/utils.c common/fko_util.c \
+                common/strlcpy.c common/strlcat.c -o "$work/client-rc-save-contract"
+            "$work/client-rc-save-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/key-destination-contract.c -o "$work/key-destination-contract"
             "$work/key-destination-contract"
