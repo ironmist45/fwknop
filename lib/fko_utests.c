@@ -1,7 +1,6 @@
 /**
- * \file lib/fko_utests.c
- *
- * \brief Main CUnit test function for libfko
+ * @file lib/fko_utests.c
+ * @brief Main CUnit test function for libfko
  */
 
 #include "fko.h"

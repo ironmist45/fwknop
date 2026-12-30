@@ -1,4 +1,4 @@
-/* Server-private scalar fixtures; GPL-2.0-or-later. */
+/* Server-private scalar fixtures. */ /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "fwk_scalar.h"
 
 #include <limits.h>

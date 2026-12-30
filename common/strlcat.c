@@ -1,7 +1,6 @@
 /**
- * \file common/strlcat.c
- *
- * \brief Safer string concat routine.
+ * @file common/strlcat.c
+ * @brief Safer string concat routine.
  */
 
 /* Copyright (c) 1998 Todd C. Miller <Todd.Miller@courtesan.com>
@@ -31,6 +30,7 @@
  *
  *****************************************************************************
 */
+
 #include "fko_common.h"
 
 #if !HAVE_STRLCAT

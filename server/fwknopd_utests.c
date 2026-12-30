@@ -1,7 +1,6 @@
 /**
- * \file server/fwknopd_utests.c
- *
- * \brief CUnit tests for the server
+ * @file server/fwknopd_utests.c
+ * @brief CUnit tests for the server
  */
 
 #include "CUnit/Basic.h"

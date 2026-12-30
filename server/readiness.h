@@ -1,4 +1,7 @@
-/* Internal startup readiness contract (GPL-2.0-or-later). */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Internal startup readiness contract. */
+
 #ifndef FWKNOP_READINESS_H
 #define FWKNOP_READINESS_H
 

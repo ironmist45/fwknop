@@ -1,7 +1,6 @@
 /**
- * \file    lib/sha2.c
- *
- * \brief An implementation of the SHA 26/384/512 digests.
+ * @file lib/sha2.c
+ * @brief An implementation of the SHA 256/384/512 digests.
  */
 
 /* AUTHOR: Aaron D. Gifford - http://www.aarongifford.com/
@@ -36,6 +35,7 @@
  *
  *****************************************************************************
 */
+
 #include <string.h>	/* memcpy()/memset() or bcopy()/bzero() */
 #include <assert.h>	/* assert() */
 #include "sha2.h"

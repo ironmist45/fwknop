@@ -1,7 +1,6 @@
 /**
- * \file lib/md5.h
- *
- * \brief Header for the fwknop md5.c.
+ * @file lib/md5.h
+ * @brief Header for the fwknop md5.c.
  */
 
 /* MD5 Message Digest Algorithm (RFC1321).
@@ -31,6 +30,7 @@
  *
  *****************************************************************************
 */
+
 #ifndef MD5_H
 #define MD5_H 1
 

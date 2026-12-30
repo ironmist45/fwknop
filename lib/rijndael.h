@@ -1,7 +1,6 @@
 /**
- * \file lib/rijndael.h
- *
- * \brief rijndael - An implementation of the Rijndael cipher.
+ * @file lib/rijndael.h
+ * @brief rijndael - An implementation of the Rijndael cipher.
  */
 
 /*
@@ -33,6 +32,7 @@
  * 128, 192, or 256 bits, designed by Joan Daemen and Vincent Rijmen.  See
  * http://www.esat.kuleuven.ac.be/~rijmen/rijndael/ for details.
  */
+
 #ifndef RIJNDAEL_H
 #define RIJNDAEL_H 1
 

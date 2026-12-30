@@ -1,10 +1,7 @@
 /**
- * \file lib/sha3.h
- *
- * \brief header file for SHA3 routines
+ * @file lib/sha3.h
+ * @brief header file for SHA3 routines
  */
-
-
 
 #define SHA3_256_DIGEST_LEN 32
 #define SHA3_512_DIGEST_LEN 64

@@ -1,4 +1,7 @@
-/* Server-private checked numeric primitives; GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Server-private checked numeric primitives. */
+
 #include "fwk_budget.h"
 
 bool

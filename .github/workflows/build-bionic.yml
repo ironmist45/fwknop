@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              44e65aa39545661d96d7390f577a874138c07b5a231f33aaa43440e86d9cd83c)
+              759ce1d385580f97d12aff73f4e50445e111ff4ff223adaf6d0196dc7926f9ab)
           test "$(git ls-tree "$frozen" -- server/fwknopd.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.h" |
@@ -99,7 +99,7 @@ jobs:
               ca7607dbdfbb43001e9209970a30b87c48a4c1d93e8da26bbacc68291a42ae73)
           git show HEAD:server/fwknopd.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              50553dbdc685ba1e4916e99f54a4ef229b61de881d21aba280b9ef538c81a2d9)
+              21ae49d3ac5dee8c75449016a6d9ac6657da80446a3abfa3ab7b85fe0838509d)
           test "$(git ls-tree "$frozen" -- doc/fwknopd.man.asciidoc | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- doc/fwknopd.man.asciidoc | cut -d" " -f1)" = 100644
           git show "$frozen:doc/fwknopd.man.asciidoc" |
@@ -123,7 +123,7 @@ jobs:
               ec3adb0d0e66a42a8f429f2c60a66e54b49833e6cb14b1d04d4253631092695b)
           git show HEAD:server/extcmd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              54720302ce32d4c3303d96ce4d16ef1a002ad3ca38e3c3d3ace6e605a557571c)
+              1f73370a54ee2b5569cdb9e3def05546371efbc39583a6af18ab8ac6a9c24c4d)
           test "$(git ls-tree "$frozen" -- server/nfq_capture.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/nfq_capture.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/nfq_capture.c" |
@@ -131,7 +131,7 @@ jobs:
               b368b694eb5edbec395d9b689341577404251f38dcac90fa7e6885581f843880)
           git show HEAD:server/nfq_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              7b6bd1dca0d134bcca0e973dc421ed4aa9bb0b78bffa5c904b249bba61ce95c0)
+              ad1ced9387540bb4af49bf7338fa71f1519fc04ebe778c8101b885d0b180e143)
           test "$(git ls-tree "$frozen" -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/pcap_capture.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/pcap_capture.c" |
@@ -139,7 +139,7 @@ jobs:
               d238b5f707dfb03a466078c6ad50a78b675575c4b2850b47ff4d7f78c22ee2e9)
           git show HEAD:server/pcap_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              5456a67a4c2c8202c54cdcfc3836becbd054c004fc301bd287b2accdc54eb190)
+              41f1a7192ab7facd430daf79690f87881ab93b6009fa7b7d6b71fa9fc6e50ca9)
           # OBS-34: pin the reviewed PCAP initialization header.
           test "$(git ls-tree "$frozen" -- server/pcap_capture.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/pcap_capture.h | cut -d" " -f1)" = 100644
@@ -148,7 +148,7 @@ jobs:
               e5d870f5f7a3877f212332742b7aafc0f380c966ca0f361919845f8b22299dfc)
           git show HEAD:server/pcap_capture.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              b9d86e31fb0b18bc7d3d2fb507bc7200b23e03e97b4a20092d5f6cc402d0bdbb)
+              4eb8315d680e83056492264332dd63d08b7124f9d600dac235034d4f82dfd79c)
           printf "%s\n" "PASS B5-OBS-34 approved PCAP initialization sources"
           test "$(git ls-tree "$frozen" -- server/sig_handler.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/sig_handler.c | cut -d" " -f1)" = 100644
@@ -157,7 +157,7 @@ jobs:
               e78b3f55072b7be14d76dab774cfa75c0dd94b4e5bea3805b150d4d256d6e92a)
           git show HEAD:server/sig_handler.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              1ec744a04e06f6d54f86ee77019577e31f1118870a720f7ae779c84bd0c53157)
+              0b3965abc475d8e7325ab8bd7bfada0f6fa7544049a7811adfa9f17a2030be82)
           test "$(git ls-tree "$frozen" -- server/sig_handler.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/sig_handler.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/sig_handler.h" |
@@ -165,7 +165,7 @@ jobs:
               895b43574f8c3f451e761d21980121875b8118af51a07e41b7b6f6c7f27344b1)
           git show HEAD:server/sig_handler.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              99718d6c1398ff634dd671e072c616a613b98f715fbe58a0e1a6104109eb2ed4)
+              efde762c7b8de9f858537a5f63decbc4a0b1f0d09dbc71ba908248070a54b7e0)
           test "$(git ls-tree "$frozen" -- server/tcp_server.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/tcp_server.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/tcp_server.c" |
@@ -173,7 +173,7 @@ jobs:
               a01bd3ecea57a2182662dd9eaedd46994019ed17481c8e4938fd4ef47b19bb80)
           git show HEAD:server/tcp_server.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              6084ac68680b8c079f4575305ca10b19ad62c0de2ce1eb6a3f94e2e642087c15)
+              4409b07ef3f36f8b5865b5ec56cfcb72ad438b70841a57d4c69c17d86c375c50)
           test "$(git ls-tree "$frozen" -- server/tcp_server.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/tcp_server.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/tcp_server.h" |
@@ -181,7 +181,7 @@ jobs:
               43eb82f877303e2d088a187b6227da62344e6cb5b66ce96d385ed2f6b5a59d5b)
           git show HEAD:server/tcp_server.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              1cd19db4cf24783968f80bc14346b4aa2708158469d31cff1a01603d80658f54)
+              26b7a4e77b52db3251ab41ae2ee9cfb165b593a472604ccad2df4595633eb914)
           # B5-OBS-14-CI-01: pin the reviewed reload link input.
           test "$(git ls-tree "$frozen" -- test/check-replay-lifecycle.sh | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- test/check-replay-lifecycle.sh | cut -d" " -f1)" = 100644
@@ -200,7 +200,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
           git show HEAD:server/fwknopd_common.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              63a3b1a012f6e2bc0e3049145fa1b1366764bd8fcc9bfe1d8bc49f5d1bb47490)
+              8015bc2265222d665f65f2c8907fa39c61d7704c0d6b0b29f3820a43a488f59f)
           test "$(git ls-tree "$frozen" -- server/utils.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/utils.c" |
             sha256sum --strict -c <(printf '%s  -\n' \
@@ -208,7 +208,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/utils.c | cut -d" " -f1)" = 100644
           git show HEAD:server/utils.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              7438af3a40e14199832e08f95acb381abd7e6c1b0b35d144f0dd130964d6d435)
+              38af6e9cb72e1c5344ecff71085174c5f11ea8e9ef9059810305787dfd206f37)
           test -z "$(git ls-tree "$frozen" -- test/tcp-child-stop.c)"
           test "$(git ls-tree HEAD -- test/tcp-child-stop.c | cut -d" " -f1)" = 100644
           git show HEAD:test/tcp-child-stop.c |
@@ -223,7 +223,7 @@ jobs:
               37a1dc16f3de7c93ee70ab068bf30ce3ee1c0e46c10a3ec516ffadb14a28e01e)
           git show HEAD:server/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              e01118fe210b8124d6e6d25cbdae04dd263f0346bee1bdd5e6a7e22183ae6b53)
+              efb716b20fd60070a13affa40da32dd848931255c31bce00616e0f4db1cd3c79)
           test -z "$(git ls-tree "$frozen" -- test/pid-fd-contract.c)"
           test "$(git ls-tree HEAD -- test/pid-fd-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pid-fd-contract.c |
@@ -259,7 +259,7 @@ jobs:
               9ca981ed99657316a16b34ac4dfacea3932ec7fe0e69ff9e563a78a0c9ecd024)
           git show HEAD:server/udp_server.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              7008a3c371486fe8a3f99a20455726b5ef3b5d5e369b45df0c33f732c57bd154)
+              7ce7df3f27d99892446fadd5e8ad2b100427d24f1b09b07c8b1ea64e3787500c)
           test -z "$(git ls-tree "$frozen" -- test/capture-backend-contract.c)"
           test "$(git ls-tree HEAD -- test/capture-backend-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/capture-backend-contract.c |
@@ -303,12 +303,12 @@ jobs:
           test "$(git ls-tree HEAD -- server/readiness.c | cut -d" " -f1)" = 100644
           git show HEAD:server/readiness.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              513de3f881f78adc5e03d37c26537155d8ac1306cf8f7e6c67a08cf15cb11019)
+              b54c7a662d6da586f771b42c5f2482215c04db7eafde0b90ce423f07758f1f1b)
           test -z "$(git ls-tree "$frozen" -- server/readiness.h)"
           test "$(git ls-tree HEAD -- server/readiness.h | cut -d" " -f1)" = 100644
           git show HEAD:server/readiness.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              faed1d4aa5577227f22f8713271c253f7919d16db5e5bed44801bb4c072b12e9)
+              995c22c05153969fd5ab289c36acae4f9c3cb6df307f6a04a36d94eba23cf0c2)
           test -z "$(git ls-tree "$frozen" -- test/readiness-contract.c)"
           test "$(git ls-tree HEAD -- test/readiness-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/readiness-contract.c |
@@ -356,7 +356,7 @@ jobs:
               723f4a6ee0e7384d9cf0a7c8ca06dcc48f4a97e10ac05aca8cf5101422d6ac38)
           git show HEAD:client/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              db78c43dd6a19d7a4389a194387acd35fc5f91ecd363cc0f57bed4bfd05747ff)
+              c488959c00d8bbaee91743259d7840864aff37dd6ae5a6cd9a1e96d3a8904746)
           test "$(git ls-tree "$frozen" -- client/fwknop.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- client/fwknop.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:client/fwknop.8.in" |
@@ -387,7 +387,7 @@ jobs:
               3642a3f4f2482e3945e4d5199a39079cf574e5d528028650c1e64831c92fba58)
           git show HEAD:common/fko_util.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              dc1d714883c37d4faef5c33c66ce453205af3aec4adee88c4633b420e4cde038)
+              b042f1b23343b8d354f0fc973ffd4417da2906b6bd39b286c2366ee84c8e2cd0)
           test "$(git ls-tree "$frozen" -- common/fko_util.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- common/fko_util.h | cut -d" " -f1)" = 100644
           git show "$frozen:common/fko_util.h" |
@@ -395,7 +395,7 @@ jobs:
               4149c9052df0ae630fa201c80d5f773295aace9cb2ebeb5ac2a0ed52f56d47db)
           git show HEAD:common/fko_util.h |
             sha256sum --strict -c <(printf '%s  -\n' \
-              c554e8f339059325dfbfb955f4a12b3ec54b5847211b2c3a9df3b16189c62ce5)
+              29fe5df91a301d7731160b7e5a1f0a924865296c1227021174e59d54d9765473)
           test -z "$(git ls-tree "$frozen" -- test/key-destination-contract.c)"
           test "$(git ls-tree HEAD -- test/key-destination-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/key-destination-contract.c |
@@ -455,7 +455,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/replay_cache.c | cut -d" " -f1)" = 100644
           git show HEAD:server/replay_cache.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              90b5e63078da2359d834b4a6a8a711aaca5759a2df52d16a0dd0e01095421a7a)
+              a5dbbdf76a113e427c89d817a45f2e5a253ae7c68a50d8600715b93c7e9fb6af)
           test "$(git ls-tree "$frozen" -- server/incoming_spa.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/incoming_spa.c" |
             sha256sum --strict -c <(printf '%s  -\n' \
@@ -463,7 +463,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/incoming_spa.c | cut -d" " -f1)" = 100644
           git show HEAD:server/incoming_spa.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              a6ea1cf9325d9ac55877576e766b5d2ddc9f52fdb651772ea84ca3f808c2478d)
+              c2f261ff0508d3abcb284accf1ef37b06721b347c80ef7b80678b054c65ac266)
           test "$(git ls-tree "$frozen" -- server/cmd_cycle.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/cmd_cycle.c" |
             sha256sum --strict -c <(printf '%s  -\n' \
@@ -471,7 +471,7 @@ jobs:
           test "$(git ls-tree HEAD -- server/cmd_cycle.c | cut -d" " -f1)" = 100644
           git show HEAD:server/cmd_cycle.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              fb3441fca2444d7bf2178026227c830ef26a2cfa8b1b52a001e6a66ac015ba4a)
+              6bc112160633ef3a83292c41d5c65a644de3b297220c064ae0cee22cd3cb204a)
           test -z "$(git ls-tree "$frozen" -- test/offline-pcap-contract.c)"
           test "$(git ls-tree HEAD -- test/offline-pcap-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/offline-pcap-contract.c |
@@ -486,6 +486,119 @@ jobs:
               e832deb27e50bd8286f7ae2456031efd983d33ea83cbf89d14e0690e557903a4)
           printf "%s\n" "PASS B5-OBS-35 approved client RC persistence contract"
           printf "%s\n" "PASS B5-COMMENT-01 / OBS-01-14 approved source identity"
+          # B5-HEADERS-01: pin the original and reviewed header-only revisions.
+          while read -r path frozen_sha header_sha; do
+            test "$(git ls-tree "$frozen" -- "$path" | cut -d" " -f1)" = 100644
+            test "$(git ls-tree HEAD -- "$path" | cut -d" " -f1)" = 100644
+            git show "$frozen:$path" |
+              sha256sum --strict -c <(printf '%s  -\n' "$frozen_sha")
+            git show "HEAD:$path" |
+              sha256sum --strict -c <(printf '%s  -\n' "$header_sha")
+          done <<'B5_HEADERS_PINS'
+          client/cmd_opts.h 91a772cd994ed7a5fdc6795adf9c3301fc5034c2cf7e6c02b9f97a3e5ebc4818 fe16d4b4ee20eb3e3631ecabf81a391b8c3bb033488fd33d9084916566f9e055
+          client/config_init.h aaa6da7a8fd21883a0e7817ae9244d6de34910b07eb1428573b5b91367561ebc e8094195119315aeb11accba1e605eda7b35db2565a973c1cc12e162fe13ec9f
+          client/fwknop.c 9b02a6f5bead224f145cd1085eff3192e6b53bdf69f9b482ef170a7ad8269136 25b8f5d985ebe0f3f89781c4754e0f1b42c538a6586938435e8882dc7ee9600b
+          client/fwknop.h 4e062c42b6c240b63060caf9802e6f3702ebaf09a3e52967de0df3af4c90b7b7 42bb08b6e51e26df1f2721aee98286a42a515027b9c930e75156fe8631298c47
+          client/fwknop_common.h c52225d324ef48c55f5ef32e87e7395632b5839cb9fb848ca1771593e09cb3fe 6b6224b879e4dd06cdc751c21b8c9caf9e54d4588fa380b49a5b9585dda9be6d
+          client/fwknop_utests.c 2bc7986c9a7ac8c70ef9eb8cb6c1a0779b43c536c9d336e40424181b261c6326 58ca947a5ace54031878b4aae78db58f2a31dc661a908ccfbe7ca2e4f492f000
+          client/getpasswd.c 9cf704de9a6fa716132d41046db46908bde855470f6b1bb5448a39e30807b512 d2041eac3628751f2bf710b50810ad724cfd06c63fd5275bb969039fa698f863
+          client/getpasswd.h facb1eac995f266c7d0f40b9249626c6e9827b5c53cbe0261ac156898a0c2953 e8b61a1c6bbf31fce54336dd6b5451dcec913625878ea4688d4b24b00dbc205f
+          client/http_resolve_host.c c42d6519d405acd6c16cf10305c523979b3782c0433e4c69b4b4fee49521f089 31ef7550212dfac2c56640616845305ecf055db34ae1e8b56bbfe4f888d420c8
+          client/log_msg.c 8f6546d368385ccd93d0b3cd5e0d4f34c76785a59264c2d47eea2608ef9aea9a 61a93aa61f0a473c2d5754d227708604265bcc1ab375a85c19903c3a2a4b34ee
+          client/log_msg.h d158da7aa79b565ff09e1e09d5dc33180ac303bc208176f31afe73806bcccb1d 4889e2d848cd7e92f64b077b6096a955e04311dbd13fbfcd9571dfa76601a504
+          client/spa_comm.c f3343579504bdc4cced5e38232134a3dbcbfeff50ca87f8d02e219b5014f43a7 42780bc39a07a23d8f97ca7cb7822caf5eb85af48784aa579c8adc1d2d4ceea3
+          client/spa_comm.h 3e96552c8bdfbc15ae7198f6186ef7827859e46fc01e6d7f7d8ada7e58b37372 ba812bfdc577f342c12b608937b0ca2119149d5f3c1d61660683edeb10578037
+          client/spa_request_format.h ef28b421cc4cdc283325b5b3119d4e57cab8d81feb2877630598f446ceeea441 c949ca359333551813157fbf49af04855a385e11da2986b4c47f859a23de9701
+          client/utils.c 27db6395fb53f2ff7985339ebef49924cdcb1d05fb5ce71fcac54b9a098e8e24 987059add4ad1625a2758b784260b414ba16ef1d48e03a55831ecdea33dcd18e
+          client/utils.h 2f06909a6786dabb7a71e902d2a91e7bf1be1242ec08247c576ece84bf43ffa1 542f6905c27a9e32d82dd263db54ffd4811ed32d6f2a804ace3c56e10c306450
+          common/common.h 0756d995af7004c1a28a3766d61d0336f6c456a569461ae78d2779bea7462920 925947bfcda6b6bb927c0b3618186689ae2ce1a2edaf12940e66dff02c9039c6
+          common/cunit_common.c e5dc223cc9056d8267fbb5218a70fd89cafc1211006718785d936264a655a6c6 4ccae005148368d653d0a0a8c3ab01bf95b10b567c9085ac50aad13382cfc0f7
+          common/cunit_common.h 8d75eab39cf4b71202dc6ccb5828c923bb19a94a8d884ab18c967364c28057d4 2beda7cdafcca86e5a39928c4a9b999b4504090b8d06b1cde7322fa854601f80
+          common/netinet_common.h 40de46a16895ee4ac4ac3b9d3dc5323883492c03fa163b7224d93a9d502a791e 189de1da2dbe188bb19a546f2c7fc3c8103b4abe6df94f6867fafbff60d0499b
+          common/strlcat.c ec7962aa5246de004836c36e8f30544dbe1e43f463075d89608117da875c3d52 0850beed26f9de54c29afbdaa84298a10d09c49c268158f88edd99fb24f181f7
+          common/strlcpy.c 1b9491fb313b39393a6d555929bf62aabaeabdd611e115d6cc667def06912957 17999726a15294008167907371c78683722a86e7f6c20378d4cc37b105630352
+          lib/base64.c 4aa4521b77546b3567beee30e51c241c3e6fe2924dce4b0a41648dd6bfff209e 869b3428c622ca72b9ba88cfef01beb1bd3082113e985861aa2cfcfcae5e5437
+          lib/base64.h 6bdfad263e8fa39b6cc9fed6e081f916aaa9a191b9b126211e1f4101506c2196 f5e1b679a2ddef6c7ec71cb4ccc05e608071b92b0b4147fdbfb7cc060a2a0805
+          lib/cipher_funcs.c 29722e7fb1f876f86349b40405022c292635706d075cd3ec3d7d4052d9f59640 81be8d52bb59c03c83e9d4d81893b38378dfda859079bd28cb2785aa81ad2959
+          lib/cipher_funcs.h bc4710326ffd48dc4e636bae67941f7a248793293ccab142f69419a4755405fc c84a94fa87999d97465593407f1e2060486f806c881222a7fec04046a536cf94
+          lib/digest.c 8dce54e06e4a8d787d435bf3cedf0d00b84eb0adbf8cd780c6d9bd4d604cb7e0 1d5beeced89ee8081b40e8aca454cb627a73f4c5f8a409eefd0dbbdf47a17917
+          lib/digest.h a2359214bf4ad2fa8edb3d4f0798f605215f60d526175cbd08afe565391b236b e51168fcd7b67481894af2c3aea985877c7809029c0613f0001f60cfca63a69e
+          lib/fko.h 58efbbf895e3b50ad6552292e341400641d11e86554802cd54899153a3460a3d 09a8b67cf4aa906aa6aab578ee18c9b2bf9a9b78ae4ee8beca5dea0b3bd839ad
+          lib/fko_client_timeout.c 01d7f4fac215fb7234717c039351c72e9a455b37e9f72e24bb531528ed5f1936 573412ca3cf186cad5b36e20095a6160727b5664d55fb2ee3c5198cfbd047938
+          lib/fko_common.h c5ecccb467a6b89b361bed1c924a8862d13a75d667e657e68b800d1271e88311 236644e4c4ade54a4a6063bc5f06e19d868b27046bc00f095de90ce345213048
+          lib/fko_context.h 5d7bcbdc61f1da1f2657bb106f2ee75712ffa4d88a3da74cc1a93309b3cdb230 b826adc7ae6a7f20b4f4a238ed860421be03b43eaebd2e77a5802a985d8bab04
+          lib/fko_decode.c a573c8988bca177d24858856b36a5e37aa96803ec0d52309ed9fc79a92b36e0b 775fb2b912842a3c8d3faa09c85a8858dd14e7c64bc40fffbba27f2657d6d670
+          lib/fko_digest.c 155f8683d0f4557936fbffe7f8c54622dd3edb183a66295803157585d252adec 671d634d5b53d90c3885800840a19592ef81eeb2a2a57a4d360b771fd8013f4e
+          lib/fko_encode.c 120acb4b81d117fdf47fa2b1d53d44eb8f492ed9b38dabe640d2576d99aead2e 00fabf188fe28bbd822de76015874c7c28f6357c7a043d92cfafca6e8efaf291
+          lib/fko_encryption.c 974313b381004670fc260e7aa8a4eff9a3e5dffe88bd7878f133f3d57c57e709 cb948f516b5756d0772b9689d07f05ff6bd61c04a427528695c2fc3304acfbd3
+          lib/fko_error.c 0c79bde29424b45cdc42711a8b9d6f3bf6fef6f94e7031e35690eb1b63206b0c 967689b6a85612cfec1f40167ccd12fff499beedebf2fa0dafde898dd5050eb0
+          lib/fko_funcs.c 3432402a489ae8702f1a61d890c94ab0f5c870308e8a7a4b480fd557182d4788 eaab68816d07f90dcd60bacc2e1fda3da7cdf8c3a4552c5674c5703e767bd5c7
+          lib/fko_hmac.c 3d82a289f24b457b033ec5dc738928f753daf51563f44d6207a2ba1b716b01c5 0d098b326b63e12755616cf2828460211a29c17a7b6f70798a4cf438cdfe9162
+          lib/fko_limits.h 6181b75546098d64adddeb350bdada2d6ce85053254b78518fb1f9b07820094d 595ffd4f67e66f92b5284cde9cbe4a3ea2bd29c2910c5c3ca1a8678699527fd4
+          lib/fko_message.c 18b38e5c873820c5fddd720fc2c22814de1e21489c10d138e68c04a419c667a2 bf90e97b9cecb5f99b691fef441780098a695ac35022ec588f683ea49860ec86
+          lib/fko_message.h 07160c6e7b363f5d3aa12ad7a42b97099aa3620b1dabffd507c9f160358ee145 284e4280fc3f92f15b6cc8860ea674c7d94aa6c57e00d04e10e51cfea44e2d6f
+          lib/fko_nat_access.c 63e7a9b14b5bdb139d2d468757766cf8ee9de45bbe47284ed39a1496e7cfc24f ed0c89f5965ef03a70f0b7019da6f03b56668ce977209c8edbc1c00ba921674a
+          lib/fko_rand_value.c 74953d09929dc00234105fa5390dcd2376e6af1bd79d804e624becfab015fb19 7ca2c87d77cdb7ddcf0e4e2979fe84563664ba8f64934a20cdb03b7f880cf946
+          lib/fko_server_auth.c 823c4a22cf2f1f1421213371e265208445cdfe8a5d490b084e9bd1b0ad2e9072 265bac4c483adf23853640a59c614db3df5f887f5db7dc4a170c16037f12fb5b
+          lib/fko_state.h c432b126f447a2179acf281c853e0c40debf47e3010aa0c05c8545852600f1b8 142b40288e2bb8009cc62a24524cadf1d73cef69f6ac9b4918323986339280d7
+          lib/fko_timestamp.c 58e39da7fc231d3d8ad8c352c8ad02a45153f7b3f1acb34c744495601e3c47c1 6fd157ca39e9095e8b614cf35b442ce5516e6d49cdfd8422298b3c33f7699bca
+          lib/fko_user.c 99a2b89bea07768dcfdb3572cb3de79dfe6293438200638ae5e0425399cce25b 87f2d6f7ca84421094474ede74e436d969027218fa0a50c0222593499eb79b1c
+          lib/fko_user.h 31c70306f83304bea893960091488f60645cf0fe1120ba1a7e5c3902eda48550 992dfa93172aa77eea0148fabba27cd60d4ef0cf51ddf9717783c586a61098a8
+          lib/fko_utests.c 83c4600d43333f095a1df1d4e19ce1d188fe95377275101ca272c6569e3014d6 da1dd776311febbbf8c30012f12ad65a15caf2462f8b3d5ada4ceb00f41da787
+          lib/gpgme_funcs.c 50989872eab8d507303a07aae017898a0c82217ca70749342c1007cb84544fcd f4ceba5034a750ad0c020ddca68ff91f9002080a1df10d9da8f7d5e3b2f711dd
+          lib/gpgme_funcs.h 49de55f3003b8e1ef1d71331aa8b532cbdb911824e4353a8356b209ff9d0b080 7092e389db9527b16ae56ff60ba6fe658bfe2b7de69241964f3a79054a883f83
+          lib/hmac.c 92c0ff5b82ee5d9660d18a0a9f95592bbdca02ce6e962c62223c91ba22ca6852 a2eb23fe803786a57259d2cdbd4b74d471cb1f28c3056658d4f3c9a3e94f4b17
+          lib/hmac.h a6b6ce514b29edd9ae1341c780394c9a6377067c3ffcaee9d34442a91059e219 69c426b918ad496314d413b5d6455f849097fc26b5cd5e8de9123960160c9f87
+          lib/md5.c cd154d3ed49917228e602d0147d620f2a9eac67059d7eaa585562066b3e59cf1 544935ed8f16362fac769a3c200a6c0b9d5f6a793165b0a3c9eb4b6bac7990cb
+          lib/md5.h ee129f3d5689494d1d1d83779a607d5ac7902b0bc7c1c805574e7ff3178e042d e57551b4a033287a464e9d300546b1b843de814210599b6456e461662954a839
+          lib/rijndael.c eda8675520342ec67f7e837ce090929e50989711f478b5dce728f87b84574840 2341c47d884d21cf36bfc5999f3f8666950334913751cd831b0bdd9131354548
+          lib/rijndael.h 10f2855828ee45f519ccf73c23e37a15b2dc03d4327be8ddabf9788a47f775c1 0dac5399cbf1d0b2617d76e77e629b979d93fae95c8037b0329ee1036f1e9c89
+          lib/sha1.c 673cfeb5315748625703c54cd22ea49ada9fa216ee74de9711bc62e8ebdce5dc 1851b796ec02d2007c03a62194ce125f7a57c4fe595ca40bf8f9753574a9452a
+          lib/sha1.h 59ddd5b8f87f9d6a451a2e598936bce928f2283bd9d503c5898f2be23ef9a8a4 c4dc9d7da2fbdab2a6cab009da0253fb19171bfebb47202b0558be5067c206f3
+          lib/sha2.c b53d5ad0fcd3b645a667fb63eaae3b25c94c8e5d2f8372018adaa396e3716dc5 e812350386624fd17535efaaed7f8bbfc32f1357d7b23233565fbf51d60f9f14
+          lib/sha2.h 336809778cb5c0ec03e854373a603b000e203ea35f38525f22ce738dee682492 8c27e8cb228103b1dbcec7d5f09b0fdc059c6b8734fdaf8b6ab15dff72de2450
+          lib/sha3.c 1618e766c29c89fe3ae41ec5f5aab44d56db6816b1f6021193d64d8fed081259 39a3d48c26f26aa94fc3ad447e48e553624083fa8aa825809e58609c423cb192
+          lib/sha3.h 5cf477de58ffd247088b4329c8a9fdb7bbde74a9d961b91b1795a2f1e76c53c8 08085e16a79a6ff45f1cd38d3dd624161e5273a63d79848888345828bc783022
+          server/access.c e40f29248db70bc0c83380a8de8a33cfd34e840eb89f8d0273dac58316e352d6 7f56bd912d01886e393c2670601ff2d1615b7eab2e0a0324547c56db41632c54
+          server/access.h 52a77fde145a8b0d6efb820913759ebe9e498cf0214c9dcd51eb5173207abe5d b4d07c9c4f1a6d150011a5ca317b666ee3065e348f0d0f6c0b2f4954791402b9
+          server/cmd_cycle.h 280a0ca2a86ead2c0ca1847328e665e5ca6ce6edb720f4e31e3e5201a7deebc1 bf999f990803fee2c9e1440c340e1b6c642cc6b9a1472b2232a8f3005353e4b4
+          server/cmd_opts.h 574f206c9719f16a1b21fbfc0bba6726a86957973328ca0c587e4e98ddd4d701 e93c942b8ee5affc671d84ab261cb86e10ef5bef2ee63ed27a14dc05d65da5ae
+          server/config_init.h df618bb1df1034b3624e209e7a584f3799efee829b768ee12a985a0a95fdd037 26010f1150a55f71f3207fb9db7517d2d04e9d24dba236bb541d7b93f39a2a7e
+          server/extcmd.h 348bab46f64c066ee34b653bdadfcf3ea3813c400139d7bd5d0140da472492bf c8a3c59a0ef50cbd6ef8c0d8a299a348439627a035c831ff09f98a17252fb418
+          server/fw_util.h b2bb9b5113d78c8a9e1cb359f931a9b06fe31527b7f6f0f071554c34609168b3 cfa63058971c3ffe5242c136e99bcfcbcb44a92f807815ddf7c52b62585fee68
+          server/fw_util_firewalld.c ff28e03285e264c1bb53ece88ea0948ffab3d1240ef0d90578efcbaf13f1039d 48f1c6cc90eacd438ea42ea46c6cc70190641df79157cb477273d1e9abde931e
+          server/fw_util_firewalld.h bc88bb6844d9a78be3a0b197a8ca9a8f7f14d2f15b92ab678ad4b334cb24325e 7a915d44952f948208307b9a61d61069727fd226a58d95fccf777f7edac2a63d
+          server/fw_util_ipf.c a903998c6de1c0a1e281e2ac06b401505259bfb00fad91502638933ab78e78c4 32a3d896e9ea686259b83070ed723495328208df143b340f7d9928df2938cbe1
+          server/fw_util_ipf.h ed0538a2815cef9736252f04f870fb807ca2dadafe5e36ef8cb73d9ac248df9e 83c87934a082b3530e3aaac2ce6b5a065c7f4b812f688680b05514ac42bb2661
+          server/fw_util_ipfw.c 5c589f17a5271eedfc1551cab2360383247217c72d9a8ff7a2c8458ded6178b1 ee4304d01cd27ab8714a260501c1e0d8cf9bb19e805f5d5c2e154d38c52d6a63
+          server/fw_util_ipfw.h 895e5fb5a394977dcda859d76f59eef62e6429ee48680765b603b3a64a67ff28 378ecd1058f06c558421883184aab5f49a21fa40385d23be0310d0628ac87cc6
+          server/fw_util_iptables.c b1b341248597aeafd3805e9b8943dc6b7e479ab2bc12a8999e6210a3f061c7ee ea488117e46e8aa7b892d81f280d6148584bb77483a0df965cc0c74130549279
+          server/fw_util_iptables.h 1c8e2bbbab1f431e2b437b52f9aa47bc6de5488698543a3d297c294b2de457b2 34daa7f1216cd7066b9a7686088c1fd3fdbc3b65de58aa72cd14337e4283d479
+          server/fw_util_pf.c 22a595a5a6143351dabd020a10d2c5546a62ff82ebd17b4c07a09a1423b10e6c 54ecc7a89bb16d53ca2fca647a61d268072a85c0fddc3961adbd738501e8df49
+          server/fw_util_pf.h 01f8232eb79a48780299cb0276c9868cdbcfd24d0a9af419271c85f23fc11f5f 7b12233a6ca560972a5ec614b2b86dd9745e8c5773a7132eaa900e7ecff8de94
+          server/fwk_budget.c 4e10e998ab680ba744b73827bf1418263dea069997e627b549b483717aba1ca6 1aab6c4b25e6e791ccf25ecfffe83bb94e92ffea2d6c7a58942d90bd17ad4660
+          server/fwk_budget.h 89ee2ec97326f228494674e5fade59bb8eaf978be22eeb5fb7dbda1c786f7878 4140f795bb3f752cb6bb0d8f9a9bec2f0e983f229f3b66b54b44bccc7f5d0548
+          server/fwk_budget_utests.c 69f511baef1baa194009218e7eab726ff4a57033c17e30cd6236500a5d5930ae cfe9807956b80010757849f28b2040ca68842f0ef1b83bb4b3cf9c5ebe0f4c43
+          server/fwk_clock.c 7cb6871cc40b6cc57267c20257a71a6d4a9fa1a1341aa8bf7f09d4b15847d22c 63dcea38dea50f063aa93b0fbcf19032d8dac7bb637a05912a7672e5b6633fae
+          server/fwk_clock.h 005c8addd4b182742d8309552708dbfe8e344f44be16654af993d825473bc479 48c0fb0ede2b15360e072e03e586c0dafc8b2bc24ff043d0c17aa1d9d6363737
+          server/fwk_clock_utests.c 03008c46edb754a3aa4b8bd8e7cf35eb7f92de1f57981bc21b748b5e4fc665a1 38d729221a80de351f0d651e097b19ccd949bfb3d8c2c1153acb2a1aa77514ab
+          server/fwk_scalar.c e55a43f4fb484ccd0a89c3a0e9b77bc22f1d03cfc04dab986e64b8c3f1f15737 10d1a61d5111dedecd643ffc262b3e5cc293a0f784f456b7424d5b0a4292957b
+          server/fwk_scalar.h e998218c29436b872fa470ebc80f5a13bfcf7b661eac4dacb3f62ad7dbd5a26f c99290728eb591862136a9c73b6af828e7f5f345487dacd52014823bd2e195ec
+          server/fwk_scalar_utests.c 1df740b4a600358881c0fa83c2575fe809a7e1d5de14a47f35f14d41ac07890c e35da9bdae543a7e8ddb9e76264cbed1500ec4d493ccb4419c83878012b0f358
+          server/fwknopd_errors.c 17e71d47eb650550e8d8c3876a0630977a9103123e4ae20338b88247c6542ab7 59221df69e0dadd54c8206f5a2cad9b322ec111fa530f65dff81eb468fb22190
+          server/fwknopd_errors.h 45ee0703b7b6f647b754ae7d91a568edac0519338de658badc4d127a4a2d6d64 d56299c12b46abe3271ddccd282ee523014809b3d0182105cd1c8a19d88d4825
+          server/fwknopd_utests.c dff8702f78d8f92a161e08f3803866ee089a74cd53ad284be04853b97da3f7e2 05cdb76426604cda641c424ad9467362190e526249d8298f63173d1bdf1d0f6a
+          server/incoming_spa.h 598ed7ee7d45e07c9d7de929e50e6d8721043770545652b3c9a908b76b2bd729 cf502b05510329c7c3dd5cff2a3407066768184cecec4fad3e9a33caf6399b21
+          server/log_msg.c 586621b38384f2bfc84fcde2bfc0eb3172423ab7cb4ad4b9ce5adac6014219f2 ebace32d11dc142311a0c63558ba01fbb0c0f89bd697addf607d0d87e57966fb
+          server/log_msg.h 0e58e9dde63746ad628f7cf79ad4fb63e1f15314451125c79a79950394989d38 5f52948cd6f73b16b11dca2ac7c3cb690c036a281368c7e8306c52bf5e9257a6
+          server/nfq_capture.h b2f74a68bf6b69476c6335e4d449ff81b76c251bb766fec6d78876cbdfb0de54 a0471016ecbb075ad04e72ed2c1a5e14d3bde3e28b5e78eb2644086f497db808
+          server/process_packet.c 6bb021d8d12e199e9cbba246fd42616b4737de9e88727914a49075498df40eb8 8d2a0a4e091c2b7c9d3f32a5abfb7c3fd093e16c92e2babe8509c81b6871c1e6
+          server/process_packet.h 016377b4cfab4427ea3c70d3d7ce3306b3cbe90ee2fe70d07bc330b134ae3416 7663a46730fda8ff605dc1b8469f511f809c86b77bf2792b14bdcb655b83b097
+          server/replay_cache.h 99e1ccf7db6f651a57e3f033c2028c3289fc00daecb77b3e15d3b129a1e05c60 30b6aac63afbb56c12c56d91f2d6ecb995625efffe681957f71efd9082c7b36f
+          server/udp_server.h 513d6bfd3d7340a5d548001d68c1bd1f302cc2aa3b2580b97e6be2508b6a14f7 1128fc226746cc613b6e0f135a812dad1db9f4860af276f384b792119677b4e0
+          server/utils.h 89d5691287422eb39d601a6e69705fde50d4b892b5927837653eebc0acb256e6 966b5359f779edec448c1412ea93c3fe614525b4329663336f6f5f1c0c7fd91e
+          B5_HEADERS_PINS
+          printf "%s\n" "PASS B5-HEADERS-01 approved source identities"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/replay_cache.c' \
             ':(exclude)server/incoming_spa.c' \
@@ -537,6 +650,108 @@ jobs:
             ':(exclude)test/check-replay-lifecycle.sh' \
             ':(exclude)debian/changelog' ':(exclude)ci/build-bionic.sh' \
             ':(exclude)ci/check-bionic-packages.sh' ':(exclude)ci/bionic5/transition.sh' \
+            ':(exclude)client/cmd_opts.h' \
+            ':(exclude)client/config_init.h' \
+            ':(exclude)client/fwknop.c' \
+            ':(exclude)client/fwknop.h' \
+            ':(exclude)client/fwknop_common.h' \
+            ':(exclude)client/fwknop_utests.c' \
+            ':(exclude)client/getpasswd.c' \
+            ':(exclude)client/getpasswd.h' \
+            ':(exclude)client/http_resolve_host.c' \
+            ':(exclude)client/log_msg.c' \
+            ':(exclude)client/log_msg.h' \
+            ':(exclude)client/spa_comm.c' \
+            ':(exclude)client/spa_comm.h' \
+            ':(exclude)client/spa_request_format.h' \
+            ':(exclude)client/utils.c' \
+            ':(exclude)client/utils.h' \
+            ':(exclude)common/common.h' \
+            ':(exclude)common/cunit_common.c' \
+            ':(exclude)common/cunit_common.h' \
+            ':(exclude)common/netinet_common.h' \
+            ':(exclude)common/strlcat.c' \
+            ':(exclude)common/strlcpy.c' \
+            ':(exclude)lib/base64.c' \
+            ':(exclude)lib/base64.h' \
+            ':(exclude)lib/cipher_funcs.c' \
+            ':(exclude)lib/cipher_funcs.h' \
+            ':(exclude)lib/digest.c' \
+            ':(exclude)lib/digest.h' \
+            ':(exclude)lib/fko.h' \
+            ':(exclude)lib/fko_client_timeout.c' \
+            ':(exclude)lib/fko_common.h' \
+            ':(exclude)lib/fko_context.h' \
+            ':(exclude)lib/fko_decode.c' \
+            ':(exclude)lib/fko_digest.c' \
+            ':(exclude)lib/fko_encode.c' \
+            ':(exclude)lib/fko_encryption.c' \
+            ':(exclude)lib/fko_error.c' \
+            ':(exclude)lib/fko_funcs.c' \
+            ':(exclude)lib/fko_hmac.c' \
+            ':(exclude)lib/fko_limits.h' \
+            ':(exclude)lib/fko_message.c' \
+            ':(exclude)lib/fko_message.h' \
+            ':(exclude)lib/fko_nat_access.c' \
+            ':(exclude)lib/fko_rand_value.c' \
+            ':(exclude)lib/fko_server_auth.c' \
+            ':(exclude)lib/fko_state.h' \
+            ':(exclude)lib/fko_timestamp.c' \
+            ':(exclude)lib/fko_user.c' \
+            ':(exclude)lib/fko_user.h' \
+            ':(exclude)lib/fko_utests.c' \
+            ':(exclude)lib/gpgme_funcs.c' \
+            ':(exclude)lib/gpgme_funcs.h' \
+            ':(exclude)lib/hmac.c' \
+            ':(exclude)lib/hmac.h' \
+            ':(exclude)lib/md5.c' \
+            ':(exclude)lib/md5.h' \
+            ':(exclude)lib/rijndael.c' \
+            ':(exclude)lib/rijndael.h' \
+            ':(exclude)lib/sha1.c' \
+            ':(exclude)lib/sha1.h' \
+            ':(exclude)lib/sha2.c' \
+            ':(exclude)lib/sha2.h' \
+            ':(exclude)lib/sha3.c' \
+            ':(exclude)lib/sha3.h' \
+            ':(exclude)server/access.c' \
+            ':(exclude)server/access.h' \
+            ':(exclude)server/cmd_cycle.h' \
+            ':(exclude)server/cmd_opts.h' \
+            ':(exclude)server/config_init.h' \
+            ':(exclude)server/extcmd.h' \
+            ':(exclude)server/fw_util.h' \
+            ':(exclude)server/fw_util_firewalld.c' \
+            ':(exclude)server/fw_util_firewalld.h' \
+            ':(exclude)server/fw_util_ipf.c' \
+            ':(exclude)server/fw_util_ipf.h' \
+            ':(exclude)server/fw_util_ipfw.c' \
+            ':(exclude)server/fw_util_ipfw.h' \
+            ':(exclude)server/fw_util_iptables.c' \
+            ':(exclude)server/fw_util_iptables.h' \
+            ':(exclude)server/fw_util_pf.c' \
+            ':(exclude)server/fw_util_pf.h' \
+            ':(exclude)server/fwk_budget.c' \
+            ':(exclude)server/fwk_budget.h' \
+            ':(exclude)server/fwk_budget_utests.c' \
+            ':(exclude)server/fwk_clock.c' \
+            ':(exclude)server/fwk_clock.h' \
+            ':(exclude)server/fwk_clock_utests.c' \
+            ':(exclude)server/fwk_scalar.c' \
+            ':(exclude)server/fwk_scalar.h' \
+            ':(exclude)server/fwk_scalar_utests.c' \
+            ':(exclude)server/fwknopd_errors.c' \
+            ':(exclude)server/fwknopd_errors.h' \
+            ':(exclude)server/fwknopd_utests.c' \
+            ':(exclude)server/incoming_spa.h' \
+            ':(exclude)server/log_msg.c' \
+            ':(exclude)server/log_msg.h' \
+            ':(exclude)server/nfq_capture.h' \
+            ':(exclude)server/process_packet.c' \
+            ':(exclude)server/process_packet.h' \
+            ':(exclude)server/replay_cache.h' \
+            ':(exclude)server/udp_server.h' \
+            ':(exclude)server/utils.h' \
             ':(exclude).github/workflows/build-bionic.yml'
           printf '%s\n' "$GITHUB_REF" "$GITHUB_SHA" "$frozen" > "$ARTIFACT_ROOT/runner/bionic5-source.txt"
 

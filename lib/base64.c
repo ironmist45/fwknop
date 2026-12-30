@@ -1,7 +1,6 @@
 /**
- * \file lib/base64.c
- *
- * \brief Implementation of the Base64 encode/decode algorithim.
+ * @file lib/base64.c
+ * @brief Implementation of the Base64 encode/decode algorithm.
  */
 
 /* This code was derived from the base64.c part of FFmpeg written
@@ -32,6 +31,7 @@
  *
  *****************************************************************************
 */
+
 #include "base64.h"
 #include "fko_common.h"
 

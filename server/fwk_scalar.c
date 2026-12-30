@@ -1,4 +1,7 @@
-/* Server-private scalar and identity helpers; GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Server-private scalar and identity helpers. */
+
 #include "fwk_scalar.h"
 
 #include <string.h>

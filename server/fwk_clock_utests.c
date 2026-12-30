@@ -1,4 +1,4 @@
-/* Server-private clock unit runner; GPL-2.0-or-later. */
+/* Server-private clock unit runner. */ /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "fwk_clock.h"
 
 #include <limits.h>

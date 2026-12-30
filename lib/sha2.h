@@ -1,7 +1,6 @@
 /**
- * \file lib/sha2.h
- *
- * \brief Header for sha2.c - Implementation of the SHA 26/384/512 digests.
+ * @file lib/sha2.h
+ * @brief Header for sha2.c - Implementation of the SHA 256/384/512 digests.
  */
 
 /* AUTHOR:	Aaron D. Gifford - http://www.aarongifford.com/
@@ -35,6 +34,7 @@
  *
  *****************************************************************************
 */
+
 #ifndef __SHA2_H__
 #define __SHA2_H__
 

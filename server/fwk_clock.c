@@ -1,4 +1,7 @@
-/* Server-private clock and budget arithmetic; GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Server-private clock and budget arithmetic. */
+
 #include "fwk_clock.h"
 
 #define FWK_NS_PER_SECOND UINT64_C(1000000000)

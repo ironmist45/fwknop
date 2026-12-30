@@ -1,7 +1,6 @@
 /**
- * \file lib/rijndael.c
- *
- * \brief rijndael - An implementation of the Rijndael cipher.
+ * @file lib/rijndael.c
+ * @brief rijndael - An implementation of the Rijndael cipher.
  */
 
 /* Copyright (C) 2000, 2001 Rafael R. Sevilla <sevillar@team.ph.inter.net>
@@ -27,6 +26,7 @@
  *
  *****************************************************************************
 */
+
 #include "fko_common.h"
 #include "rijndael.h"
 #include <stdlib.h>

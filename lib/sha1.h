@@ -1,7 +1,6 @@
 /**
- * \file lib/sha1.h
- *
- * \brief Header for sha1.c
+ * @file lib/sha1.h
+ * @brief Header for sha1.c
  */
 
 /* sha - An implementation of the NIST SHA1 Message Digest
@@ -28,6 +27,7 @@
  *
  *****************************************************************************
 */
+
 #ifndef SHA1_H
 #define SHA1_H 1
 

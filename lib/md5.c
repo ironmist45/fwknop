@@ -1,7 +1,6 @@
 /**
- * \file lib/md5.c
- *
- * \brief Implementation of the MD5 message-digest algorithm for libfwknop.
+ * @file lib/md5.c
+ * @brief Implementation of the MD5 message-digest algorithm for libfwknop.
  */
 
 /* This code implements the MD5 message-digest algorithm.
@@ -26,6 +25,7 @@
  *
  *****************************************************************************
 */
+
 #include "md5.h"
 #include "fko_common.h"
 

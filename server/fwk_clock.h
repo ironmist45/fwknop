@@ -1,4 +1,7 @@
-/* Server-private clock and budget value API; GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Server-private clock and budget value API. */
+
 #ifndef FWK_CLOCK_H
 #define FWK_CLOCK_H
 #include <time.h>

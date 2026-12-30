@@ -1,4 +1,7 @@
-/* Server-private checked numeric primitives; GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Server-private checked numeric primitives. */
+
 #ifndef FWK_BUDGET_H
 #define FWK_BUDGET_H
 

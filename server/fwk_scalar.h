@@ -1,4 +1,7 @@
-/* Server-private scalar and identity values; GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Server-private scalar and identity values. */
+
 #ifndef FWK_SCALAR_H
 #define FWK_SCALAR_H
 #include <stdbool.h>

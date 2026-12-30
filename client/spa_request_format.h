@@ -1,4 +1,7 @@
-/* Private client formatting helpers. GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Private client formatting helpers. */
+
 #ifndef SPA_REQUEST_FORMAT_H
 #define SPA_REQUEST_FORMAT_H
 #include <stdarg.h>

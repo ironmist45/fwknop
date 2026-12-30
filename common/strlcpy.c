@@ -1,7 +1,6 @@
 /**
- * \file common/strlcpy.c
- *
- * \brief Safer string copy routine.
+ * @file common/strlcpy.c
+ * @brief Safer string copy routine.
  */
 
 /* Copyright (c) 1998 Todd C. Miller <Todd.Miller@courtesan.com>
@@ -31,6 +30,7 @@
  *
  *****************************************************************************
 */
+
 #include "fko_common.h"
 
 #if !HAVE_STRLCPY

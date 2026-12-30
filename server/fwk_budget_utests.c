@@ -1,4 +1,7 @@
-/* Server-private numeric tests; GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Server-private numeric tests. */
+
 #include "fwk_budget.h"
 #include <CUnit/Basic.h>
 #include <stdio.h>

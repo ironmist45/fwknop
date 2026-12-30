@@ -1,7 +1,6 @@
 /**
- * \file lib/sha1.c
- *
- * \brief Implementation of the SHA1 message-digest algorithm for libfwknop.
+ * @file lib/sha1.c
+ * @brief Implementation of the SHA1 message-digest algorithm for libfwknop.
  */
 
 /* NIST Secure Hash Algorithm
@@ -14,6 +13,7 @@
  *
  *****************************************************************************
 */
+
 #include "sha1.h"
 #include "fko_common.h"
 

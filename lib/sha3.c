@@ -1,7 +1,6 @@
 /**
- * \file lib/sha3.c
- *
- * \brief Implementation of SHA3
+ * @file lib/sha3.c
+ * @brief Implementation of SHA3
  */
 
 /*
@@ -82,6 +81,7 @@ This file uses UTF-8 encoding, as some comments use Greek letters.
 /**
   *  Function to compute SHAKE128 on the input message with any output length.
   */
+
 #include "sha3.h"
 
 /*

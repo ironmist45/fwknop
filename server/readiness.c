@@ -1,5 +1,9 @@
-/* Process-owned initialization confirmation (GPL-2.0-or-later).
- * Local IPC only; a notification is not a health or SPA acceptance check. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* Process-owned initialization confirmation.
+ * Local IPC only; a notification is not a health or SPA acceptance check.
+ */
+
 #include "readiness.h"
 #include <errno.h>
 #include <fcntl.h>
