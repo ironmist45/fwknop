@@ -1,11 +1,54 @@
 fwknop (2.6.11-0+local.bionic5) bionic; urgency=medium
 
-  * Promote the qualified RC2 product code without changing the daemon,
-    client, library, default cache format or systemd unit.
-  * Document offline DC2 activation, retention and rollback limits.
-  * Verify final package versions, ABI and the Bionic4 transition in CI.
+  * Promote the qualified RC2 baseline to Bionic5. Retain v1 as the
+    default file digest cache and require explicit offline migration
+    to DC2. Document retention, activation and rollback limits.
+  * Harden directory handling, reject invalid input pointers and
+    oversized or truncated paths, handle existing directories and
+    propagate filesystem errors. Correct directory creation logging.
+  * Harden PID-file parsing, descriptor validation and lock handling.
+    Preserve original lock errors, validate process identity before
+    signaling, retain lock ownership and make status inspection
+    read-only.
+  * Validate server CLI modes and improve restart request handling.
+    Make daemon shutdown and TCP child process lifecycle predictable,
+    with isolated resources and controlled child cleanup.
+  * Confirm initial daemon readiness before reporting startup success.
+    Coordinate PID, replay cache, firewall and capture initialization,
+    and integrate the systemd Type=notify service contract.
+  * Unify capture backend lifecycle management and periodic maintenance
+    across PCAP, UDP and NFQ, including orderly initialization,
+    termination and resource cleanup.
+  * Validate UDP receive results and packet accounting. Use ppoll()
+    for descriptor readiness and controlled receive timeouts.
+  * Correct NFQ event-loop handling, packet accounting and callback
+    validation. Enforce explicit queue number and loop delay ranges.
+  * Improve PCAP initialization, configuration diagnostics and capture
+    termination. Isolate offline PCAP diagnostic sessions from live
+    daemon lifecycle and operational side effects.
+  * Validate client key output destinations and output completion,
+    including stdout. Enforce mode 0600 and effective-user ownership
+    for explicit key output files.
+  * Make client RC configuration saves transactional with atomic Linux
+    publication and post-publication durability diagnostics.
+  * Align implementation comments with current behavior, remove
+    redundant unreachable code and standardize source-file headers.
+    Preserve third-party attribution and licensing, introduce SPDX
+    identifiers and replace obsolete FSF postal references.
+  * Qualify comment-only changes through native object equivalence
+    and C99/C11 preprocessing comparisons.
+  * Expand regression qualification for server lifecycle, capture,
+    readiness, key handling and client configuration persistence.
+    Validate structured test reports and distinguish executed,
+    incomplete and unexecuted checks.
+  * Verify final package versions, ABI, SONAME and reviewed public
+    header identities in CI. Qualify the Bionic4-to-Bionic5 transition,
+    preserving the v1 replay cache, modified configuration files
+    and administrator-managed systemd units.
+  * Keep CI qualification separate from final artifact verification
+    and native Bionic runtime acceptance.
 
- -- Local Backport Maintainers <274739068+ironmist45@users.noreply.github.com>  Mon, 21 Dec 2026 17:30:00 +0000
+ -- Local Backport Maintainers <274739068+ironmist45@users.noreply.github.com>  Wed, 30 Dec 2026 15:30:31 +0000
 
 fwknop (2.6.11-0+local.bionic5~rc2) bionic; urgency=medium
 

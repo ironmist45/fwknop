@@ -6,81 +6,177 @@
 
 **Ubuntu 18.04 LTS · amd64 · `backport/bionic` · `2.6.11-0+local.bionic5`**
 
-This fork packages fwknop for Bionic. A valid Single Packet Authorization
-(SPA) request can temporarily open a firewall port. The server records
-accepted packets to prevent reuse.
+This fork maintains fwknop for Ubuntu Bionic. Single Packet
+Authorization (SPA) allows the server to grant temporary firewall
+access after validating an authorization request. A replay cache
+records packet digests to prevent previously accepted requests from
+being reused.
 
-**Product code frozen on 21 December 2026.** Bionic5 awaits the final
-branch build and package verification. The published version remains
-[Bionic4, Build 37][stable].
+The target package version is `2.6.11-0+local.bionic5`.
+See [Releases][releases] for published packages and [Bionic CI][ci]
+for build and qualification results. A successful CI build is not
+by itself a published release.
 
-### What changes in Bionic5
+### Replay cache formats: v1 and DC2
 
-- The existing v1 cache remains the default. An upgrade leaves it in place.
-  Switching to DC2 requires explicit offline migration and activation.
-- DC2 separates the SPA timestamp from the time a record was written.
-  Imported v1 records lack an SPA timestamp and remain pinned.
-- Automatic cleanup is opt-in. It requires a compatible access profile and
-  stable, synchronized time. Compaction atomically replaces the cache and
-  preserves a timestamp floor to reject older packets across restarts.
-- A complete v1 export is possible only before the floor advances. An export
-  does not deactivate DC2. Keep the cache, its lock and the deployment marker
-  together. See the [DC2 notes][dc2] and [daemon manual][manual].
+Bionic5 supports two on-disk replay cache formats. They are local
+server-side storage formats, not SPA protocol versions, client
+versions or encryption algorithms.
 
-### Qualification status
+| Property | v1 | DC2 |
+| --- | --- | --- |
+| Format | Traditional fwknop file digest cache | Extended persistent digest cache |
+| Default | Yes | No, explicitly enabled |
+| SPA timestamp | Not stored separately | Stored separately for native records |
+| Retention and compaction | No DC2 retention mechanism | Optional, subject to policy and clock checks |
+| Upgrade behavior | Existing cache retained | Explicit offline migration and activation required |
 
-[Build 51][run] (Release Candidate 2, [0540b88f3b46][source]) passed
-the Bionic4 upgrade and pre-cleanup rollback tests. The offline Bionic VM
-also exercised systemd 237, SPA renewal, timed cleanup and recovery.
-The [qualification record](TESTING.md) distinguishes these results from
-final package checks and production acceptance.
+The v1 format remains the default. Existing v1 caches are preserved
+during an upgrade; installing Bionic5 does not automatically migrate
+them to DC2.
+
+DC2 records distinguish the original SPA timestamp from the time a
+record was written. Imported legacy records have no stored SPA
+timestamp and remain pinned. Native records can be eligible for
+retention-based cleanup when its requirements are satisfied.
+
+Cleanup is disabled by default. When enabled, it requires a compatible
+access profile and stable, synchronized time. Compaction preserves a
+persistent rejection floor for older SPA timestamps, including across
+daemon restarts.
+
+A complete export back to v1 is supported only while the required
+history remains available, before the rejection floor advances.
+Export does not deactivate DC2. Preserve the cache, its lock and the
+deployment marker together.
+
+Read the [DC2 format and policy notes][dc2], [deployment guide][deploy]
+and [rollback limits][rollback] before changing the cache format.
+
+### Main changes in Bionic5
+
+- Persistent replay cache improvements and optional DC2 retention.
+- Hardened directory, PID-file and daemon lifecycle handling.
+- Explicit startup readiness and systemd Type=notify integration.
+- Consistent capture resource management, validation and diagnostics.
+- Isolated offline PCAP diagnostic sessions.
+- Validated key output destinations, permissions and completion.
+- Transactional client configuration saves.
+- Expanded regression coverage, structured CI qualification reports,
+  and updated source documentation and license notices.
+
+### Qualification and platform scope
+
+The release target is Linux on Ubuntu 18.04 LTS, amd64.
+Other operating systems and newer Linux distributions are outside
+the current release qualification scope.
+
+[Bionic4, Build 37][stable] is the published comparison baseline.
+[Build 51][run] ([RC2 source][source]) remains the historical RC2
+qualification reference, not the current release build.
+
+Bionic CI includes package, ABI, regression and transition checks.
+The [qualification record](TESTING.md) documents the historical
+RC2 results. Final artifact verification and native Bionic runtime
+acceptance are separate release steps.
 
 [Build](docs/bionic/BUILD.md) · [Provenance](docs/bionic/PROVENANCE.md) ·
-[Deployment](docs/bionic/DEPLOYMENT.md) · [Rollback](docs/bionic/ROLLBACK.md)
+[Deployment][deploy] · [Rollback][rollback] · [Debian changelog](debian/changelog)
 
 ## Русский
 
 **Ubuntu 18.04 LTS · amd64 · `backport/bionic` · `2.6.11-0+local.bionic5`**
 
-В этом форке мы поддерживаем fwknop для Ubuntu Bionic. По запросу
-Single Packet Authorization (SPA) сервер временно открывает порт и
-запоминает принятый пакет, чтобы его нельзя было использовать повторно.
+Этот форк поддерживает fwknop для Ubuntu Bionic.
+Single Packet Authorization (SPA) позволяет серверу временно
+предоставлять доступ через межсетевой экран после проверки запроса
+авторизации. Кеш дайджестов хранит сведения о принятых пакетах и
+предотвращает их повторное использование.
 
-**Продуктовый код зафиксирован 21 декабря 2026 года.** Впереди финальная
-сборка Bionic5 в основной ветке и проверка пакетов. Последний опубликованный
-релиз — [Bionic4, Build 37][stable].
+Целевая версия пакетов — `2.6.11-0+local.bionic5`.
+Опубликованные пакеты доступны в разделе [Releases][releases],
+результаты сборок и проверок — в [Bionic CI][ci].
+Успешная сборка CI сама по себе не означает публикацию релиза.
 
-### Что изменилось в Bionic5
+### Форматы кеша дайджестов: v1 и DC2
 
-- По умолчанию используется формат v1. При обновлении существующий кеш
-  сохраняется. Для перехода на DC2 нужно отдельно выполнить миграцию
-  при остановленном демоне и включить новый формат.
-- DC2 хранит временную метку SPA отдельно от времени записи в кеш.
-  У записей из v1 нет временной метки SPA, поэтому они остаются в кеше.
-- Автоматическую очистку нужно включить отдельно. Для неё требуются
-  совместимый профиль доступа и стабильное синхронизированное время.
-  При уплотнении демон атомарно заменяет файл и сохраняет нижнюю границу
-  допустимых временных меток. Она действует и после перезапуска.
-- Полный экспорт в v1 возможен лишь до первого повышения этой границы.
-  Сам экспорт не отключает DC2. Сохраняйте вместе кеш, файл блокировки
-  и маркер активации. См. [описание DC2][dc2] и [руководство демона][manual].
+Bionic5 поддерживает два формата файлового кеша для защиты от
+повторного использования SPA-запросов. Это форматы локального
+хранилища сервера, а не версии протокола SPA, клиента или алгоритмов
+шифрования.
 
-### Результаты испытаний
+| Свойство | v1 | DC2 |
+| --- | --- | --- |
+| Формат | Традиционный файловый кеш fwknop | Расширенный постоянный кеш дайджестов |
+| По умолчанию | Да | Нет, включается отдельно |
+| Временная метка SPA | Не хранится отдельно | Хранится отдельно для новых записей |
+| Хранение и уплотнение | Без нового механизма DC2 | Опционально, с проверками политики и времени |
+| Обновление пакетов | Существующий кеш сохраняется | Требуется явная offline-миграция и активация |
 
-На [Build 51][run] (Release Candidate 2, [0540b88f3b46][source]) проверили
-обновление с Bionic4 и откат до первой очистки. В изолированной VM с
-systemd 237 проверили продление SPA, очистку по времени и восстановление.
-В [отчёте](TESTING.md) указаны границы испытаний RC2. Финальные пакеты
-и работу на реальном сервере проверяем отдельно.
+Формат v1 остаётся форматом по умолчанию. При обновлении существующий
+кеш сохраняется. Установка Bionic5 не переводит его автоматически
+в DC2.
+
+DC2 позволяет хранить исходную временную метку SPA отдельно от
+времени записи в кеш. Импортированные записи v1 не содержат
+сохранённой временной метки SPA и остаются закреплёнными в кеше.
+Новые записи могут удаляться согласно политике хранения, если
+выполнены необходимые условия.
+
+Очистка по умолчанию отключена. Для её включения требуются
+совместимый профиль доступа и стабильное синхронизированное время.
+При уплотнении сохраняется нижняя граница отклоняемых временных
+меток SPA, которая продолжает действовать после перезапуска демона.
+
+Полный обратный экспорт в v1 возможен только пока необходимая
+история сохраняется, до повышения этой границы. Экспорт сам по
+себе не отключает DC2. Кеш, файл блокировки и маркер активации
+необходимо сохранять вместе.
+
+Перед изменением формата ознакомьтесь с [описанием DC2][dc2],
+[руководством по переходу][deploy] и [ограничениями отката][rollback].
+
+### Основные изменения Bionic5
+
+- Улучшение постоянного кеша дайджестов и опциональная очистка DC2.
+- Укрепление обработки каталогов, PID-файлов и жизненного цикла демона.
+- Проверка готовности службы и интеграция systemd Type=notify.
+- Единообразное управление ресурсами захвата, проверками и диагностикой.
+- Изоляция диагностических сессий offline PCAP.
+- Проверка назначений вывода ключей, прав доступа и завершения вывода.
+- Транзакционное сохранение конфигурации клиента.
+- Расширенные регрессионные тесты, структурированные отчёты CI
+  и обновлённые комментарии и лицензионные уведомления.
+
+### Квалификация и поддерживаемая платформа
+
+Целевая платформа релиза — Linux, Ubuntu 18.04 LTS, amd64.
+Другие операционные системы и более новые дистрибутивы Linux
+не входят в текущую область релизной квалификации.
+
+[Bionic4, Build 37][stable] используется как опубликованная база
+для сравнения. [Build 51][run] ([исходники RC2][source]) является
+историческим результатом квалификации RC2, а не актуальной
+релизной сборкой.
+
+Bionic CI выполняет проверки пакетов, ABI, регрессий и перехода
+между версиями. [Отчёт об испытаниях](TESTING.md) содержит
+исторические результаты RC2. Финальная проверка артефактов и
+нативная runtime-квалификация Bionic являются отдельными этапами
+приёмки релиза.
 
 [Сборка](docs/bionic/BUILD.md) · [Происхождение пакетов](docs/bionic/PROVENANCE.md) ·
-[Установка](docs/bionic/DEPLOYMENT.md) · [Откат](docs/bionic/ROLLBACK.md)
+[Установка][deploy] · [Откат][rollback] · [История изменений](debian/changelog)
 
+[releases]: https://github.com/ironmist45/fwknop/releases
+[ci]: https://github.com/ironmist45/fwknop/actions/workflows/build-bionic.yml
 [stable]: https://github.com/ironmist45/fwknop/releases/tag/2.6.11-0%2Blocal.bionic4
 [run]: https://github.com/ironmist45/fwknop/actions/runs/50740081366
 [source]: https://github.com/ironmist45/fwknop/commit/0540b88f3b467eae762324be40ce2fc3763ed13c
 [dc2]: docs/bionic/DC2.md
 [manual]: server/fwknopd.8.in
+[deploy]: docs/bionic/DEPLOYMENT.md
+[rollback]: docs/bionic/ROLLBACK.md
 
 ---
 
