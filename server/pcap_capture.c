@@ -175,26 +175,33 @@ pcap_capture(fko_srv_options_t *opts)
             break;
     }
 
-    /* We are only interested on seeing packets coming into the interface.
-    */
-    if ((opts->pcap_any_direction == 0)
-            && (set_direction == 1) && (pcap_file_mode == 0)
-            && (pcap_setdirection(pcap, PCAP_D_IN) < 0))
-        if(opts->verbose)
-            log_msg(LOG_WARNING, "[*] Warning: pcap error on setdirection: %s.",
+    /* Apply the requested live capture direction where supported. */
+    if(!pcap_file_mode && !opts->pcap_any_direction)
+    {
+        if(set_direction && pcap_setdirection(pcap, PCAP_D_IN) < 0)
+        {
+#if defined(__linux__)
+            log_msg(LOG_ERR, "Error setting PCAP incoming direction: %s",
                 pcap_geterr(pcap));
+            goto out;
+#else
+            if(opts->verbose)
+                log_msg(LOG_WARNING, "[*] Warning: pcap error on setdirection: %s.",
+                    pcap_geterr(pcap));
+#endif
+        }
+#if defined(__linux__)
+        else if(!set_direction)
+            log_msg(LOG_INFO, "PCAP incoming direction not applied for this link type");
+#endif
+    }
 
-    /* Set our pcap handle nonblocking mode.
-     *
-     * NOTE: This is simply set to 0 for now until we find a need
-     *       to actually use this mode (which when set on a FreeBSD
-     *       system, it silently breaks the packet capture).
-    */
+    /* Apply the existing platform-specific live nonblocking policy. */
     if((pcap_file_mode == 0)
             && (pcap_setnonblock(pcap, DEF_PCAP_NONBLOCK, errstr)) == -1)
     {
         log_msg(LOG_ERR, "[*] Error setting pcap nonblocking to %i: %s",
-            0, errstr
+            DEF_PCAP_NONBLOCK, errstr
         );
         goto out;
     }

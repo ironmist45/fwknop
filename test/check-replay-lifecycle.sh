@@ -110,7 +110,8 @@ if [[ $suite != dc2 ]]; then
             "$work/pid-fd-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/cli-mode-contract.c -o "$work/cli-mode-contract"
-            "$work/cli-mode-contract"
+            "$work/cli-mode-contract" > "$work/pcap-init-cli-results"
+            cat "$work/pcap-init-cli-results"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DRST_TEST_CLI \
                 test/restart-contract.c server/readiness.c -o "$work/restart-cli"
             "$work/restart-cli"
@@ -170,6 +171,13 @@ if [[ $suite != dc2 ]]; then
                 test/pcap-termination-contract.c -Wl,--wrap=usleep -o "$work/pcap-termination-contract"
             "$work/pcap-termination-contract" > "$work/maint-pcap-results"
             cat "$work/maint-pcap-results"
+            # Require each initialization contract exactly once.
+            grep -hE '^PASS PCAP-INIT-T[0-9][0-9]$' \
+                "$work/pcap-init-cli-results" "$work/maint-pcap-results" |
+                sort > "$work/pcap-init-actual"
+            for ((n=1; n<=24; ++n)); do printf 'PASS PCAP-INIT-T%02d\n' "$n"; done \
+                > "$work/pcap-init-expected"
+            cmp "$work/pcap-init-expected" "$work/pcap-init-actual"
             grep -Fxq 'PASS MAINT-PARITY-PCAP' "$work/maint-pcap-results"
             grep -Fxq 'PASS MAINT-PARITY-UDP' "$work/maint-udp-results"
             grep -Fxq 'PASS MAINT-PARITY-NFQ' "$work/nfq-event-results"

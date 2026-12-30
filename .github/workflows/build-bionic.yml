@@ -107,7 +107,7 @@ jobs:
               4a61e1e4e6fa4fd80e94c89f5b74376945d57189766c1e3860fc00994a94a19f)
           git show HEAD:doc/fwknopd.man.asciidoc |
             sha256sum --strict -c <(printf '%s  -\n' \
-              9d781c3e4c451c404f7212fc92fd7001c65caaf90ad16597dd6444f702efc473)
+              fc178140da9360d63deea08d43d6c6c43b6a6a001fd1920662f919bae87365f7)
           test "$(git ls-tree "$frozen" -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.8.in | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.8.in" |
@@ -115,7 +115,7 @@ jobs:
               948f38264acb6c67f1c6bf93c02de519843ac366cb34c219c7d8c42111fc42df)
           git show HEAD:server/fwknopd.8.in |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8558368d5a9be6cf7ff00f2ebe2588709e794fd06e565187816e143ebb1d64ae)
+              5cdb14c66f0a10bbb20df95ce0efd420b9def8b2e7190f871e34215e87fb33f8)
           test "$(git ls-tree "$frozen" -- server/extcmd.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/extcmd.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/extcmd.c" |
@@ -139,7 +139,17 @@ jobs:
               d238b5f707dfb03a466078c6ad50a78b675575c4b2850b47ff4d7f78c22ee2e9)
           git show HEAD:server/pcap_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              4acf4a73c8bbaf32dfe1fb6fdbb3d3e21b6b3c6a68d598c948f59f7a5f1433de)
+              5456a67a4c2c8202c54cdcfc3836becbd054c004fc301bd287b2accdc54eb190)
+          # OBS-34: pin the reviewed PCAP initialization header.
+          test "$(git ls-tree "$frozen" -- server/pcap_capture.h | cut -d" " -f1)" = 100644
+          test "$(git ls-tree HEAD -- server/pcap_capture.h | cut -d" " -f1)" = 100644
+          git show "$frozen:server/pcap_capture.h" |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              e5d870f5f7a3877f212332742b7aafc0f380c966ca0f361919845f8b22299dfc)
+          git show HEAD:server/pcap_capture.h |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              b9d86e31fb0b18bc7d3d2fb507bc7200b23e03e97b4a20092d5f6cc402d0bdbb)
+          printf "%s\n" "PASS B5-OBS-34 approved PCAP initialization sources"
           test "$(git ls-tree "$frozen" -- server/sig_handler.c | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/sig_handler.c | cut -d" " -f1)" = 100644
           git show "$frozen:server/sig_handler.c" |
@@ -180,7 +190,7 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              49c7ae5e9835372b5eb9fafd18a76d00f459e502ab7bd730632a7bc98a6c067a)
+              b271525a01c67c91f868e3622e028563368bf8ed5d9f9b4e0cc992bcf7da14ff)
           printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
@@ -213,7 +223,7 @@ jobs:
               37a1dc16f3de7c93ee70ab068bf30ce3ee1c0e46c10a3ec516ffadb14a28e01e)
           git show HEAD:server/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              8f2e390a8172e4ebbe06f6ba3270e592345b0c88b1ac113c3bc6b39a074f23ae)
+              e01118fe210b8124d6e6d25cbdae04dd263f0346bee1bdd5e6a7e22183ae6b53)
           test -z "$(git ls-tree "$frozen" -- test/pid-fd-contract.c)"
           test "$(git ls-tree HEAD -- test/pid-fd-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pid-fd-contract.c |
@@ -225,7 +235,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/cli-mode-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/cli-mode-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              1923e5964597f913305670fc68187dbf98db3affd7f730add27ea13fe751fa95)
+              10d591fbfe782b7a195ab20ff98de080e5166d195736c439ae9bf5ec3790f770)
           printf "%s\n" "PASS B5-OBS-17 approved CLI mode contract"
           # OBS-18: pin the reviewed TCP child resource isolation harness.
           test -z "$(git ls-tree "$frozen" -- test/tcp-child-isolation.c)"
@@ -336,7 +346,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/pcap-termination-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pcap-termination-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              fc9584e2065218d008df0035312f689f67a70f860a406bcb3a15339010f2676c)
+              fb0bbf274fdbeffe03f9762130e9e5b7972aa5d39f7d316b1a9e6bb1ae753d5b)
           printf "%s\n" "PASS B5-OBS-25 approved PCAP termination contract"
           # OBS-26: exact reviewed client direct key-output revisions.
           test "$(git ls-tree "$frozen" -- client/config_init.c | cut -d" " -f1)" = 100644
@@ -401,7 +411,7 @@ jobs:
               9318c9f42811b0371fd520b2b6f7cada464e71d82a63170406ded06c8983ea6b)
           git show HEAD:server/fwknopd.conf |
             sha256sum --strict -c <(printf '%s  -\n' \
-              9e0d7c6eadfc538a8f3100e98b7fa3b171c1240568fa281601e82e0a93cfe766)
+              73c6de6d692a752e8a2211d3181c86e81ced14cb5a49e86ae7f448d7ec457bdc)
           test -z "$(git ls-tree "$frozen" -- test/nfq-config-contract.c)"
           test "$(git ls-tree HEAD -- test/nfq-config-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/nfq-config-contract.c |
@@ -500,7 +510,7 @@ jobs:
             ':(exclude)server/fwknopd.c' ':(exclude)server/fwknopd.h' \
             ':(exclude)server/extcmd.c' \
             ':(exclude)server/nfq_capture.c' \
-            ':(exclude)server/pcap_capture.c' \
+            ':(exclude)server/pcap_capture.c' ':(exclude)server/pcap_capture.h' \
             ':(exclude)server/sig_handler.c' \
             ':(exclude)server/sig_handler.h' \
             ':(exclude)server/tcp_server.c' \

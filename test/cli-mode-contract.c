@@ -33,6 +33,74 @@ static void pass(int n)
     printf("PASS CLI-MODE-LOCAL-%02d\n", n);
 }
 
+#if defined(__linux__) && USE_LIBPCAP
+static void init_direction_options(fko_srv_options_t *o, char *value)
+{
+    memset(o, 0, sizeof(*o));
+    o->cli_mode = CLI_MODE_RUN;
+    o->config[CONF_ENABLE_UDP_SERVER] = "N";
+    o->config[CONF_ENABLE_PCAP_ANY_DIRECTION] = value;
+}
+
+static void check_pcap_direction(void)
+{
+    fko_srv_options_t o;
+    init_direction_options(&o, NULL);
+    assert(normalize_live_pcap_direction(&o) && !o.pcap_any_direction);
+    puts("PASS PCAP-INIT-T01");
+    init_direction_options(&o, "N");
+    assert(normalize_live_pcap_direction(&o) && !o.pcap_any_direction);
+    puts("PASS PCAP-INIT-T02");
+    init_direction_options(&o, "Y");
+    assert(normalize_live_pcap_direction(&o) && o.pcap_any_direction);
+    puts("PASS PCAP-INIT-T03");
+    init_direction_options(&o, "y");
+    assert(normalize_live_pcap_direction(&o) && o.pcap_any_direction);
+    init_direction_options(&o, "n");
+    assert(normalize_live_pcap_direction(&o) && !o.pcap_any_direction);
+    puts("PASS PCAP-INIT-T04");
+    CHECK(CLI_MODE_RUN, "--pcap-any-direction");
+    init_direction_options(&o, "N");
+    o.pcap_any_direction = 1;
+    assert(normalize_live_pcap_direction(&o) && o.pcap_any_direction);
+    init_direction_options(&o, "invalid");
+    o.pcap_any_direction = 1;
+    assert(normalize_live_pcap_direction(&o) && o.pcap_any_direction);
+    puts("PASS PCAP-INIT-T05");
+    init_direction_options(&o, "");
+    assert(!normalize_live_pcap_direction(&o));
+    init_direction_options(&o, "Yes");
+    assert(!normalize_live_pcap_direction(&o));
+    init_direction_options(&o, "invalid");
+    assert(!normalize_live_pcap_direction(&o) && !o.pcap_any_direction);
+    puts("PASS PCAP-INIT-T06");
+    init_direction_options(&o, "Y");
+    assert(normalize_live_pcap_direction(&o) && o.pcap_any_direction);
+    init_direction_options(&o, "N");
+    assert(normalize_live_pcap_direction(&o) && !o.pcap_any_direction);
+    puts("PASS PCAP-INIT-T07");
+    init_direction_options(&o, "invalid");
+    o.config[CONF_PCAP_FILE] = "inert.pcap";
+    assert(normalize_live_pcap_direction(&o));
+    init_direction_options(&o, "invalid");
+    o.enable_udp_server = 1;
+    assert(normalize_live_pcap_direction(&o));
+    init_direction_options(&o, "invalid");
+    o.config[CONF_ENABLE_UDP_SERVER] = "Y";
+    assert(normalize_live_pcap_direction(&o));
+    init_direction_options(&o, "invalid");
+    o.enable_nfq_capture = 1;
+    assert(normalize_live_pcap_direction(&o));
+    init_direction_options(&o, "invalid");
+    o.cli_mode = CLI_MODE_PID_STATUS;
+    assert(normalize_live_pcap_direction(&o));
+    init_direction_options(&o, "invalid");
+    o.afl_fuzzing = 1;
+    assert(normalize_live_pcap_direction(&o));
+    puts("PASS PCAP-INIT-T08");
+}
+#endif
+
 int main(void)
 {
     const char *empty[] = {"fwknopd"};
@@ -106,5 +174,8 @@ int main(void)
     CHECK(CLI_MODE_RUN, "-c", "unused-fixture", "-f", "-v");
     CHECK(CLI_MODE_RUN, "--rotate-digest-cache");
     pass(24);
+#if defined(__linux__) && USE_LIBPCAP
+    check_pcap_direction();
+#endif
     return 0;
 }

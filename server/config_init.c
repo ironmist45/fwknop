@@ -671,6 +671,40 @@ build_state_path(char *dst, size_t capacity, const char *dir, const char *name)
     return 1;
 }
 
+#if defined(__linux__) && USE_LIBPCAP
+/* Called after the backend defaults and CLI flags have been resolved.
+ * Do not interpret a live PCAP option for another operational profile.
+ */
+static int
+normalize_live_pcap_direction(fko_srv_options_t *opts)
+{
+    const char *udp = opts->config[CONF_ENABLE_UDP_SERVER];
+    const char *value = opts->config[CONF_ENABLE_PCAP_ANY_DIRECTION];
+
+    if(opts->cli_mode != CLI_MODE_RUN || opts->afl_fuzzing ||
+            opts->config[CONF_PCAP_FILE] != NULL ||
+            opts->enable_nfq_capture || opts->enable_udp_server ||
+            udp == NULL || strncasecmp(udp, "N", 1) != 0)
+        return 1;
+
+    /* The existing explicit CLI flag takes precedence over file settings. */
+    if(opts->pcap_any_direction)
+        return 1;
+
+    if(value == NULL)
+        value = DEF_ENABLE_PCAP_ANY_DIRECTION;
+
+    if(strcasecmp(value, "N") == 0)
+        opts->pcap_any_direction = 0;
+    else if(strcasecmp(value, "Y") == 0)
+        opts->pcap_any_direction = 1;
+    else
+        return 0;
+
+    return 1;
+}
+#endif
+
 /* Set defaults, and do sanity and bounds checks for the various options.
 */
 static void
@@ -1305,6 +1339,14 @@ validate_options(fko_srv_options_t *opts)
     /* Validate integer variable ranges
     */
     validate_int_var_ranges(opts);
+
+#if defined(__linux__) && USE_LIBPCAP
+    if(!normalize_live_pcap_direction(opts))
+    {
+        log_msg(LOG_ERR, "ENABLE_PCAP_ANY_DIRECTION must be Y or N for live PCAP");
+        clean_exit(opts, NO_FW_CLEANUP, EXIT_FAILURE);
+    }
+#endif
 
     /* PID control/query and configuration dump retain their historical
      * independence from the firewall executable requirement.

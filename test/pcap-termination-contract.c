@@ -15,14 +15,17 @@ static int stopping, readied, serviced, slept, maintained, processed;
 static int expect_tcp, child_pending, readiness_failure, stop_in_service;
 static int firewall_checks, cycle_checks, deep_checks;
 static char diagnostic[256];
+static int diagnostic_level, direction_skipped;
 
 void log_msg(int level, char *format, ...)
 {
     va_list ap;
-    (void)level;
+    diagnostic_level=level;
     va_start(ap,format);
     vsnprintf(diagnostic,sizeof(diagnostic),format,ap);
     va_end(ap);
+    if(strstr(diagnostic,"PCAP incoming direction not applied"))
+        ++direction_skipped;
 }
 void process_packet(unsigned char *o, const struct pcap_pkthdr *h,
         const unsigned char *packet)
@@ -74,6 +77,7 @@ static void reset(int offline)
     child_pending=1;
     firewall_checks=cycle_checks=deep_checks=0;
     diagnostic[0]=0;
+    diagnostic_level=direction_skipped=0;
     opts.config[CONF_ENABLE_PCAP_PROMISC]="N";
     opts.config[CONF_PCAP_FILE]=offline?"empty.pcap":NULL;
     opts.offline_pcap=offline;
@@ -93,12 +97,13 @@ struct event {int result, error, stop;};
 static struct event events[2*MAX_PCAP_ERRORS_BEFORE_BAIL+8];
 static size_t count,next;
 static int offline_opens, live_opens, closed, direction, nonblock, frees;
-static int failure;
+static int failure, link_type, nonblock_value;
 static void begin(int offline)
 {
     reset(offline);
     count=next=0;
     offline_opens=live_opens=closed=direction=nonblock=frees=failure=0;
+    link_type=DLT_EN10MB;nonblock_value=-1;
 }
 static void append(int result, int error, int stop)
 {
@@ -125,11 +130,20 @@ int pcap_setfilter(pcap_t *p,struct bpf_program *fp)
 {assert(p==&handle && fp);return failure==3?-1:0;}
 char *pcap_geterr(pcap_t *p) {assert(p==&handle);return "inert pcap diagnostic";}
 void pcap_freecode(struct bpf_program *fp) {assert(fp);++frees;}
-int pcap_datalink(pcap_t *p) {assert(p==&handle);return DLT_EN10MB;}
+int pcap_datalink(pcap_t *p) {assert(p==&handle);return link_type;}
 int pcap_setdirection(pcap_t *p,pcap_direction_t d)
-{assert(p==&handle && d==PCAP_D_IN);++direction;return 0;}
+{assert(p==&handle && d==PCAP_D_IN && !readied);++direction;return failure==5?-1:0;}
 int pcap_setnonblock(pcap_t *p,int n,char *err)
-{assert(p==&handle && err);(void)n;++nonblock;return failure==4?-1:0;}
+{
+    assert(p==&handle && err && !readied);
+    nonblock_value=n;++nonblock;
+    if(failure==4)
+    {
+        snprintf(err,PCAP_ERRBUF_SIZE,"inert nonblocking diagnostic");
+        return -1;
+    }
+    return 0;
+}
 FILE *pcap_file(pcap_t *p) {assert(p==&handle);return NULL;}
 int pcap_fileno(pcap_t *p) {assert(p==&handle);return 7;}
 int pcap_get_selectable_fd(pcap_t *p) {assert(p==&handle);return 8;}
@@ -153,6 +167,108 @@ static void run(int rv,enum pcap_end_reason reason,unsigned int packets)
     assert(next==count);
     assert(closed==(failure!=1));
 }
+#if defined(__linux__)
+static void init_ready(void)
+{
+    opts.readiness=&ready;
+    ready.state=RDY_STARTING;
+}
+
+static void check_pcap_initialization(void)
+{
+    char expected[128];
+
+    begin(0);append(PCAP_ERROR_BREAK,0,0);run(0,PCAP_END_BREAK,0);
+    assert(direction==1 && nonblock==1);
+    begin(0);link_type=DLT_LINUX_SLL;append(PCAP_ERROR_BREAK,0,0);
+    run(0,PCAP_END_BREAK,0);assert(direction==1);
+    puts("PASS PCAP-INIT-T09");
+
+    begin(0);init_ready();failure=5;run(-1,PCAP_END_ERROR,0);
+    assert(direction==1 && !nonblock && !readied && !serviced);
+    assert(ready.state==RDY_STARTING);
+    puts("PASS PCAP-INIT-T10");
+    for(int v=0;v<=3;v+=3)
+    {
+        begin(0);opts.verbose=v;failure=5;run(-1,PCAP_END_ERROR,0);
+        assert(diagnostic_level==LOG_ERR);
+        assert(strstr(diagnostic,"Error setting PCAP incoming direction"));
+        assert(strstr(diagnostic,"inert pcap diagnostic"));
+    }
+    puts("PASS PCAP-INIT-T11");
+
+    begin(0);opts.pcap_any_direction=1;failure=5;
+    append(PCAP_ERROR_BREAK,0,0);run(0,PCAP_END_BREAK,0);
+    assert(!direction && nonblock==1);
+    puts("PASS PCAP-INIT-T12");
+
+    begin(0);link_type=DLT_NULL;failure=5;
+    append(PCAP_ERROR_BREAK,0,0);run(0,PCAP_END_BREAK,0);
+    assert(!direction && nonblock==1 && direction_skipped==1);
+    assert(opts.data_link_offset==4);
+    puts("PASS PCAP-INIT-T13");
+
+    begin(1);failure=5;append(0,0,0);run(0,PCAP_END_EOF,0);
+    assert(!direction && !nonblock && !direction_skipped);
+    assert(!readied && !serviced);
+    puts("PASS PCAP-INIT-T14");
+
+    begin(0);append(PCAP_ERROR_BREAK,0,0);run(0,PCAP_END_BREAK,0);
+    assert(nonblock_value==DEF_PCAP_NONBLOCK && DEF_PCAP_NONBLOCK==1);
+    puts("PASS PCAP-INIT-T15");
+
+    begin(0);init_ready();failure=4;run(-1,PCAP_END_ERROR,0);
+    snprintf(expected,sizeof(expected),"nonblocking to %i:",DEF_PCAP_NONBLOCK);
+    assert(strstr(diagnostic,expected) && diagnostic_level==LOG_ERR);
+    assert(strstr(diagnostic,"inert nonblocking diagnostic"));
+    assert(!readied && !serviced && nonblock_value==DEF_PCAP_NONBLOCK);
+    puts("PASS PCAP-INIT-T16");
+
+    begin(0);init_ready();failure=1;run(-1,PCAP_END_ERROR,0);
+    assert(!closed && !readied && !direction && !nonblock);
+    puts("PASS PCAP-INIT-T17");
+
+    begin(0);init_ready();opts.config[CONF_PCAP_FILTER]="inert";
+    failure=2;run(-1,PCAP_END_ERROR,0);
+    assert(closed==1 && !frees && !readied && !direction);
+    puts("PASS PCAP-INIT-T18");
+
+    begin(0);init_ready();opts.config[CONF_PCAP_FILTER]="inert";
+    failure=3;run(-1,PCAP_END_ERROR,0);
+    assert(closed==1 && frees==1 && !readied && !direction);
+    puts("PASS PCAP-INIT-T19");
+
+    for(int which=4;which<=5;++which)
+    {
+        begin(0);opts.config[CONF_PCAP_FILTER]="inert";failure=which;
+        run(-1,PCAP_END_ERROR,0);assert(closed==1 && frees==1);
+    }
+    puts("PASS PCAP-INIT-T20");
+
+    begin(0);init_ready();append(PCAP_ERROR_BREAK,0,0);
+    run(0,PCAP_END_BREAK,0);
+    assert(readied==1 && ready.state==RDY_READY && direction==1 && nonblock==1);
+    puts("PASS PCAP-INIT-T21");
+
+    begin(0);stopping=1;run(0,PCAP_END_SIGNAL,0);
+    assert(!serviced && !readied);
+    begin(0);init_ready();stopping=1;run(-1,PCAP_END_ERROR,0);
+    assert(readied==1 && ready.state==RDY_STARTING && !serviced);
+    puts("PASS PCAP-INIT-T22");
+
+    begin(0);failure=5;run(-1,PCAP_END_ERROR,0);
+    begin(0);init_ready();append(PCAP_ERROR_BREAK,0,0);
+    run(0,PCAP_END_BREAK,0);assert(readied==1 && direction==1);
+    puts("PASS PCAP-INIT-T23");
+
+    begin(1);append(2,0,0);append(0,0,0);run(0,PCAP_END_EOF,2);
+    assert(processed==2 && !direction && !nonblock);
+    begin(0);opts.packet_ctr_limit=1;append(2,0,0);
+    run(0,PCAP_END_LIMIT,2);assert(processed==2);
+    puts("PASS PCAP-INIT-T24");
+}
+#endif
+
 int main(void)
 {
     begin(1); append(0,0,0); run(0,PCAP_END_EOF,0);
@@ -246,6 +362,9 @@ int main(void)
     begin(0);opts.test=0;opts.enable_fw=1;stopping=1;
     run(0,PCAP_END_SIGNAL,0);assert(!firewall_checks && !cycle_checks);
     puts("PASS MAINT-T16");
+#if defined(__linux__)
+    check_pcap_initialization();
+#endif
     return 0;
 }
 #else

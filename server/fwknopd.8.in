@@ -657,7 +657,7 @@ Sets the number of microseconds to passed as an argument to usleep() in the pcap
 .PP
 \fBENABLE_PCAP_ANY_DIRECTION\fR \fI<Y/N>\fR
 .RS 4
-Controls whether fwknopd is permitted to sniff SPA packets regardless of whether they are received on the sniffing interface or sent from the sniffing interface\&. In the later case, this can be useful to have fwknopd sniff SPA packets that are forwarded through a system and destined for a different network\&. If the sniffing interface is the egress interface for such packets, then this variable will need to be set to "Y" in order for fwknopd to see them\&. The default is "N" so that fwknopd only looks for SPA packets that are received on the sniffing interface (note that this is independent of promiscuous mode)\&.
+On Linux live PCAP, the default N requests incoming capture, while Y leaves direction unrestricted\&. Values are case-insensitive\&. The \fB--pcap-any-direction\fR option overrides the configuration value\&. Invalid effective values are rejected\&. Failure to configure a required direction prevents successful initialization\&. Existing link-type exceptions are retained and logged\&. Offline PCAP does not apply this live capture setting\&. This option is independent of promiscuous mode\&.
 .RE
 .PP
 \fBSYSLOG_IDENTITY\fR \fI<identity>\fR
