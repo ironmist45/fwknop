@@ -70,6 +70,7 @@ jobs:
           persist-credentials: false
 
       - name: Verify source baseline
+        id: source_guard
         run: |
           set -euo pipefail
 
@@ -190,8 +191,8 @@ jobs:
               c70e9e2d275ab7592f5bdb8b7dfac047883840434cb2a08df88537726af642b9)
           git show HEAD:test/check-replay-lifecycle.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              369b959d2328f4c677dda114b969a217747a111487c385afffe51df0794c46f3)
-          printf "%s\n" "PASS B5-OBS-14-CI-01 approved reload link input"
+              cd29e8f5e3802a044c042591fe000758e00f2486f4aec7f92d8cd0d5ef13a98d)
+          printf "%s\n" "PASS B5-TEST-SUMMARY-01 approved lifecycle reporting input"
           # OBS-15: pin the reviewed stop contract and regression.
           test "$(git ls-tree "$frozen" -- server/fwknopd_common.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd_common.h" |
@@ -599,6 +600,20 @@ jobs:
           server/utils.h 89d5691287422eb39d601a6e69705fde50d4b892b5927837653eebc0acb256e6 966b5359f779edec448c1412ea93c3fe614525b4329663336f6f5f1c0c7fd91e
           B5_HEADERS_PINS
           printf "%s\n" "PASS B5-HEADERS-01 approved source identities"
+          # B5-TEST-SUMMARY-01: pin the reporting module and its self-tests.
+          test "$(git ls-tree HEAD -- ci/build-bionic.sh | cut -d" " -f1)" = 100755
+          git show HEAD:ci/build-bionic.sh |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              b4ab1bae2175f37e36e43cb4681a27d0300d165cdee772e6e8d106aa59f5772c)
+          test "$(git ls-tree HEAD -- ci/test-summary.py | cut -d" " -f1)" = 100644
+          git show HEAD:ci/test-summary.py |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              8b2c0e4f85d834bb85725fa9585b0f9981d45a1aef1f3b48a00ac144fe339fb6)
+          test "$(git ls-tree HEAD -- ci/test-summary-selftest.py | cut -d" " -f1)" = 100644
+          git show HEAD:ci/test-summary-selftest.py |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              18d6386399cafe4f250028aa46979d0fec166044813e5bd854053bfbfc5cd43c)
+          printf "%s\n" "PASS B5-TEST-SUMMARY-01 approved reporting sources"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/replay_cache.c' \
             ':(exclude)server/incoming_spa.c' \
@@ -649,6 +664,7 @@ jobs:
             ':(exclude)docs/bionic/DEPLOYMENT.md' ':(exclude)docs/bionic/ROLLBACK.md' \
             ':(exclude)test/check-replay-lifecycle.sh' \
             ':(exclude)debian/changelog' ':(exclude)ci/build-bionic.sh' \
+            ':(exclude)ci/test-summary.py' ':(exclude)ci/test-summary-selftest.py' \
             ':(exclude)ci/check-bionic-packages.sh' ':(exclude)ci/bionic5/transition.sh' \
             ':(exclude)client/cmd_opts.h' \
             ':(exclude)client/config_init.h' \
@@ -764,6 +780,7 @@ jobs:
           bash -n ci/bionic5/compile-driver.sh
           bash -n test/check-replay-package.sh
           bash -n test/check-replay-lifecycle.sh
+          python3 -I -B ci/test-summary-selftest.py
 
           git log -1 --format=fuller \
             > "$ARTIFACT_ROOT/runner/source-commit.txt"
@@ -771,6 +788,7 @@ jobs:
           sha256sum \
             ci/Dockerfile.bionic \
             ci/build-bionic.sh \
+            ci/test-summary.py ci/test-summary-selftest.py \
             ci/check-bionic-packages.sh \
             ci/bionic5/{package-policy.txt,bionic4.sha256,transition.sh,compile-driver.sh,abi-probe.c} \
             test/check-replay-package.sh test/replay-package.c \
@@ -819,6 +837,7 @@ jobs:
             debian/rules \
             debian/changelog \
             test/check-replay-lifecycle.sh \
+            ci/test-summary.py ci/test-summary-selftest.py \
             ci/bionic5/package-policy.txt \
             ci/bionic5/compile-driver.sh \
             ci/bionic5/transition.sh \
@@ -1015,6 +1034,8 @@ jobs:
             sha256sum -c SHA256SUMS
 
             test "$(cat BUILD_EXIT_CODE)" = 0
+            test "$(cat QUALIFICATION_EXIT_CODE)" = 0
+            python3 -I -B "$GITHUB_WORKSPACE/ci/test-summary.py" verify --out "$PWD"
             test "$(cat SOURCE_COMMIT)" = "$GITHUB_SHA"
             test "$(cat SOURCE_SHA256)" = "$SOURCE_SHA256"
             test "$(cat cache-cli.status)" = PASS
@@ -1045,6 +1066,7 @@ jobs:
           set -euo pipefail
           inputs=$(mktemp -d "$RUNNER_TEMP/fwknop-t22.XXXXXXXX")
           evidence="$ARTIFACT_ROOT/runner"
+          printf 'FAIL\n' > "$evidence/transition.status"
           old=2.6.11-0+local.bionic4
           candidate=2.6.11-0+local.bionic5
           cp ci/bionic5/{bionic4.sha256,transition.sh,abi-probe.c} \
@@ -1115,7 +1137,35 @@ jobs:
             docker rm -f "$CONTAINER_NAME"
           fi
 
+      - name: Preserve pre-upload qualification summary
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+          SOURCE_GUARD_OUTCOME: ${{ steps.source_guard.outcome }}
+        run: |
+          set -euo pipefail
+          ARTIFACT_ROOT=${ARTIFACT_ROOT:-"$RUNNER_TEMP/fwknop-artifacts"}
+          mkdir -p "$ARTIFACT_ROOT/runner"
+          target="$ARTIFACT_ROOT/runner/qualification-summary.txt"
+          rc=0
+          if [[ "$SOURCE_GUARD_OUTCOME" == success && -f ci/test-summary.py ]]; then
+            python3 -I -B ci/test-summary.py runner --root "$ARTIFACT_ROOT" \
+              --phase before-upload --result "$RESULT" --target "$target" || rc=$?
+          else
+            rc=1
+          fi
+          if [[ ! -s "$target" ]]; then
+            printf '%s\n' 'Qualification report unavailable' \
+              '=== CI CHECKS: NOT READY ===' \
+              '=== RELEASE READINESS: NOT READY (missing report) ===' > "$target"
+            rc=1
+          fi
+          cat "$target"
+          (cd "$ARTIFACT_ROOT/runner" && sha256sum qualification-summary.txt > qualification-summary.sha256)
+          exit "$rc"
+
       - name: Upload packages and build evidence
+        id: upload_evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1129,32 +1179,30 @@ jobs:
         if: always()
         env:
           RESULT: ${{ job.status }}
+          SOURCE_GUARD_OUTCOME: ${{ steps.source_guard.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload_evidence.outcome }}
         run: |
           set -euo pipefail
           ARTIFACT_ROOT=${ARTIFACT_ROOT:-"$RUNNER_TEMP/fwknop-artifacts"}
-          report="$ARTIFACT_ROOT/packages/test-summary.txt"
-          diff="$ARTIFACT_ROOT/runner/build-diff.txt"
-          {
-            if [[ -s "$diff" ]]; then cat "$diff"; else echo 'Previous build comparison unavailable'; fi
-            printf '\nWorkflow before summary: %s\n' "$RESULT"
-            if [[ -s "$report" ]]; then
-              if [[ "$RESULT" == success ]]; then
-                test "$(cat "$ARTIFACT_ROOT/runner/transition.status")" = PASS
-                sed '/^=== CI CHECKS:/i T22 Bionic5 transition       PASS' "$report"
-              else
-                sed '/^=== RELEASE READINESS:/d; /^=== CI CHECKS:/d' "$report"
-                echo '=== CI CHECKS: NOT READY ==='
-                echo '=== RELEASE READINESS: NOT READY (workflow incomplete or failed) ==='
-              fi
-            else
-              echo '=== TEST SUMMARY ==='
-              echo 'Container report unavailable'
-              echo '=== RELEASE READINESS: NOT READY (missing report) ==='
-            fi
-          } | tee "$RUNNER_TEMP/final-summary.txt"
+          target="$RUNNER_TEMP/final-summary.txt"
+          rc=0
+          if [[ "$SOURCE_GUARD_OUTCOME" == success && -f ci/test-summary.py ]]; then
+            python3 -I -B ci/test-summary.py runner --root "$ARTIFACT_ROOT" \
+              --phase after-upload --result "$RESULT" --upload "$UPLOAD_OUTCOME" \
+              --target "$target" || rc=$?
+          else
+            rc=1
+          fi
+          if [[ ! -s "$target" ]]; then
+            printf '%s\n' 'Qualification report unavailable' \
+              '=== CI CHECKS: NOT READY ===' \
+              '=== RELEASE READINESS: NOT READY (missing report) ===' > "$target"
+            rc=1
+          fi
+          cat "$target"
           {
             echo '### Bionic qualification'
             echo
-            sed 's/^/    /' "$RUNNER_TEMP/final-summary.txt"
+            sed 's/^/    /' "$target"
           } >> "$GITHUB_STEP_SUMMARY"
-          test -s "$report"
+          exit "$rc"

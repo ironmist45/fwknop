@@ -190,53 +190,14 @@ POLICY
     record lintian "$overall"
 }
 
-test_summary() {
-    local key value label reason='' verdict=READY skipped=0
+# Retain a diagnostic report even when extraction or report generation fails.
+fallback_summary() {
     printf '\n=== TEST SUMMARY ===\n'
-    while IFS='|' read -r key label; do
-        value='NOT RUN'
-        if [[ -s "$OUT/$key.status" ]]; then value=$(<"$OUT/$key.status"); fi
-        printf '%-28s %s\n' "$label" "$value"
-        if [[ $key == lintian && $value == 'PASS WITH OVERRIDES' ]]; then
-            continue
-        elif [[ $value == 'NOT RUN' ]]; then
-            skipped=$((skipped+1))
-        elif [[ $value != PASS && $value != 'PASS ('* ]]; then
-            reason="${reason:+$reason, }$label $value"
-        fi
-    done <<'CHECKS'
-packages|Packages and versions
-info|Texinfo freshness
-policy|Package policy and ELF
-cache-cli|Bionic5 cache CLI
-replay-lifecycle|B5-03.5 replay lifecycle
-dc2|B5-04 DC2 format/policy/GC
-safeguards|B5-05.2 runtime safeguards
-diagnostics|B5-05.3 DC2 diagnostics
-remediation|B5-05.4 F01-F04
-sigchld|B4-BE-001 SIGCHLD
-models-c99|Model suite (c99)
-mutants-c99|Synthetic mutants (c99)
-models-c11|Model suite (c11)
-mutants-c11|Synthetic mutants (c11)
-product|Product tests
-sanitized|ASan and UBSan
-expiry-build|Expiry (compile only)
-server-check|Server Automake
-cunit|CUnit (separate)
-wextra|Compiler warning audit
-lintian|Lintian
-CHECKS
-    if [[ -s "$OUT/lintian-summary.txt" ]]; then cat "$OUT/lintian-summary.txt"; fi
-    printf 'Autopkgtest                  NOT RUN (separate from CUnit)\n'
-    printf 'Build exit code              %s\n' "$build_status"
-    if (( skipped )); then reason="${reason:+$reason, }$skipped checks not run"; fi
-    if (( build_status )); then reason="${reason:+$reason, }build failed"; fi
-    if [[ -n $reason ]]; then verdict='NOT READY'; fi
-    printf '=== CI CHECKS: %s ===\n' "$verdict"
-    # This workflow never installs or runs the packages in the acceptance VM.
-    printf '=== RELEASE READINESS: NOT READY (%sfinal artifact verification pending) ===\n' \
-        "${reason:+$reason, }"
+    printf '%s\n' 'Qualification report unavailable or invalid'
+    printf '%-28s %s\n' 'Build exit code' "$build_status"
+    printf '%-28s %s\n' 'Qualification exit code' 1
+    printf '%s\n' '=== CI CHECKS: NOT READY ==='
+    printf '%s\n' '=== RELEASE READINESS: NOT READY (final artifact verification pending) ==='
 }
 
 check_models() {
@@ -323,6 +284,13 @@ build_main() {
 
     [[ -f configure.ac && -f debian/control ]] ||
         fail "Incomplete source archive"
+
+    if [[ ${FWKNOP_QUALIFY_AUDIT:-0} == 1 ]]; then
+        record test-summary-selftest FAIL
+        python3 -I -B ci/test-summary-selftest.py 2>&1 |
+            tee "$OUT/summary-selftest.log"
+        record test-summary-selftest PASS
+    fi
 
     [[ -x debian/rules ]] ||
         fail "Missing executable debian/rules"
@@ -624,7 +592,28 @@ fi
 
 printf '%s\n' "$build_status" > "$OUT/BUILD_EXIT_CODE"
 
-test_summary | tee "$OUT/test-summary.txt" >> "$OUT/build.log"
+qualification_mode=package-only
+if [[ ${FWKNOP_QUALIFY_AUDIT:-0} == 1 ]]; then
+    qualification_mode=full
+fi
+qualification_status=1
+if python3 -I -B "$BUILD_ROOT/source/ci/test-summary.py" container \
+    --out "$OUT" --build-status "$build_status" --mode "$qualification_mode" &&
+    [[ -s "$OUT/test-summary.txt" && -s "$OUT/QUALIFICATION_EXIT_CODE" &&
+       -s "$OUT/regression-summary.json" && -s "$OUT/regression-results.tsv" ]]
+then
+    qualification_status=$(<"$OUT/QUALIFICATION_EXIT_CODE")
+else
+    qualification_status=invalid
+fi
+
+if [[ $qualification_status != 0 && $qualification_status != 1 ]]; then
+    qualification_status=1
+    printf '1\n' > "$OUT/QUALIFICATION_EXIT_CODE"
+    fallback_summary > "$OUT/test-summary.txt"
+fi
+
+cat "$OUT/test-summary.txt" >> "$OUT/build.log"
 
 # Generate the manifest outside the artifact directory.
 # This prevents concurrent reading and writing of SHA256SUMS.
@@ -656,6 +645,12 @@ if [[ "$build_status" -ne 0 ]]; then
     cat "$OUT/test-summary.txt"
     printf '[FAIL] Build failed. Diagnostic evidence retained.\n' >&2
     exit "$build_status"
+fi
+
+if [[ $qualification_mode == full && $qualification_status != 0 ]]; then
+    cat "$OUT/test-summary.txt"
+    printf '[FAIL] Qualification incomplete. Diagnostic evidence retained.\n' >&2
+    exit 1
 fi
 
 printf '[PASS] Build artifacts and checksums generated.\n'

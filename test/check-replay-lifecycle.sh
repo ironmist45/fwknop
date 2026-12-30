@@ -36,6 +36,15 @@ flags=(-std=gnu11 -include config.h -O1 -g -DHAVE_CONFIG_H -I. -Icommon -Ilib -I
        '-DSYSCONFDIR="/etc"' '-DSYSRUNDIR="/run"'
        -ffunction-sections -fdata-sections "-Wl,--gc-sections" -no-pie
        "-fsanitize=address,undefined" -fno-sanitize-recover=all)
+# Delimit only the existing test invocations. END is reached only on success.
+summary_begin() {
+    printf 'FWKNOP-SUMMARY BEGIN %s\n' "$1"
+}
+
+summary_end() {
+    printf 'FWKNOP-SUMMARY END %s\n' "$1"
+}
+
 validate() {
     if [[ -n $libdir ]]; then
         LD_LIBRARY_PATH="$libdir" "$daemon" -c "$work/local.conf" --exit-parse-digest-cache "$@"
@@ -80,77 +89,117 @@ if [[ $suite != dc2 ]]; then
                 if [[ $model != supported ]]; then model_flags=(-D"$model"); fi
                 gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror "${model_flags[@]}" \
                     test/offline-pcap-contract.c -o "$work/offline-contract"
+                case $model in
+                    supported) summary_profile=offline-supported ;;
+                    OFFLINE_MODEL_DBM) summary_profile=offline-dbm ;;
+                    OFFLINE_MODEL_NO_CACHE) summary_profile=offline-no-cache ;;
+                esac
+                summary_begin "${opt#-}/$summary_profile"
                 "$work/offline-contract"
+                summary_end "${opt#-}/$summary_profile"
             done
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DOFFLINE_MODEL_COMMAND \
                 test/offline-pcap-contract.c server/cmd_cycle.c common/strlcpy.c \
                 -o "$work/offline-command"
+            summary_begin "${opt#-}/offline-command"
             "$work/offline-command"
+            summary_end "${opt#-}/offline-command"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DOFFLINE_MODEL_CACHE \
                 test/offline-pcap-contract.c server/replay_cache.c common/fko_util.c \
                 common/strlcpy.c common/strlcat.c "${dc_sources[@]}" \
                 lib/.libs/libfko.a -o "$work/offline-cache"
+            summary_begin "${opt#-}/offline-cache"
             "$work/offline-cache" "$work/offline-cache-$opt"
+            summary_end "${opt#-}/offline-cache"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/capture-maintenance-contract.c server/capture_maintenance.c -o "$work/maintenance-contract"
+            summary_begin "${opt#-}/maintenance-contract"
             "$work/maintenance-contract" > "$work/maint-common-results"
             cat "$work/maint-common-results"
+            summary_end "${opt#-}/maintenance-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/tcp-child-stop.c server/{tcp_server,sig_handler,utils,readiness}.c \
                 "-Wl,--wrap=waitpid,--wrap=kill,--wrap=clock_gettime,--wrap=nanosleep,--wrap=exit,--wrap=fork,--wrap=socket,--wrap=usleep" \
                 "${libs[@]}" -o "$work/tcp-child-stop"
+            summary_begin "${opt#-}/tcp-child-stop"
             "$work/tcp-child-stop"
+            summary_end "${opt#-}/tcp-child-stop"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/tcp-child-isolation.c server/sig_handler.c server/readiness.c \
                 "-Wl,--wrap=fork,--wrap=getpid,--wrap=getppid,--wrap=sigprocmask,--wrap=sigaction,--wrap=close,--wrap=open,--wrap=fcntl,--wrap=socket,--wrap=setsockopt,--wrap=bind,--wrap=listen,--wrap=select,--wrap=accept,--wrap=shutdown,--wrap=usleep,--wrap=waitpid,--wrap=_exit,--wrap=closelog" \
                 "${libs[@]}" -o "$work/tcp-child-isolation"
+            summary_begin "${opt#-}/tcp-child-isolation"
             "$work/tcp-child-isolation"
+            summary_end "${opt#-}/tcp-child-isolation"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/pid-fd-contract.c server/readiness.c -o "$work/pid-fd-contract"
+            summary_begin "${opt#-}/pid-fd-contract"
             "$work/pid-fd-contract"
+            summary_end "${opt#-}/pid-fd-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/cli-mode-contract.c -o "$work/cli-mode-contract"
+            summary_begin "${opt#-}/cli-mode-contract"
             "$work/cli-mode-contract" > "$work/pcap-init-cli-results"
             cat "$work/pcap-init-cli-results"
+            summary_end "${opt#-}/cli-mode-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DRST_TEST_CLI \
                 test/restart-contract.c server/readiness.c -o "$work/restart-cli"
+            summary_begin "${opt#-}/restart-cli"
             "$work/restart-cli"
+            summary_end "${opt#-}/restart-cli"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/restart-contract.c server/readiness.c -o "$work/restart-report"
+            summary_begin "${opt#-}/restart-report"
             "$work/restart-report"
+            summary_end "${opt#-}/restart-report"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/capture-backend-contract.c server/readiness.c -o "$work/capture-contract"
+            summary_begin "${opt#-}/capture-contract"
             "$work/capture-contract"
+            summary_end "${opt#-}/capture-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DCAP_TEST_UDP \
                 test/capture-backend-contract.c common/strlcpy.c server/readiness.c server/capture_maintenance.c \
                 "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=ppoll,--wrap=recvfrom" \
                 -o "$work/capture-udp-contract"
+            summary_begin "${opt#-}/capture-udp-contract"
             "$work/capture-udp-contract"
+            summary_end "${opt#-}/capture-udp-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/udp-receive-contract.c \
                 "-Wl,--wrap=socket,--wrap=fcntl,--wrap=bind,--wrap=close,--wrap=ppoll,--wrap=recvfrom,--wrap=inet_ntop" \
                 -o "$work/udp-receive-contract"
+            summary_begin "${opt#-}/udp-receive-contract"
             "$work/udp-receive-contract" > "$work/maint-udp-results"
             cat "$work/maint-udp-results"
+            summary_end "${opt#-}/udp-receive-contract"
             gcc "-Itest/nfq-model" "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/nfq-event-contract.c \
                 "-Wl,--wrap=recv,--wrap=fcntl,--wrap=usleep" \
                 -o "$work/nfq-event-contract"
+            summary_begin "${opt#-}/nfq-event-contract"
             "$work/nfq-event-contract" > "$work/nfq-event-results"
             cat "$work/nfq-event-results"
+            summary_end "${opt#-}/nfq-event-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DNFQ_CFG_MODEL_ENABLED \
                 test/nfq-config-contract.c common/fko_util.c common/strlcpy.c common/strlcat.c \
                 lib/.libs/libfko.a "${libs[@]}" -o "$work/nfq-config-contract"
+            summary_begin "${opt#-}/nfq-config-contract"
             "$work/nfq-config-contract" > "$work/nfq-config-results"
             cat "$work/nfq-config-results"
+            summary_end "${opt#-}/nfq-config-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DNFQ_CFG_MODEL_ENABLED \
                 test/capture-backend-contract.c server/readiness.c -o "$work/capture-nfq-contract"
+            summary_begin "${opt#-}/capture-nfq-contract"
             "$work/capture-nfq-contract" > "$work/capture-nfq-results"
             cat "$work/capture-nfq-results"
+            summary_end "${opt#-}/capture-nfq-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DNFQ_CFG_MODEL_DISABLED \
                 test/nfq-config-contract.c -o "$work/nfq-config-disabled"
+            summary_begin "${opt#-}/nfq-config-disabled"
             "$work/nfq-config-disabled" > "$work/nfq-disabled-results"
             cat "$work/nfq-disabled-results"
+            summary_end "${opt#-}/nfq-config-disabled"
+            summary_begin "${opt#-}/nfq-composite"
             grep -Fxq 'PASS NFQ-CFG-NORMALIZE-EQUIVALENT' "$work/nfq-config-results"
             grep -Fxq 'PASS NFQ-CFG-RELOAD-EQUIVALENT' "$work/capture-nfq-results"
             grep -Fxq 'PASS NFQ-CFG-RELOAD-DELAY' "$work/capture-nfq-results"
@@ -167,10 +216,13 @@ if [[ $suite != dc2 ]]; then
             for ((n=1; n<=24; ++n)); do printf 'PASS NFQ-CFG-T%02d\n' "$n"; done \
                 > "$work/nfq-cfg-expected"
             cmp "$work/nfq-cfg-expected" "$work/nfq-cfg-actual"
+            summary_end "${opt#-}/nfq-composite"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/pcap-termination-contract.c -Wl,--wrap=usleep -o "$work/pcap-termination-contract"
+            summary_begin "${opt#-}/pcap-termination-contract"
             "$work/pcap-termination-contract" > "$work/maint-pcap-results"
             cat "$work/maint-pcap-results"
+            summary_end "${opt#-}/pcap-termination-contract"
             # Require each initialization contract exactly once.
             grep -hE '^PASS PCAP-INIT-T[0-9][0-9]$' \
                 "$work/pcap-init-cli-results" "$work/maint-pcap-results" |
@@ -178,6 +230,7 @@ if [[ $suite != dc2 ]]; then
             for ((n=1; n<=24; ++n)); do printf 'PASS PCAP-INIT-T%02d\n' "$n"; done \
                 > "$work/pcap-init-expected"
             cmp "$work/pcap-init-expected" "$work/pcap-init-actual"
+            summary_begin "${opt#-}/maintenance-composite"
             grep -Fxq 'PASS MAINT-PARITY-PCAP' "$work/maint-pcap-results"
             grep -Fxq 'PASS MAINT-PARITY-UDP' "$work/maint-udp-results"
             grep -Fxq 'PASS MAINT-PARITY-NFQ' "$work/nfq-event-results"
@@ -190,26 +243,39 @@ if [[ $suite != dc2 ]]; then
             { for ((n=1; n<=26; ++n)); do printf 'PASS MAINT-T%02d\n' "$n"; done
               printf 'PASS MAINT-T28\n'; } > "$work/maint-expected"
             cmp "$work/maint-expected" "$work/maint-actual"
+            summary_end "${opt#-}/maintenance-composite"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror -DPCAP_TEST_NATIVE_EOF \
                 test/pcap-termination-contract.c -Wl,--wrap=usleep -lpcap -o "$work/pcap-native-eof"
+            summary_begin "${opt#-}/pcap-native-eof"
             "$work/pcap-native-eof" "$work/empty-$opt.pcap"
+            summary_end "${opt#-}/pcap-native-eof"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/readiness-contract.c server/readiness.c -o "$work/readiness-contract"
+            summary_begin "${opt#-}/readiness-contract"
             "$work/readiness-contract"
+            summary_end "${opt#-}/readiness-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/key-output-contract.c -o "$work/key-output-contract"
+            summary_begin "${opt#-}/key-output-contract"
             "$work/key-output-contract"
+            summary_end "${opt#-}/key-output-contract"
             gcc "${flags[@]}" "$opt" -Iclient -Wall -Wextra -Werror \
                 test/client-key-output-contract.c common/strlcat.c \
                 -o "$work/client-key-output-contract"
+            summary_begin "${opt#-}/client-key-output-contract"
             "$work/client-key-output-contract"
+            summary_end "${opt#-}/client-key-output-contract"
             gcc "${flags[@]}" "$opt" -Iclient -Wall -Wextra -Werror \
                 test/client-rc-save-contract.c client/utils.c common/fko_util.c \
                 common/strlcpy.c common/strlcat.c -o "$work/client-rc-save-contract"
+            summary_begin "${opt#-}/client-rc-save-contract"
             "$work/client-rc-save-contract"
+            summary_end "${opt#-}/client-rc-save-contract"
             gcc "${flags[@]}" "$opt" -Wall -Wextra -Werror \
                 test/key-destination-contract.c -o "$work/key-destination-contract"
+            summary_begin "${opt#-}/key-destination-contract"
             "$work/key-destination-contract"
+            summary_end "${opt#-}/key-destination-contract"
         done
         gcc "${flags[@]}" -Wall -Wextra -Werror test/replay-wire.c \
             server/replay_cache_policy.c "-Wl,--wrap=time" "-Wl,--start-group" \
@@ -241,11 +307,13 @@ if [[ $suite != dc2 ]]; then
         printf 'ENABLE_DIGEST_PERSISTENCE N;\n' >>local.conf
         expect_failure
         printf '%s\n' '[PASS] daemon CLI, exit codes, redaction and no diagnostic writes'
+        summary_begin "O1/reload"
         ./reload "$work/cache" >reload.log 2>&1 || { tail -30 reload.log; exit 1; }
         grep -Fx '[PASS] F01 retained iptables counters and deadlines, rejected changed chain' reload.log
         grep -Fx '[PASS] PID lock retained across 100 signal-driven config resets' reload.log
         grep -Fx '[PASS] 100 config reloads with attempted path and policy changes' reload.log
         grep -Fx 'PASS MAINT-T27' reload.log
+        summary_end "O1/reload"
         if [[ -n $libdir ]]; then
             printf '%s\n' 'PASS B5-03.5 packaged CLI and replay lifecycle'
         fi
