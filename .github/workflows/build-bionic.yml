@@ -91,7 +91,7 @@ jobs:
               73d52831bb0d239a40351a695254c159ac1017c4b62942d4aa35cc6bc5511ac7)
           git show HEAD:server/fwknopd.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              a3f99410f0c908d35de9cc7a47ecf8a4c3eeec7ebdfe3bf1a750939fb933f63c)
+              44e65aa39545661d96d7390f577a874138c07b5a231f33aaa43440e86d9cd83c)
           test "$(git ls-tree "$frozen" -- server/fwknopd.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/fwknopd.h | cut -d" " -f1)" = 100644
           git show "$frozen:server/fwknopd.h" |

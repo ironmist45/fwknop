@@ -652,8 +652,6 @@ main(int argc, char **argv)
     log_msg(LOG_INFO, "Shutting Down fwknopd.");
 
     clean_exit(&opts, opts.offline_pcap ? NO_FW_CLEANUP : FW_CLEANUP, EXIT_SUCCESS);
-
-    return(EXIT_SUCCESS);  /* This never gets called */
 }
 
 static void set_locale(fko_srv_options_t *opts)
