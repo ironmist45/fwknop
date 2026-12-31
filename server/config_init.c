@@ -1943,96 +1943,138 @@ dump_config(const fko_srv_options_t *opts)
     fflush(stdout);
 }
 
-/* Print usage message...
+/* Print usage message.
 */
 void
 usage(void)
 {
-    fprintf(stdout, "\n%s server version %s\n%s - http://www.cipherdyne.org/fwknop/\n\n",
+    fprintf(stdout, "%s server version %s\n%s\nhttp://www.cipherdyne.org/fwknop/\n\n",
             MY_NAME, MY_VERSION, MY_DESC);
-    fprintf(stdout,
-      "Usage: fwknopd [options]\n"
-      "Select one operation; conflicting modes or invalid arguments are rejected.\n"
-      "Configuration dump includes configuration validation.\n\n"
-      " -a, --access-file       - Specify an alternate access.conf file.\n"
-      "     --access-folder     - Specify an access.conf folder. All .conf\n"
-      "                           files in this folder will be processed.\n"
-      " -c, --config-file       - Specify an alternate configuration file.\n"
-      " -f, --foreground        - Run fwknopd in the foreground (do not become\n"
-      "                           a background daemon).\n"
-      " -i, --interface         - Specify interface to listen for incoming SPA\n"
-      "                           packets.\n"
-      " -C, --packet-limit      - Limit the number of candidate SPA packets to\n"
-      "                           process and exit when this limit is reached.\n"
-      " -d, --digest-file       - Specify an alternate digest.cache file.\n"
-      " -D, --dump-config       - Dump the current fwknop configuration values.\n"
-      " -K, --kill              - Kill the currently running fwknopd.\n"
-      " -l, --locale            - Provide a locale setting other than the system\n"
-      "                           default.\n"
-#if USE_LIBNETFILTER_QUEUE
-      " -n, --nfq-capture       - Capture packets using libnetfilter_queue (falls\n"
-      "                           back to UDP server mode if not used).\n"
-#endif
-      " -O, --override-config   - Specify a file with configuration entries that will\n"
-      "                           override those in fwknopd.conf.\n"
-      " -p, --pid-file          - Specify an alternate fwknopd.pid file.\n"
-      " -P, --pcap-filter       - Specify a Berkeley packet filter statement to\n"
-      "                           override the PCAP_FILTER variable in fwknopd.conf.\n"
-      " -R, --restart           - Request a configuration reload of the running fwknopd.\n"
-      "                           Success does not confirm reload completion.\n"
-      "     --export-digest-cache-v1 PATH - Export complete DC2 history before pruning.\n"
-      "     --migrate-digest-cache PATH - Export v1 to a new bound DC2 file and exit.\n"
-      "     --rotate-digest-cache\n"
-      "                         - Rotate the digest cache file by renaming the file\n"
-      "                           to the same path with the -old suffix.\n"
-      " -r, --run-dir           - Set path to local state run directory.\n"
+    fputs(
+      "Usage: fwknopd [options]\n\n"
+      "Select one primary operation; conflicting modes or invalid arguments\n"
+      "are rejected. Configuration dump includes configuration validation.\n\n",
+      stdout);
 
-      " -S, --status            - Display the status of any running fwknopd process.\n"
-      " -t, --test              - Test mode, process SPA packets but do not make any\n"
-      "                           firewall modifications.\n"
-      " -U, --udp-server        - Set UDP server mode.\n"
-      " -v, --verbose           - Set verbose mode.\n"
-      "     --syslog-enable     - Allow messages to be sent to syslog even if the\n"
-      "                           foreground mode is set.\n"
-      " -V, --version           - Print version number.\n"
-      " -A, --afl-fuzzing       - Run in American Fuzzy Lop (AFL) fuzzing mode so\n"
-      "                           that plaintext SPA packets are accepted via stdin.\n"
-      " -h, --help              - Print this usage message and exit.\n"
-      "     --key-gen           - Generate keys and exit.\n"
-      "     --key-gen-file PATH - Generate keys to one regular file and exit\n"
-      "                          (Linux only; no links or special files).\n"
-      "     --key-len N         - Key length in key generation mode.\n"
-      "     --hmac-key-len N    - HMAC key length in key generation mode.\n"
-      "     --hmac-digest-type TYPE - HMAC digest in key generation mode.\n"
-      " --dump-serv-err-codes   - List all server error codes (only needed by the\n"
-      "                           test suite).\n"
-      " --exit-parse-config     - Parse config files and exit.\n"
-      " --exit-parse-digest-cache - Parse and validate digest cache and exit.\n"
-      " --fault-injection-tag   - Enable a fault injection tag (only needed by the\n"
-      "                           test suite).\n"
-      " --pcap-file             - Read potential SPA packets from an existing pcap\n"
-      "                           file.\n"
-      " --pcap-any-direction    - By default fwknopd processes packets that are\n"
-      "                           sent to the sniffing interface, but this option\n"
-      "                           enables processing of packets that originate from\n"
-      "                           an interface (such as in a forwarding situation).\n"
-      "     --fw-list           - List all firewall rules that fwknop has created\n"
-      "                           and then exit.\n"
-      "     --fw-list-all       - List all firewall rules in the complete policy,\n"
-      "                           including those that have nothing to do with\n"
-      "                           fwknop.\n"
-      "     --fw-flush          - Flush all firewall rules created by fwknop.\n"
-      "     --gpg-home-dir      - Specify the GPG home directory (this is normally\n"
-      "                           done in the access.conf file).\n"
-      "     --gpg-exe           - Specify the path to GPG (this is normally done in\n"
-      "                           the access.conf file).\n"
-      "     --sudo-exe          - Specify the path to sudo (the default path is\n"
-      "                           /usr/bin/sudo).\n"
-      " --no-firewd-check-support\n"
-      "                         - Disable test for 'firewall-cmd ... -C' support.\n"
-      " --no-ipt-check-support  - Disable test for 'iptables -C' support.\n"
-      "\n"
-    );
+    fputs(
+      "General:\n"
+      "  -h, --help                          Show this help and exit.\n"
+      "  -V, --version                       Print the version and exit.\n"
+      "\n",
+      stdout);
+
+    fputs(
+      "Configuration and paths:\n"
+      "  -c, --config-file FILE              Use an alternate configuration file.\n"
+      "  -a, --access-file FILE              Use an alternate access.conf file.\n"
+      "      --access-folder DIR             Process all .conf files in this\n"
+      "                                      directory.\n"
+      "  -O, --override-config FILE          Override fwknopd.conf entries from FILE.\n"
+      "  -r, --run-dir DIR                   Set the local runtime state directory.\n"
+      "  -p, --pid-file FILE                 Use an alternate fwknopd.pid file.\n"
+      "  -d, --digest-file FILE              Use an alternate digest.cache file.\n"
+      "  -l, --locale LOCALE                 Use a locale other than the system\n"
+      "                                      default.\n"
+      "      --gpg-home-dir DIR              Set the GPG home directory (normally set\n"
+      "                                      in access.conf).\n"
+      "      --gpg-exe PATH                  Set the GPG executable (normally set in\n"
+      "                                      access.conf).\n"
+      "      --sudo-exe PATH                 Set the sudo executable (default:\n"
+      "                                      /usr/bin/sudo).\n"
+      "\n",
+      stdout);
+
+    fputs(
+      "Daemon and service control:\n"
+      "  -f, --foreground                    Run in the foreground instead of as a\n"
+      "                                      background daemon.\n"
+      "  -S, --status                        Report the status of the running fwknopd.\n"
+      "  -R, --restart                       Request a configuration reload. Success\n"
+      "                                      does not confirm reload completion.\n"
+      "  -K, --kill                          Stop the running fwknopd.\n"
+      "  -v, --verbose                       Enable verbose logging.\n"
+      "      --syslog-enable                 Allow syslog messages in foreground mode.\n"
+      "\n",
+      stdout);
+
+    fputs(
+      "Packet capture:\n"
+      "  -i, --interface IFACE               Select the interface for incoming SPA\n"
+      "                                      packets.\n"
+      "  -P, --pcap-filter FILTER            Override the PCAP_FILTER configuration\n"
+      "                                      value.\n"
+      "  -C, --packet-limit N                Exit after processing N candidate SPA\n"
+      "                                      packets.\n"
+      "      --pcap-file FILE                Read potential SPA packets from a pcap\n"
+      "                                      file.\n"
+      "      --pcap-any-direction            Also process packets originating from the\n"
+      "                                      capture interface (e.g. forwarding).\n"
+      "  -U, --udp-server                    Use UDP server mode.\n"
+#if USE_LIBNETFILTER_QUEUE
+      "  -n, --nfq-capture                   Use libnetfilter_queue for packet\n"
+      "                                      capture.\n"
+#endif
+      "\n",
+      stdout);
+
+    fputs(
+      "Configuration and cache diagnostics:\n"
+      "  -D, --dump-config                   Validate and display the configuration.\n"
+      "      --exit-parse-config             Parse configuration files and exit.\n"
+      "      --exit-parse-digest-cache       Parse and validate the digest cache;\n"
+      "                                      exit.\n"
+      "\n",
+      stdout);
+
+    fputs(
+      "Digest cache maintenance:\n"
+      "      --migrate-digest-cache PATH     Export v1 to a new bound DC2 file and\n"
+      "                                      exit.\n"
+      "      --export-digest-cache-v1 PATH   Export complete DC2 history before\n"
+      "                                      pruning.\n"
+      "      --rotate-digest-cache           Rotate the digest cache at startup by\n"
+      "                                      renaming it with the -old suffix.\n"
+      "\n",
+      stdout);
+
+    fputs(
+      "Key generation:\n"
+      "      --key-gen                       Generate keys and exit.\n"
+      "      --key-gen-file PATH             Generate keys to one regular file and\n"
+      "                                      exit (Linux only; no links or special\n"
+      "                                      files).\n"
+      "      --key-len N                     Key length for key generation.\n"
+      "      --hmac-key-len N                HMAC key length for key generation.\n"
+      "      --hmac-digest-type TYPE         HMAC digest for key generation.\n"
+      "\n",
+      stdout);
+
+    fputs(
+      "Firewall operations:\n"
+      "      --fw-list                       List firewall rules created by fwknop and\n"
+      "                                      exit.\n"
+      "      --fw-list-all                   List the complete firewall policy and\n"
+      "                                      exit.\n"
+      "      --fw-flush                      Flush firewall rules created by fwknop.\n"
+      "      --no-firewd-check-support       Disable the 'firewall-cmd ... -C' support\n"
+      "                                      check.\n"
+      "      --no-ipt-check-support          Disable the 'iptables -C' support check.\n"
+      "\n",
+      stdout);
+
+    fputs(
+      "Testing and development:\n"
+      "  -t, --test                          Process SPA packets without modifying\n"
+      "                                      firewall rules.\n"
+      "  -A, --afl-fuzzing                   Run in American Fuzzy Lop (AFL) fuzzing\n"
+      "                                      mode; accept plaintext SPA packets via\n"
+      "                                      stdin.\n"
+      "      --dump-serv-err-codes           List server error codes (test suite\n"
+      "                                      only).\n"
+      "      --fault-injection-tag TAG       Enable a fault injection tag (test suite\n"
+      "                                      only).\n"
+      "\n",
+      stdout);
 
     return;
 }

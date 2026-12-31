@@ -224,7 +224,7 @@ jobs:
               37a1dc16f3de7c93ee70ab068bf30ce3ee1c0e46c10a3ec516ffadb14a28e01e)
           git show HEAD:server/config_init.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              efb716b20fd60070a13affa40da32dd848931255c31bce00616e0f4db1cd3c79)
+              a55c0e7e2762149048ed6bccebe53493d14c9247a58cec65d646d4756471c644)
           test -z "$(git ls-tree "$frozen" -- test/pid-fd-contract.c)"
           test "$(git ls-tree HEAD -- test/pid-fd-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pid-fd-contract.c |
