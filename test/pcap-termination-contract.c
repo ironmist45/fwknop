@@ -16,6 +16,7 @@ static int expect_tcp, child_pending, readiness_failure, stop_in_service;
 static int firewall_checks, cycle_checks, deep_checks;
 static char diagnostic[256];
 static int diagnostic_level, direction_skipped;
+static int graceful_messages, event_loop_started;
 
 void log_msg(int level, char *format, ...)
 {
@@ -24,6 +25,13 @@ void log_msg(int level, char *format, ...)
     va_start(ap,format);
     vsnprintf(diagnostic,sizeof(diagnostic),format,ap);
     va_end(ap);
+    if(strcmp(diagnostic,"Starting fwknopd main event loop.")==0)
+        event_loop_started=1;
+    if(strcmp(diagnostic,"Gracefully leaving the fwknopd event loop.")==0)
+    {
+        assert(level==LOG_INFO && event_loop_started);
+        ++graceful_messages;
+    }
     if(strstr(diagnostic,"PCAP incoming direction not applied"))
         ++direction_skipped;
 }
@@ -78,6 +86,7 @@ static void reset(int offline)
     firewall_checks=cycle_checks=deep_checks=0;
     diagnostic[0]=0;
     diagnostic_level=direction_skipped=0;
+    graceful_messages=event_loop_started=0;
     opts.config[CONF_ENABLE_PCAP_PROMISC]="N";
     opts.config[CONF_PCAP_FILE]=offline?"empty.pcap":NULL;
     opts.offline_pcap=offline;
@@ -164,6 +173,8 @@ static void run(int rv,enum pcap_end_reason reason,unsigned int packets)
 {
     assert(pcap_capture(&opts)==rv);
     assert(opts.pcap_end==reason && opts.packet_ctr==packets);
+    /* Exactly one notice on normal loop exit, never on a fatal path. */
+    assert(graceful_messages==(rv==0?1:0));
     assert(next==count);
     assert(closed==(failure!=1));
 }
@@ -280,6 +291,7 @@ int main(void)
     begin(1);opts.config[CONF_PCAP_FILE]="";
     assert(pcap_capture(&opts)==-1 && opts.pcap_end==PCAP_END_ERROR);
     assert(!offline_opens && !live_opens && !closed);
+    assert(!graceful_messages && !event_loop_started);
     puts("PASS OFFLINE-PCAP-NO-FALLBACK");
     begin(1);opts.packet_ctr_limit=1;append(1,0,0);
     run(0,PCAP_END_LIMIT,1);assert(!serviced && !maintained && !slept);
@@ -391,6 +403,7 @@ int main(int argc,char **argv)
     opts.config[CONF_PCAP_FILE]=argv[1];
     assert(pcap_capture(&opts)==0 && opts.pcap_end==PCAP_END_EOF);
     assert(opts.packet_ctr==0 && !processed && !slept);
+    assert(graceful_messages==1);
     pass(28);
     return 0;
 }

@@ -359,6 +359,7 @@ pcap_capture(fko_srv_options_t *opts)
         usleep(opts->pcap_loop_sleep);
     }
 
+    log_msg(LOG_INFO, "Gracefully leaving the fwknopd event loop.");
     rv = 0;
 out:
     if(rv != 0)

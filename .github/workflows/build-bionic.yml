@@ -140,7 +140,7 @@ jobs:
               d238b5f707dfb03a466078c6ad50a78b675575c4b2850b47ff4d7f78c22ee2e9)
           git show HEAD:server/pcap_capture.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              41f1a7192ab7facd430daf79690f87881ab93b6009fa7b7d6b71fa9fc6e50ca9)
+              cd3a540fdab4a1f3c6f3d2a65d247d63f185ddddc7dc929fc556d37c7173f730)
           # OBS-34: pin the reviewed PCAP initialization header.
           test "$(git ls-tree "$frozen" -- server/pcap_capture.h | cut -d" " -f1)" = 100644
           test "$(git ls-tree HEAD -- server/pcap_capture.h | cut -d" " -f1)" = 100644
@@ -347,7 +347,7 @@ jobs:
           test "$(git ls-tree HEAD -- test/pcap-termination-contract.c | cut -d" " -f1)" = 100644
           git show HEAD:test/pcap-termination-contract.c |
             sha256sum --strict -c <(printf '%s  -\n' \
-              fb0bbf274fdbeffe03f9762130e9e5b7972aa5d39f7d316b1a9e6bb1ae753d5b)
+              52eb77d8982bee58669dd1ad541b48ca0b251de8789930e97ac9cffa7d61c842)
           printf "%s\n" "PASS B5-OBS-25 approved PCAP termination contract"
           # OBS-26: exact reviewed client direct key-output revisions.
           test "$(git ls-tree "$frozen" -- client/config_init.c | cut -d" " -f1)" = 100644
