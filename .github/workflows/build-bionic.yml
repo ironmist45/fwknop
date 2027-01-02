@@ -23,7 +23,13 @@ jobs:
     name: Bionic amd64 binary packages
     if: >-
       github.repository == 'ironmist45/fwknop' &&
-      github.ref == 'refs/heads/backport/bionic'
+      (
+        github.ref == 'refs/heads/backport/bionic' ||
+        (
+          github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/fix/bionic-gpg-curve25519'
+        )
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -520,8 +526,8 @@ jobs:
           common/strlcpy.c 1b9491fb313b39393a6d555929bf62aabaeabdd611e115d6cc667def06912957 17999726a15294008167907371c78683722a86e7f6c20378d4cc37b105630352
           lib/base64.c 4aa4521b77546b3567beee30e51c241c3e6fe2924dce4b0a41648dd6bfff209e d0c0ee46fb27cf614721281ac5eec9a75e90ca3bc51d996efad80df5b95d242c
           lib/base64.h 6bdfad263e8fa39b6cc9fed6e081f916aaa9a191b9b126211e1f4101506c2196 f5e1b679a2ddef6c7ec71cb4ccc05e608071b92b0b4147fdbfb7cc060a2a0805
-          lib/cipher_funcs.c 29722e7fb1f876f86349b40405022c292635706d075cd3ec3d7d4052d9f59640 81be8d52bb59c03c83e9d4d81893b38378dfda859079bd28cb2785aa81ad2959
-          lib/cipher_funcs.h bc4710326ffd48dc4e636bae67941f7a248793293ccab142f69419a4755405fc c84a94fa87999d97465593407f1e2060486f806c881222a7fec04046a536cf94
+          lib/cipher_funcs.c 29722e7fb1f876f86349b40405022c292635706d075cd3ec3d7d4052d9f59640 0510b975769a6fd54ca81d4a0db0d6b1bd7d3aa4b98ef78494f9f705a85c93f3
+          lib/cipher_funcs.h bc4710326ffd48dc4e636bae67941f7a248793293ccab142f69419a4755405fc 1ca3dcdf28562eb11356d56dfc7e2eaf003f9b55e1df484ad7d2fc5eee722b0c
           lib/digest.c 8dce54e06e4a8d787d435bf3cedf0d00b84eb0adbf8cd780c6d9bd4d604cb7e0 1d5beeced89ee8081b40e8aca454cb627a73f4c5f8a409eefd0dbbdf47a17917
           lib/digest.h a2359214bf4ad2fa8edb3d4f0798f605215f60d526175cbd08afe565391b236b e51168fcd7b67481894af2c3aea985877c7809029c0613f0001f60cfca63a69e
           lib/fko.h 58efbbf895e3b50ad6552292e341400641d11e86554802cd54899153a3460a3d 09a8b67cf4aa906aa6aab578ee18c9b2bf9a9b78ae4ee8beca5dea0b3bd839ad
@@ -533,7 +539,7 @@ jobs:
           lib/fko_encode.c 120acb4b81d117fdf47fa2b1d53d44eb8f492ed9b38dabe640d2576d99aead2e 00fabf188fe28bbd822de76015874c7c28f6357c7a043d92cfafca6e8efaf291
           lib/fko_encryption.c 974313b381004670fc260e7aa8a4eff9a3e5dffe88bd7878f133f3d57c57e709 cb948f516b5756d0772b9689d07f05ff6bd61c04a427528695c2fc3304acfbd3
           lib/fko_error.c 0c79bde29424b45cdc42711a8b9d6f3bf6fef6f94e7031e35690eb1b63206b0c 967689b6a85612cfec1f40167ccd12fff499beedebf2fa0dafde898dd5050eb0
-          lib/fko_funcs.c 3432402a489ae8702f1a61d890c94ab0f5c870308e8a7a4b480fd557182d4788 eaab68816d07f90dcd60bacc2e1fda3da7cdf8c3a4552c5674c5703e767bd5c7
+          lib/fko_funcs.c 3432402a489ae8702f1a61d890c94ab0f5c870308e8a7a4b480fd557182d4788 affdb58b3d01085f8254c93dff152dd71242f86d7d04232766c8d065f24d2d89
           lib/fko_hmac.c 3d82a289f24b457b033ec5dc738928f753daf51563f44d6207a2ba1b716b01c5 0d098b326b63e12755616cf2828460211a29c17a7b6f70798a4cf438cdfe9162
           lib/fko_limits.h 6181b75546098d64adddeb350bdada2d6ce85053254b78518fb1f9b07820094d 595ffd4f67e66f92b5284cde9cbe4a3ea2bd29c2910c5c3ca1a8678699527fd4
           lib/fko_message.c 18b38e5c873820c5fddd720fc2c22814de1e21489c10d138e68c04a419c667a2 bf90e97b9cecb5f99b691fef441780098a695ac35022ec588f683ea49860ec86
@@ -604,16 +610,23 @@ jobs:
           test "$(git ls-tree HEAD -- ci/build-bionic.sh | cut -d" " -f1)" = 100755
           git show HEAD:ci/build-bionic.sh |
             sha256sum --strict -c <(printf '%s  -\n' \
-              b4ab1bae2175f37e36e43cb4681a27d0300d165cdee772e6e8d106aa59f5772c)
+              3d3d693ae2a0cd3b23fd73cbd64de1a327f3b2a0b198eedafeeece7773f50048)
           test "$(git ls-tree HEAD -- ci/test-summary.py | cut -d" " -f1)" = 100644
           git show HEAD:ci/test-summary.py |
             sha256sum --strict -c <(printf '%s  -\n' \
-              95626c1a6a38ff3e324aa1d38f3b6e2e6c99fe51faf719ffe775295a9e43eae7)
+              b4cafecafbdb8ac75777e2e464004424eb947bfc05bcbc8cb420d20ece340f41)
           test "$(git ls-tree HEAD -- ci/test-summary-selftest.py | cut -d" " -f1)" = 100644
           git show HEAD:ci/test-summary-selftest.py |
             sha256sum --strict -c <(printf '%s  -\n' \
-              84236446818aef2572c851e8e09390e37fdb058da9fbcf99599a9618277eea51)
+              f2f0c10ce3adb6d76712b08ea09c41a7f3ce6de84bdfea003f517e2a9f270f9a)
           printf "%s\n" "PASS B5-TEST-SUMMARY-01 approved reporting sources"
+          # GPG-395: pin the new independent offline prefix/HMAC contract.
+          test -z "$(git ls-tree "$frozen" -- test/gpg-prefix-contract.py)"
+          test "$(git ls-tree HEAD -- test/gpg-prefix-contract.py | cut -d" " -f1)" = 100644
+          git show HEAD:test/gpg-prefix-contract.py |
+            sha256sum --strict -c <(printf '%s  -\n' \
+              72a664853f139912c5d4d186ca6fbe8a5ed6ec30b19a68df479a8b05d036cad9)
+          printf "%s\n" "PASS GPG-395 approved prefix/HMAC contract source identity"
           git diff --exit-code --no-ext-diff "$frozen" HEAD -- . \
             ':(exclude)server/replay_cache.c' \
             ':(exclude)server/incoming_spa.c' \
@@ -665,6 +678,7 @@ jobs:
             ':(exclude)test/check-replay-lifecycle.sh' \
             ':(exclude)debian/changelog' ':(exclude)ci/build-bionic.sh' \
             ':(exclude)ci/test-summary.py' ':(exclude)ci/test-summary-selftest.py' \
+            ':(exclude)test/gpg-prefix-contract.py' \
             ':(exclude)ci/check-bionic-packages.sh' ':(exclude)ci/bionic5/transition.sh' \
             ':(exclude)client/cmd_opts.h' \
             ':(exclude)client/config_init.h' \
@@ -789,6 +803,8 @@ jobs:
             ci/Dockerfile.bionic \
             ci/build-bionic.sh \
             ci/test-summary.py ci/test-summary-selftest.py \
+            lib/cipher_funcs.c lib/cipher_funcs.h lib/fko_funcs.c \
+            test/gpg-prefix-contract.py \
             ci/check-bionic-packages.sh \
             ci/bionic5/{package-policy.txt,bionic4.sha256,transition.sh,compile-driver.sh,abi-probe.c} \
             test/check-replay-package.sh test/replay-package.c \
@@ -838,6 +854,8 @@ jobs:
             debian/changelog \
             test/check-replay-lifecycle.sh \
             ci/test-summary.py ci/test-summary-selftest.py \
+            lib/cipher_funcs.c lib/cipher_funcs.h lib/fko_funcs.c \
+            test/gpg-prefix-contract.py \
             ci/bionic5/package-policy.txt \
             ci/bionic5/compile-driver.sh \
             ci/bionic5/transition.sh \

@@ -45,6 +45,17 @@ size_t rij_decrypt(unsigned char *in, size_t len,
 int add_salted_str(fko_ctx_t ctx);
 int add_gpg_prefix(fko_ctx_t ctx);
 
+/* A short OpenPGP PKESK header uses a one-octet length, so its
+ * base64 representation does not begin with the legacy GPG prefix.
+ * Keep the existing wire format for the legacy representation.
+ */
+static inline int
+has_short_pkesk_header(const char *data, size_t len)
+{
+    return data != NULL && len >= B64_GPG_PREFIX_STR_LEN &&
+            data[0] == 'h' && data[1] >= 'A' && data[1] <= 'P';
+}
+
 #endif /* CIPHER_FUNCS_H */
 
 /***EOF***/

@@ -28,7 +28,8 @@ LEGACY = (
     ("sanitized", "ASan and UBSan", "PASS"),
     ("expiry-build", "Expiry (compile only)", "PASS"),
     ("server-check", "Server Automake", "PASS (3/3 Automake)"),
-    ("cunit", "CUnit (separate)", "PASS (30/30 tests)"),
+    ("cunit", "CUnit (separate)", "PASS (31/31 tests)"),
+    ("gpg-prefix-contract", "GPG-395 prefix/HMAC", "PASS (88 checks)"),
     ("wextra", "Compiler warning audit", "PASS"),
     ("lintian", "Lintian", "PASS WITH OVERRIDES"),
 )
@@ -335,7 +336,7 @@ def cunit_assertions(out):
                 total_tests += a
             else:
                 total_asserts += a
-    return total_asserts if total_tests == 30 else None
+    return total_asserts if total_tests == 31 else None
 
 
 def line(label, value):
@@ -360,10 +361,20 @@ def container_report(out, build_status, full):
     if assertions is None:
         blockers.append("CUnit evidence")
 
+    # Require the complete deterministic transcript, not merely a PASS status.
+    gpg_log = read(out / "gpg-prefix-contract.log")
+    gpg_expected = (
+        "PASS GPG legacy: Success", "PASS Rijndael: Success",
+    ) + tuple("PASS GPG short " + c + ": Success" for c in "ABCDEFGHIJKLMNOP") + (
+        "PASS 88 checks; profile=candidate",
+    )
+    if gpg_log is None or tuple(gpg_log.splitlines()) != gpg_expected:
+        blockers.append("GPG-395 evidence")
+
     selftest = status_value(out, "test-summary-selftest", "PASS")
     selftest_log = read(out / "summary-selftest.log") or ""
     if selftest == "PASS" and not (
-        re.search(r"^Ran 34 tests in ", selftest_log, re.M) and
+        re.search(r"^Ran 37 tests in ", selftest_log, re.M) and
         "OK" in selftest_log.splitlines()
     ):
         selftest = "INCOMPLETE"

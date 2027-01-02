@@ -547,12 +547,14 @@ fko_get_spa_data(fko_ctx_t ctx, char **spa_data)
 
     /* Notice we omit the first 10 bytes if Rijndael encryption is
      * used (to eliminate the consistent 'Salted__' string), and
-     * in GnuPG mode we eliminate the consistent 'hQ' base64 encoded
-     * prefix
+     * in GnuPG mode we omit the legacy base64 prefix, except when the
+     * OpenPGP packet uses a short PKESK header.
     */
     if(ctx->encryption_type == FKO_ENCRYPTION_RIJNDAEL)
         *spa_data += B64_RIJNDAEL_SALT_STR_LEN;
-    else if(ctx->encryption_type == FKO_ENCRYPTION_GPG)
+    else if(ctx->encryption_type == FKO_ENCRYPTION_GPG &&
+            !has_short_pkesk_header(ctx->encrypted_msg,
+                ctx->encrypted_msg_len))
         *spa_data += B64_GPG_PREFIX_STR_LEN;
 
     return(FKO_SUCCESS);

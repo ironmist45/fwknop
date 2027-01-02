@@ -60,14 +60,18 @@ class SummaryTests(unittest.TestCase):
             self.put(key + ".status", status + "\n")
         self.put("lintian-summary.txt", "\n".join(S.LINTIAN_LINES) + "\n")
         for filename, tests, asserts in (
-            ("fko_utests.log", 27, 157),
+            ("fko_utests.log", 28, 178),
             ("fwknop_utests.log", 2, 12),
             ("fwknopd_utests.log", 1, 6),
         ):
             self.put(filename, " tests {0} {0} {0} 0 0\n asserts {1} {1} {1} 0 n/a\n".format(
                 tests, asserts))
+        self.put("gpg-prefix-contract.log", "\n".join(
+            ["PASS GPG legacy: Success", "PASS Rijndael: Success"] +
+            ["PASS GPG short " + c + ": Success" for c in "ABCDEFGHIJKLMNOP"] +
+            ["PASS 88 checks; profile=candidate"]) + "\n")
         self.put("test-summary-selftest.status", "PASS\n")
-        self.put("summary-selftest.log", "Ran 34 tests in 0.1s\n\nOK\n")
+        self.put("summary-selftest.log", "Ran 37 tests in 0.1s\n\nOK\n")
         self.put("replay-lifecycle.log", complete_log())
         self.put("BUILD_EXIT_CODE", "0\n")
 
@@ -214,7 +218,7 @@ class SummaryTests(unittest.TestCase):
 
     def test_SUM_T25_legacy_labels(self):
         result, files = self.report()
-        self.assertEqual(len(result["legacy"]), 21)
+        self.assertEqual(len(result["legacy"]), 22)
         lines = files["test-summary.txt"].splitlines()
         for _, label, status in S.LEGACY:
             self.assertEqual(lines.count(S.line(label, status)), 1)
@@ -281,6 +285,26 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(result["qualification_exit_code"], 1)
         self.assertEqual(rst["status"], "INCOMPLETE")
         self.assertEqual(rst["executions_passed"], 0)
+
+
+    def test_SUM_T35_reject_old_cunit_count(self):
+        self.put("fko_utests.log", " tests 27 27 27 0 0\n asserts 157 157 157 0 n/a\n")
+        result, _ = self.report()
+        self.assertIn("CUnit evidence", result["blockers"])
+        self.assertEqual(result["qualification_exit_code"], 1)
+
+    def test_SUM_T36_require_gpg_evidence(self):
+        (self.out / "gpg-prefix-contract.log").unlink()
+        result, _ = self.report()
+        self.assertIn("GPG-395 evidence", result["blockers"])
+        self.assertEqual(result["qualification_exit_code"], 1)
+
+    def test_SUM_T37_reject_partial_or_failed_gpg_evidence(self):
+        self.put("gpg-prefix-contract.log", "PASS 88 checks; profile=candidate\n")
+        self.assertIn("GPG-395 evidence", self.report()[0]["blockers"])
+        self.put("gpg-prefix-contract.status", "FAIL\n")
+        self.assertIn("gpg-prefix-contract", self.report()[0]["blockers"])
+        self.assertEqual(self.report()[0]["qualification_exit_code"], 1)
 
 
 if __name__ == "__main__":

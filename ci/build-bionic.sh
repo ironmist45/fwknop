@@ -430,6 +430,16 @@ build_main() {
         printf '\n--- BIONIC BINARY PACKAGE CHECKS ---\n'
         bash ci/check-bionic-packages.sh "$OUT" "$PACKAGE_VERSION" "$OUT"
         record policy PASS
+        printf '\n--- GPG-395 PACKAGED LIBFKO PREFIX/HMAC CONTRACT ---\n'
+        record gpg-prefix-contract FAIL
+        HOME="$client_home" SPOOF_USER=fwknoptest LD_LIBRARY_PATH="$client_lib" \
+            timeout -k 5s 30s python3 -I -B test/gpg-prefix-contract.py \
+            "$client_lib/libfko.so.3" --profile candidate 2>&1 |
+            tee "$OUT/gpg-prefix-contract.log"
+        [[ $(grep -Fxc 'PASS 88 checks; profile=candidate' \
+            "$OUT/gpg-prefix-contract.log") == 1 ]] ||
+            fail "Missing GPG-395 packaged libfko success marker"
+        record gpg-prefix-contract 'PASS (88 checks)'
         record cache-cli FAIL
         bash ci/bionic5/compile-driver.sh /work/t22-driver
         local mode

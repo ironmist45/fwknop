@@ -385,6 +385,10 @@ add_gpg_prefix(fko_ctx_t ctx)
                 ctx->encrypted_msg_len) == 0)
         return(FKO_ERROR_INVALID_DATA_ENCODE_NOTBASE64);
 
+    /* Short PKESK headers already contain the complete prefix. */
+    if(has_short_pkesk_header(ctx->encrypted_msg, ctx->encrypted_msg_len))
+        return(FKO_SUCCESS);
+
     if(constant_runtime_cmp(ctx->encrypted_msg,
             B64_GPG_PREFIX, B64_GPG_PREFIX_STR_LEN) != 0)
     {
@@ -643,6 +647,56 @@ DECLARE_UTEST(test_aes_cbc_256, "aes cbc 256 test vectors") //http://www.inconte
 
 }
 
+/* Based on the regression vectors in upstream PR #395. */
+DECLARE_UTEST(test_gpg_prefix, "GPG base64 prefix handling")
+{
+    struct fko_context ctx = {0};
+    int res;
+
+    CU_ASSERT(has_short_pkesk_header("hQEMA5Q/", 8) == 0);
+    CU_ASSERT(has_short_pkesk_header("hQSaA5JP", 8) == 0);
+    CU_ASSERT(has_short_pkesk_header("hF4DBMoA", 8) == 1);
+    CU_ASSERT(has_short_pkesk_header("hL4DBMoA", 8) == 1);
+    CU_ASSERT(has_short_pkesk_header("EMA5Q/AA", 8) == 0);
+    CU_ASSERT(has_short_pkesk_header(NULL, 0) == 0);
+    CU_ASSERT(has_short_pkesk_header("", 0) == 0);
+    CU_ASSERT(has_short_pkesk_header("h", 1) == 0);
+    CU_ASSERT(has_short_pkesk_header("hA", 2) == 1);
+    CU_ASSERT(has_short_pkesk_header("hP", 2) == 1);
+    CU_ASSERT(has_short_pkesk_header("hQ", 2) == 0);
+
+    ctx.encrypted_msg = strdup("EMA5Q/AA");
+    CU_ASSERT(ctx.encrypted_msg != NULL);
+    if(ctx.encrypted_msg == NULL)
+        return;
+    ctx.encrypted_msg_len = 8;
+    res = add_gpg_prefix(&ctx);
+    CU_ASSERT(res == FKO_SUCCESS);
+    if(res == FKO_SUCCESS)
+    {
+        CU_ASSERT(strcmp(ctx.encrypted_msg, "hQEMA5Q/AA") == 0);
+        CU_ASSERT(ctx.encrypted_msg_len == 10);
+        CU_ASSERT(ctx.added_gpg_prefix == 1);
+    }
+    free(ctx.encrypted_msg);
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.encrypted_msg = strdup("hF4DBMoA");
+    CU_ASSERT(ctx.encrypted_msg != NULL);
+    if(ctx.encrypted_msg == NULL)
+        return;
+    ctx.encrypted_msg_len = 8;
+    res = add_gpg_prefix(&ctx);
+    CU_ASSERT(res == FKO_SUCCESS);
+    if(res == FKO_SUCCESS)
+    {
+        CU_ASSERT(strcmp(ctx.encrypted_msg, "hF4DBMoA") == 0);
+        CU_ASSERT(ctx.encrypted_msg_len == 8);
+        CU_ASSERT(ctx.added_gpg_prefix == 0);
+    }
+    free(ctx.encrypted_msg);
+}
+
 int register_ts_aes_test(void)
 {
     ts_init(&TEST_SUITE(digest_test), TEST_SUITE_DESCR(digest_test), NULL, NULL);
@@ -652,6 +706,7 @@ int register_ts_aes_test(void)
     ts_add_utest(&TEST_SUITE(digest_test), UTEST_FCT(test_aes_cbc_128), UTEST_DESCR(test_aes_cbc_128));
     ts_add_utest(&TEST_SUITE(digest_test), UTEST_FCT(test_aes_cbc_192), UTEST_DESCR(test_aes_cbc_192));
     ts_add_utest(&TEST_SUITE(digest_test), UTEST_FCT(test_aes_cbc_256), UTEST_DESCR(test_aes_cbc_256));
+    ts_add_utest(&TEST_SUITE(digest_test), UTEST_FCT(test_gpg_prefix), UTEST_DESCR(test_gpg_prefix));
 
     return register_ts(&TEST_SUITE(digest_test));
 }
