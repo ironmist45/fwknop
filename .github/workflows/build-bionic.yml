@@ -23,13 +23,7 @@ jobs:
     name: Bionic amd64 binary packages
     if: >-
       github.repository == 'ironmist45/fwknop' &&
-      (
-        github.ref == 'refs/heads/backport/bionic' ||
-        (
-          github.event_name == 'workflow_dispatch' &&
-          github.ref == 'refs/heads/fix/bionic-gpg-curve25519'
-        )
-      )
+      github.ref == 'refs/heads/backport/bionic'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
